@@ -26,6 +26,7 @@ public partial class MainWindow : Window
         DataContext = center;
 
         ((INotifyCollectionChanged)center.Log).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
+        center.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CommandCenter.Draft)) ShowDraft(center.Draft); };
         RefreshHints();
     }
 
@@ -79,6 +80,18 @@ public partial class MainWindow : Window
             : o => o is AppTile t && t.Entry.SpokenNames().Any(n => TextNormalizer.Normalize(n).Contains(query));
     }
 
+    private string _shownDraft = "";
+
+    /// <summary>Types out what's being said. Leaves the box alone if the user is typing something themselves.</summary>
+    private void ShowDraft(string draft)
+    {
+        var userTyping = CommandBox.Text.Length > 0 && CommandBox.Text != _shownDraft;
+        if (userTyping) return;
+        CommandBox.Text = draft;
+        CommandBox.CaretIndex = draft.Length;
+        _shownDraft = draft;
+    }
+
     private void Send_Click(object sender, RoutedEventArgs e) => SendTyped();
 
     private void CommandBox_KeyDown(object sender, KeyEventArgs e)
@@ -90,6 +103,7 @@ public partial class MainWindow : Window
     {
         var text = CommandBox.Text;
         CommandBox.Clear();
+        _shownDraft = "";
         if (!string.IsNullOrWhiteSpace(text)) _center.HandleTyped(text);
     }
 

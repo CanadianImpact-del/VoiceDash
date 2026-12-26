@@ -26,7 +26,10 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly ClaudeAssistant _claude = new();
     private readonly AppConfigStore _store = new(AppPaths.Apps);
     private readonly ConfirmationGate _gate = new(ConfirmTimeout);
-    private readonly DispatcherTimer _pttTimer, _confirmTimer, _runningTimer, _resumeTimer;
+    private readonly DispatcherTimer _pttTimer, _confirmTimer, _runningTimer, _resumeTimer, _sendTimer;
+    private static readonly TimeSpan SendDelay = TimeSpan.FromMilliseconds(700);
+    private string? _pendingSend;
+    private string _draft = "";
 
     private CommandParser _parser;
     private AppMatcher _matcher = new([]);
@@ -51,6 +54,8 @@ public sealed class CommandCenter : Observable, IDisposable
         {
             _listener = new VoiceListener();
             _listener.HeardPhrase += h => _ui.BeginInvoke(() => OnHeard(h));
+            _listener.Hypothesis += text => _ui.BeginInvoke(() => OnHypothesis(text));
+            _listener.Rejected += () => _ui.BeginInvoke(OnRejected);
             _listener.Level += l => _ui.BeginInvoke(() => Level = l);
             _listener.Failed += msg => _ui.BeginInvoke(() => { State = MicState.Unavailable; Reply(msg, speak: false); });
         }
@@ -69,6 +74,8 @@ public sealed class CommandCenter : Observable, IDisposable
         _runningTimer.Tick += (_, _) => RefreshRunning();
         _resumeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _resumeTimer.Tick += (_, _) => { _resumeTimer.Stop(); ResumeListening(); };
+        _sendTimer = new DispatcherTimer { Interval = SendDelay };
+        _sendTimer.Tick += (_, _) => SendPending();
 
         ApplySettings();
     }
@@ -91,6 +98,9 @@ public sealed class CommandCenter : Observable, IDisposable
     }
 
     public int Level { get => _level; private set => Set(ref _level, value); }
+
+    /// <summary>What the user is saying right now, shown live in the command box. Empty when they aren't talking.</summary>
+    public string Draft { get => _draft; private set => Set(ref _draft, value); }
     public bool Muted => _muted;
 
     public string StatusText => State switch
@@ -194,13 +204,38 @@ public sealed class CommandCenter : Observable, IDisposable
 
     // ---------- input ----------
 
+    private void OnHypothesis(string text)
+    {
+        if (_muted || _pendingSend is not null) return;
+        Draft = text; // types out the words as they're recognized
+    }
+
+    private void OnRejected()
+    {
+        if (_pendingSend is null) Draft = "";
+    }
+
     private void OnHeard(Heard heard)
     {
         if (_muted) return;
         _heardText = heard.Text;
         if (State != MicState.Speaking) State = MicState.Heard;
         EndPushToTalk(keepState: true);
-        Handle(heard.Text, fromVoice: true);
+
+        // Show the final words for a moment, then send them as if typed and sent.
+        SendPending();
+        Draft = heard.Text;
+        _pendingSend = heard.Text;
+        _sendTimer.Start();
+    }
+
+    private void SendPending()
+    {
+        _sendTimer.Stop();
+        if (_pendingSend is not { } text) return;
+        _pendingSend = null;
+        Draft = "";
+        Handle(text, fromVoice: true);
     }
 
     public void HandleTyped(string text) => Handle(text, fromVoice: false);

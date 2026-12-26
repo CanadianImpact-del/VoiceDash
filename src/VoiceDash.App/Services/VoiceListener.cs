@@ -27,6 +27,10 @@ public sealed class VoiceListener : IDisposable
     private bool _running;
 
     public event Action<Heard>? HeardPhrase;
+    /// <summary>The recognizer's best guess so far, while the user is still talking.</summary>
+    public event Action<string>? Hypothesis;
+    /// <summary>The user stopped talking but nothing usable was recognized.</summary>
+    public event Action? Rejected;
     public event Action<int>? Level;
     public event Action<string>? Failed;
 
@@ -45,6 +49,8 @@ public sealed class VoiceListener : IDisposable
                    ?? installed[0];
         _engine = new SpeechRecognitionEngine(info);
         _engine.SpeechRecognized += OnRecognized;
+        _engine.SpeechHypothesized += (_, e) => { if (!Paused) Hypothesis?.Invoke(e.Result.Text); };
+        _engine.SpeechRecognitionRejected += (_, _) => { if (!Paused) Rejected?.Invoke(); };
         _engine.AudioLevelUpdated += (_, e) => Level?.Invoke(e.AudioLevel);
     }
 
@@ -139,7 +145,7 @@ public sealed class VoiceListener : IDisposable
         if (Paused) return; // don't hear our own voice
         var freeForm = e.Result.Grammar.Name is "claude" or "dictation";
         var threshold = freeForm ? DictationThreshold : CommandThreshold;
-        if (e.Result.Confidence < threshold) return;
+        if (e.Result.Confidence < threshold) { Rejected?.Invoke(); return; }
         HeardPhrase?.Invoke(new Heard(e.Result.Text, e.Result.Confidence, freeForm));
     }
 
