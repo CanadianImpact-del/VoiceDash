@@ -52,6 +52,26 @@ public sealed class CommandParser
     private static readonly Regex OpenDomain = new(
         @"^(?:open|launch|load)\s+(.+\s(?:dot\s+)?(?:com|org|net|ca|io|tv|gov|edu|ai|dev|co\s+uk))$", RegexOptions.CultureInvariant);
 
+    private const string TabVerb = @"(?:go\s+to|switch\s+to|change\s+to|move\s+to|jump\s+to|show\s+me|open|take\s+me\s+to|go\s+back\s+to|bring\s+up)";
+    private static readonly Regex NextTab = new(@"^(?:" + TabVerb + @"\s+)?(?:the\s+)?next\s+tab$|^(?:switch|change)\s+tabs?$|^tab\s+forward$", RegexOptions.CultureInvariant);
+    private static readonly Regex PreviousTab = new(@"^(?:" + TabVerb + @"\s+)?(?:the\s+)?previous\s+tab$|^(?:go\s+)?back\s+(?:a|one)\s+tab$|^tab\s+back$", RegexOptions.CultureInvariant);
+    private static readonly Regex NumberedTab = new(@"^(?:" + TabVerb + @"\s+)?(?:the\s+)?(?:tab\s+(?:number\s+)?(?<n>\w+)|(?<n>\w+)\s+tab)$", RegexOptions.CultureInvariant);
+    private static readonly Regex NamedTab = new(@"^" + TabVerb + @"\s+(?:the\s+|my\s+)?(?<name>.+?)\s+tab$|^switch\s+to\s+(?:the\s+|my\s+)?(?<name>.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex ListTabsPhrase = new(
+        @"^(?:what|which)\s+tabs\s+(?:are|do\s+i\s+have)\s+open(?:\s+right\s+now)?$|^(?:list|read|name|tell\s+me)\s+(?:all\s+)?(?:my|the|open)\s+tabs$|^(?:what\s+are\s+)?my\s+(?:open\s+)?tabs$", RegexOptions.CultureInvariant);
+    private static readonly Regex AboutPage = new(
+        @"\b(?:this|the|current|that|my)\s+(?:web\s*page|page|website|site|article|tab|story|post|recipe|video\s+page)\b", RegexOptions.CultureInvariant);
+    private static readonly Regex ScrollMove = new(
+        @"^(?:scroll|page|go|move)\s+(?<d>down|up)(?:\s+(?:a\s+bit|a\s+little|some|more|a\s+page|the\s+page))?$", RegexOptions.CultureInvariant);
+    private static readonly Regex ScrollEnd = new(
+        @"^(?:scroll|go|jump|take\s+me|go\s+back|back)\s+(?:up\s+|down\s+)?to\s+the\s+(?<d>top|bottom|end|start)(?:\s+of\s+(?:the|this)\s+page)?$|^back\s+to\s+(?<d>top)$", RegexOptions.CultureInvariant);
+    private static readonly Dictionary<string, string> TabNumbers = new()
+    {
+        ["1"] = "1", ["one"] = "1", ["first"] = "1", ["2"] = "2", ["two"] = "2", ["second"] = "2", ["3"] = "3", ["three"] = "3", ["third"] = "3",
+        ["4"] = "4", ["four"] = "4", ["fourth"] = "4", ["5"] = "5", ["five"] = "5", ["fifth"] = "5", ["6"] = "6", ["six"] = "6", ["sixth"] = "6",
+        ["7"] = "7", ["seven"] = "7", ["seventh"] = "7", ["8"] = "8", ["eight"] = "8", ["eighth"] = "8", ["last"] = "last",
+    };
+
     private static readonly Regex ClaudePrefix =
         new(@"^\s*(?:(?:hey|hi|ok|okay)[\s,]+)?claude\b[\s,.:!?]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -102,6 +122,13 @@ public sealed class CommandParser
         if (Date.Contains(text)) return new VoiceCommand(CommandKind.Date);
         // "... in Chrome": the same web commands, in that browser.
         var (core, inBrowser) = Browsers.SplitTrailing(text);
+        if (TryTab(core) is { } tabCommand) return tabCommand with { Browser = inBrowser };
+        if (ScrollMove.Match(core) is { Success: true } move) return new VoiceCommand(CommandKind.Scroll, move.Groups["d"].Value, Browser: inBrowser);
+        if (ScrollEnd.Match(core) is { Success: true } end)
+            return new VoiceCommand(CommandKind.Scroll, end.Groups["d"].Value is "top" or "start" ? "top" : "bottom", Browser: inBrowser);
+        // Questions about the page on screen: "summarize this page", "what's the price on this website?"
+        if (AboutPage.IsMatch(text) && !CloseTab.IsMatch(text) && !NewTab.IsMatch(text))
+            return new VoiceCommand(CommandKind.AskPage, Text: original.Trim().TrimEnd('.'));
         if (inBrowser is not null)
         {
             foreach (var site in new[] { InNewTab.Match(core), GoTo.Match(core), OpenDomain.Match(core) })
@@ -131,6 +158,31 @@ public sealed class CommandParser
             return closeTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Close, closeTarget);
 
         return new VoiceCommand(CommandKind.AskClaude, Text: original.Trim());
+    }
+
+    /// <summary>Is a question about the page on screen ("what does this page say")? Used for questions to Claude too.</summary>
+    public static bool IsAboutPage(string? text)
+    {
+        var t = TextNormalizer.Normalize(text);
+        return AboutPage.IsMatch(t) && !CloseTab.IsMatch(t) && !NewTab.IsMatch(t);
+    }
+
+    private static VoiceCommand? TryTab(string text)
+    {
+        if (NextTab.IsMatch(text)) return new VoiceCommand(CommandKind.SwitchTab, "next");
+        if (PreviousTab.IsMatch(text)) return new VoiceCommand(CommandKind.SwitchTab, "previous");
+        if (ListTabsPhrase.IsMatch(text)) return new VoiceCommand(CommandKind.ListTabs);
+        if (NewTab.IsMatch(text) || CloseTab.IsMatch(text) || InNewTab.IsMatch(text)) return null;
+        if (NumberedTab.Match(text) is { Success: true } n && TabNumbers.TryGetValue(n.Groups["n"].Value, out var number))
+            return new VoiceCommand(CommandKind.SwitchTab, number);
+        if (NamedTab.Match(text) is { Success: true } named)
+        {
+            var name = named.Groups["name"].Value.Trim();
+            if (name is "this" or "that" or "it" or "new" or "a new") return null;
+            if (Browsers.Find(name) is not null) return new VoiceCommand(CommandKind.Launch, name); // "switch to chrome"
+            return new VoiceCommand(CommandKind.SwitchTab, name);
+        }
+        return null;
     }
 
     private static readonly Regex Joiner = new(@"\s*(?:[,;]|\band then\b|\bthen\b|\band\b|\balso\b)\s*",

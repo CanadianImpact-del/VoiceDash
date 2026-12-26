@@ -37,6 +37,7 @@ public class ActionTagsTests
     [Theory]
     [InlineData("[[delete: everything]]")]  // not an action VoiceDash has
     [InlineData("[[search: ]]")]
+    [InlineData("[[scroll: sideways]]")]
     [InlineData("[open: Paint]")]           // single brackets
     [InlineData("[[open: ]]")]
     public void Anything_else_is_not_an_action(string reply) => Assert.Empty(ActionTags.Extract(reply).Actions);
@@ -49,6 +50,10 @@ public class ActionTagsTests
     [InlineData("[[new tab]]", "new_tab", "", null)]
     [InlineData("[[New Tab: Firefox]]", "new_tab", "", "Firefox")]
     [InlineData("[[close tab]]", "close_tab", "", null)]
+    [InlineData("[[switch tab: next]]", "switch_tab", "next", null)]
+    [InlineData("[[switch tab: YouTube | Chrome]]", "switch_tab", "youtube", "Chrome")]
+    [InlineData("[[scroll: Down]]", "scroll", "down", null)]
+    [InlineData("[[scroll: end]]", "scroll", "bottom", null)]
     public void Web_tags(string reply, string action, string target, string? browser) =>
         Assert.Equal(new ActionTag(action, target, browser), Assert.Single(ActionTags.Extract("Okay. " + reply).Actions));
 

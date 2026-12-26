@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         var start = _settings.WakeWordEnabled ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
         TryHint.Text = $"{start}“open Spotify”   “close Notepad”   “what's the date”   “what's the weather in Toronto”   " +
                        "“search for pancake recipes”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
+                       "“next tab”   “go to the YouTube tab”   “scroll down”   “summarize this page”   " +
                        "“hey Claude, …” for anything else";
         HotkeyHint.Visibility = _center.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;
         ClaudeBadgeText.Text = _center.ClaudeReady ? "Claude connected" : _settings.ClaudeEnabled ? "Claude not set up" : "Claude off";

@@ -162,9 +162,10 @@ public sealed class ClaudeAssistant
         sb.AppendLine("The user speaks to you, so their words may contain speech-recognition mistakes; go with the most likely meaning.");
         sb.AppendLine("To search the web call web_search with the words; to open a website call open_website with its name or address. " +
                       "Both open a new tab in the browser the user has open.");
-        sb.AppendLine("When they want an app opened or closed, call launch_app or close_app with a name from the list below. " +
-                      "Closing is confirmed by the user out loud afterwards, so don't ask first yourself. " +
-                      "If what they want isn't on the list, say so and suggest adding it with the Add app button.");
+        sb.AppendLine("launch_app opens any app installed on the PC (the dashboard apps below, or anything in the Start menu by its usual name). " +
+                      "close_app closes a dashboard app; the user confirms out loud afterwards, so don't ask first yourself. " +
+                      "switch_tab and scroll work in the browser the user has open. When the user asks about the page they're on, its text comes with the question. " +
+                      "You can't type into pages, click links or buttons, fill in forms, or open or change files; if asked, say so briefly.");
         sb.AppendLine();
         sb.AppendLine("Apps on the dashboard:");
         foreach (var app in apps)
@@ -194,10 +195,12 @@ public sealed class ClaudeAssistant
 
         return
         [
-            Make("launch_app", "Open an app from the user's dashboard."),
+            Make("launch_app", "Open an app: one from the dashboard or any app installed on the PC.", "The app's name, as on the dashboard or in the Start menu."),
             Make("close_app", "Close an app from the user's dashboard. The user is asked to confirm out loud before it closes."),
             Make("web_search", "Search the web with DuckDuckGo in a new browser tab.", "The words to search for."),
             Make("open_website", "Open a website in a new browser tab.", "The site's name or address, like youtube or bbc.co.uk."),
+            Make("switch_tab", "Switch tabs in the browser the user has open.", "next, previous, last, a tab number like 3, or words from the tab's title."),
+            Make("scroll", "Scroll the page in the browser the user has open.", "down, up, top or bottom."),
         ];
     }
 }

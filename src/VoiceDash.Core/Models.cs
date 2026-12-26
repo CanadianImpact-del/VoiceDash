@@ -42,6 +42,14 @@ public enum CommandKind
     CloseTab,
     /// <summary>Target is the website as spoken ("youtube", "reddit dot com").</summary>
     OpenWebsite,
+    /// <summary>Target is "next", "previous", "last", a tab number ("3"), or words from the tab's title.</summary>
+    SwitchTab,
+    /// <summary>Say which tabs are open.</summary>
+    ListTabs,
+    /// <summary>A question about the page in the browser. Text is the question as asked.</summary>
+    AskPage,
+    /// <summary>Target is "down", "up", "top" or "bottom".</summary>
+    Scroll,
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>

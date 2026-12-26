@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Automation;
 using Microsoft.Win32;
 using VoiceDash.Core;
 
@@ -87,25 +88,160 @@ public static class Browser
     }
 
     /// <summary>Closes the current tab of the browser window the user used last (Ctrl+W, which Ctrl+Shift+T undoes).</summary>
-    public static (bool Ok, string Message) CloseTab()
+    public static (bool Ok, string Message) CloseTab(string? spokenBrowser = null)
     {
-        var window = TopBrowserWindow();
-        if (window is null) return (false, "I don't see a browser window open.");
-        var (hwnd, kind) = window.Value;
+        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
+        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
+        Press(VkControl, VkW);
+        return (true, "Closed the tab. Press Ctrl + Shift + T to bring it back.");
+    }
 
+    /// <summary>Target is "next", "previous", "last", "1" to "8", or words from a tab's title.</summary>
+    public static (bool Ok, string Message) SwitchTab(string target, string? spokenBrowser)
+    {
+        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
+        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
+
+        switch (target)
+        {
+            case "next": Press(VkControl, VkTab); break;
+            case "previous": Press(VkControl, VkShift, VkTab); break;
+            case "last": Press(VkControl, (byte)'9'); break;
+            case [>= '1' and <= '8']: Press(VkControl, (byte)target[0]); break;
+            default:
+                if (!SelectTabByName(w.Hwnd, target)) return (false, $"I don't see a tab called {target}.");
+                break;
+        }
+        Thread.Sleep(200);
+        return (true, $"Now on {PageText.PageTitle(WindowTitle(w.Hwnd))}.");
+    }
+
+    /// <summary>Scrolls the page in the browser: "down" and "up" a screen at a time, or to the "top" or "bottom".</summary>
+    public static (bool Ok, string Message) Scroll(string direction, string? spokenBrowser)
+    {
+        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
+        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
+        var (key, message) = direction switch
+        {
+            "down" => (VkPageDown, "Scrolled down."),
+            "up" => (VkPageUp, "Scrolled up."),
+            "top" => (VkHome, "At the top."),
+            _ => (VkEnd, "At the bottom."),
+        };
+        Press(key);
+        return (true, message);
+    }
+
+    /// <summary>The titles of the open tabs, in order.</summary>
+    public static (bool Ok, string Message) ListTabs(string? spokenBrowser)
+    {
+        if (FindWindow(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
+        var titles = TabTitles(w.Hwnd);
+        if (titles.Count == 0) return (true, $"{w.Kind.Name} is on {PageText.PageTitle(WindowTitle(w.Hwnd))}. I can't see its other tabs.");
+        var named = titles.Take(10).ToList();
+        var list = named.Count == 1 ? named[0] : string.Join(", ", named.Take(named.Count - 1)) + " and " + named[^1];
+        var more = titles.Count > 10 ? $", and {titles.Count - 10} more" : "";
+        return (true, titles.Count == 1 ? $"One tab is open in {w.Kind.Name}: {list}." : $"{titles.Count} tabs are open in {w.Kind.Name}: {list}{more}.");
+    }
+
+    /// <summary>The address and title of the page in the browser's current tab, read from its address bar.</summary>
+    public static (Uri? Address, string Title, string Browser)? CurrentPage(string? spokenBrowser)
+    {
+        if (FindWindow(spokenBrowser) is not { } w) return null;
+        var title = PageText.PageTitle(WindowTitle(w.Hwnd));
+        try
+        {
+            var window = AutomationElement.FromHandle(w.Hwnd);
+            var edits = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+            foreach (AutomationElement edit in edits)
+            {
+                if (!edit.Current.Name.Contains("address", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!edit.TryGetCurrentPattern(ValuePattern.Pattern, out var p)) continue;
+                var value = ((ValuePattern)p).Current.Value.Trim();
+                if (value.Length == 0) continue;
+                if (!value.Contains("://", StringComparison.Ordinal)) value = "https://" + value; // Chrome hides "https://"
+                return (Uri.TryCreate(value, UriKind.Absolute, out var uri) ? uri : null, title, w.Kind.Name);
+            }
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException) { }
+        return (null, title, w.Kind.Name);
+    }
+
+    private static string NoWindow(string? spokenBrowser) =>
+        spokenBrowser is null ? "I don't see a browser window open." : $"I don't see {Browsers.Find(spokenBrowser) ?? spokenBrowser} open.";
+
+    private static (IntPtr Hwnd, Kind Kind)? FindWindow(string? spokenBrowser)
+    {
+        if (spokenBrowser is null) return TopBrowserWindow();
+        return Named(spokenBrowser) is { } kind ? TopBrowserWindow(kind) : null;
+    }
+
+    /// <summary>Brings the browser window to the front. Focused is false when Windows didn't allow it.</summary>
+    private static (IntPtr Hwnd, Kind Kind, bool Focused)? FocusBrowser(string? spokenBrowser)
+    {
+        if (FindWindow(spokenBrowser) is not var (hwnd, kind)) return null;
         if (IsIconic(hwnd)) ShowWindow(hwnd, SwRestore);
         // Windows only lets the active app hand over focus; a tap of Alt counts as input and allows it.
         keybd_event(VkMenu, 0, 0, UIntPtr.Zero);
         keybd_event(VkMenu, 0, KeyUp, UIntPtr.Zero);
         SetForegroundWindow(hwnd);
         Thread.Sleep(150);
-        if (GetForegroundWindow() != hwnd) return (false, $"I couldn't switch to {kind.Name}. Click on it and try again.");
+        return (hwnd, kind, GetForegroundWindow() == hwnd);
+    }
 
-        keybd_event(VkControl, 0, 0, UIntPtr.Zero);
-        keybd_event(VkW, 0, 0, UIntPtr.Zero);
-        keybd_event(VkW, 0, KeyUp, UIntPtr.Zero);
-        keybd_event(VkControl, 0, KeyUp, UIntPtr.Zero);
-        return (true, "Closed the tab. Press Ctrl + Shift + T to bring it back.");
+    /// <summary>Presses the keys together, then lets go in reverse order.</summary>
+    private static void Press(params byte[] keys)
+    {
+        foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
+        foreach (var k in keys.Reverse()) keybd_event(k, 0, KeyUp, UIntPtr.Zero);
+    }
+
+    private static List<AutomationElement> TabItems(IntPtr hwnd)
+    {
+        try
+        {
+            var window = AutomationElement.FromHandle(hwnd);
+            return window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem))
+                .Cast<AutomationElement>().ToList();
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException) { return []; }
+    }
+
+    private static List<string> TabTitles(IntPtr hwnd) => TabItems(hwnd).Select(t => PageText.TabTitle(t.Current.Name)).ToList();
+
+    private static bool SelectTabByName(IntPtr hwnd, string spoken)
+    {
+        var tabs = TabItems(hwnd);
+        if (tabs.Count > 0)
+        {
+            int i = PageText.BestTab(tabs.Select(t => PageText.TabTitle(t.Current.Name)).ToList(), spoken);
+            if (i < 0) return false;
+            try
+            {
+                if (tabs[i].TryGetCurrentPattern(SelectionItemPattern.Pattern, out var s)) { ((SelectionItemPattern)s).Select(); return true; }
+                if (tabs[i].TryGetCurrentPattern(InvokePattern.Pattern, out var inv)) { ((InvokePattern)inv).Invoke(); return true; }
+            }
+            catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException) { }
+            if (i < 8) { Press(VkControl, (byte)('1' + i)); return true; }
+        }
+
+        // The tab strip can't be read: step through the tabs until the window's title matches.
+        var start = WindowTitle(hwnd);
+        for (int step = 0; step < 40; step++)
+        {
+            if (PageText.BestTab([PageText.PageTitle(WindowTitle(hwnd))], spoken) == 0) return true;
+            Press(VkControl, VkTab);
+            Thread.Sleep(120);
+            if (WindowTitle(hwnd) == start) return false; // back where it started
+        }
+        return false;
+    }
+
+    private static string WindowTitle(IntPtr hwnd)
+    {
+        var sb = new StringBuilder(512);
+        GetWindowText(hwnd, sb, sb.Capacity);
+        return sb.ToString();
     }
 
     private static string? LastProfile(Kind kind)
@@ -146,7 +282,7 @@ public static class Browser
     }
 
     /// <summary>The browser window highest in the stacking order (the one used last), if any.</summary>
-    private static (IntPtr Hwnd, Kind Kind)? TopBrowserWindow()
+    private static (IntPtr Hwnd, Kind Kind)? TopBrowserWindow(Kind? only = null)
     {
         (IntPtr, Kind)? found = null;
         EnumWindows((hwnd, _) =>
@@ -157,7 +293,7 @@ public static class Browser
             {
                 using var p = Process.GetProcessById((int)pid);
                 var kind = Known.FirstOrDefault(k => k.Process.Equals(p.ProcessName, StringComparison.OrdinalIgnoreCase));
-                if (kind is null) return true;
+                if (kind is null || (only is not null && kind != only)) return true;
                 found = (hwnd, kind);
                 return false; // stop: windows come top first
             }
@@ -166,7 +302,8 @@ public static class Browser
         return found;
     }
 
-    private const byte VkControl = 0x11, VkMenu = 0x12, VkW = 0x57;
+    private const byte VkControl = 0x11, VkMenu = 0x12, VkShift = 0x10, VkTab = 0x09, VkW = 0x57,
+        VkPageUp = 0x21, VkPageDown = 0x22, VkEnd = 0x23, VkHome = 0x24;
     private const uint KeyUp = 0x0002;
     private const int SwRestore = 9;
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
@@ -174,6 +311,7 @@ public static class Browser
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
