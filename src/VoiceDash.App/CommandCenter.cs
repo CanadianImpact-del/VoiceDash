@@ -543,7 +543,7 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.PressKey: InBrowser(() => Desktop.PressKey(command.Target!)); break;
             case CommandKind.CloseTab: Reply(Browser.CloseTab().Message); break;
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
-            case CommandKind.Weather: _ = WeatherAsync(command.Target); break;
+            case CommandKind.Weather: _ = WeatherAsync(command.Target, command.Text); break;
         }
     }
 
@@ -693,19 +693,19 @@ public sealed class CommandCenter : Observable, IDisposable
         return (true, uri is null ? $"Opening the top result for {spoken}{where}." : $"Opening {uri.Host.Replace("www.", "")}{where}.");
     }
 
-    private async Task WeatherAsync(string? place)
+    private async Task WeatherAsync(string? place, string? when)
     {
         var city = string.IsNullOrWhiteSpace(place) ? _settings.HomeCity : place;
         if (string.IsNullOrWhiteSpace(city))
         {
             Reply("Add your city in Settings and I'll read you the weather. Here's a weather search for now.");
-            Browser.Open(new Uri("https://duckduckgo.com/?q=weather"), null);
+            Browser.Open(new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString(when switch { null => "weather", "week" => "weather this week", "weekend" => "weather this weekend", var w => "weather " + w })), null);
             return;
         }
 
         try
         {
-            var report = await WeatherService.ReportAsync(city, CancellationToken.None);
+            var report = await WeatherService.ReportAsync(city, when, CancellationToken.None);
             Reply(report ?? $"I couldn't find a place called {city}.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)

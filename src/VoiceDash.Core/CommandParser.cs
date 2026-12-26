@@ -40,7 +40,10 @@ public sealed class CommandParser
          "search for ", "look up ", "google ", "search "];
     private static readonly string[] SearchSuffixes =
         [" online", " on the web", " on the internet", " on duckduckgo", " on google"];
-    private static readonly Regex WeatherWords = new(@"\b(weather|temperature|forecast)\b", RegexOptions.CultureInvariant);
+    private static readonly Regex WeatherWords = new(
+        @"\b(weather|temperature|forecast)\b" +
+        @"|\b(?:will|is|does|gonna)\s+it\s+(?:be\s+going\s+to\s+|going\s+to\s+|gonna\s+)?(?:rain|snow|be\s+(?:cold|warm|hot|sunny|windy|nice))\b" +
+        @"|\bhow\s+(?:cold|warm|hot)\s+(?:is\s+it|will\s+it\s+be|is\s+it\s+going\s+to\s+be)\b", RegexOptions.CultureInvariant);
     // Greedy start, so the last "in/for/at" wins: "weather for tomorrow in toronto" -> "toronto".
     private static readonly Regex WeatherPlace = new(@"^.*\b(?:in|for|at|near)\s+(.+)$", RegexOptions.CultureInvariant);
     private static readonly Regex LookUp = new(@"^look (.+) up$", RegexOptions.CultureInvariant);
@@ -215,7 +218,7 @@ public sealed class CommandParser
         foreach (var site in new[] { InNewTab.Match(text), GoTo.Match(text), OpenDomain.Match(text) })
             if (site.Success) return new VoiceCommand(CommandKind.OpenWebsite, site.Groups[1].Value);
         if (TrySearch(text, out var query)) return new VoiceCommand(CommandKind.Search, query);
-        if (TryWeather(text, out var place)) return new VoiceCommand(CommandKind.Weather, place);
+        if (TryWeather(text, out var place)) return new VoiceCommand(CommandKind.Weather, place, Text: WeatherText.When(text));
 
         var tab = NewTab.Match(text);
         if (tab.Success)
@@ -442,13 +445,14 @@ public sealed class CommandParser
         place = null;
         if (!WeatherWords.IsMatch(text)) return false;
 
-        var m = WeatherPlace.Match(text);
+        // "for tomorrow", "this week", "on Saturday" say when, not where.
+        var m = WeatherPlace.Match(WeatherText.WithoutWhen(text));
         if (!m.Success) return true;
 
         var p = m.Groups[1].Value.Trim();
-        foreach (var tail in new[] { " today", " right now", " now", " tomorrow", " this week", " outside" })
+        foreach (var tail in new[] { " outside", " like" })
             if (p.EndsWith(tail, StringComparison.Ordinal) && p.Length > tail.Length) p = p[..^tail.Length];
-        place = Here.Contains(p) || WeatherWords.IsMatch(p) ? null : p;
+        place = p.Length == 0 || Here.Contains(p) || WeatherWords.IsMatch(p) ? null : p;
         return true;
     }
 

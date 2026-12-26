@@ -93,3 +93,57 @@ public class SkillParsingTests
     public void Open_still_launches_apps() =>
         Assert.Equal(CommandKind.Launch, _parser.Parse("computer open spotify").Kind);
 }
+
+public class WeatherDayTests
+{
+    private static readonly CommandParser Parser = new("dwayne");
+
+    [Theory]
+    [InlineData("Dwayne, what's the temperature for tomorrow?", null, "tomorrow")]
+    [InlineData("what's tomorrow's weather", null, "tomorrow")]
+    [InlineData("what's the weather tomorrow in Toronto", "toronto", "tomorrow")]
+    [InlineData("weather for the week", null, "week")]
+    [InlineData("what's the forecast for the whole week in Hamilton", "hamilton", "week")]
+    [InlineData("what's the seven day forecast", null, "week")]
+    [InlineData("weather for the next few days", null, "week")]
+    [InlineData("what's the weather this weekend", null, "weekend")]
+    [InlineData("what's the weather on Saturday in Ottawa", "ottawa", "saturday")]
+    [InlineData("will it rain tomorrow", null, "tomorrow")]
+    [InlineData("is it going to snow this weekend", null, "weekend")]
+    [InlineData("how cold will it be on friday", null, "friday")]
+    [InlineData("what's the weather in Toronto", "toronto", null)]
+    [InlineData("what's the weather right now", null, null)]
+    [InlineData("what's the weather like in Paris today", "paris", null)]
+    public void Asks_about_a_day(string spoken, string? place, string? when) =>
+        Assert.Equal(new VoiceCommand(CommandKind.Weather, place, Text: when), Assert.Single(Parser.ParseAll(spoken)));
+
+    private static readonly DateOnly Fri = new(2027, 1, 1); // a Friday
+
+    private static List<DayForecast> Week() =>
+        Enumerable.Range(0, 7).Select(i => new DayForecast(Fri.AddDays(i), i == 1 ? 73 : 2, 3 - i, -4 - i, i == 1 ? 80 : 10)).ToList();
+
+    [Fact]
+    public void Tomorrow() =>
+        Assert.Equal("Tomorrow in Toronto: snow, a high of 2 and a low of minus 5, with a 80 percent chance of snow.",
+            WeatherText.Report("Toronto", "tomorrow", Week(), "now"));
+
+    [Fact]
+    public void The_week_names_each_day()
+    {
+        var r = WeatherText.Report("Toronto", "week", Week(), "now");
+        Assert.StartsWith("The week in Toronto: today partly cloudy, 3 and minus 4; tomorrow snow, 2 and minus 5, snow likely; Sunday", r);
+        Assert.EndsWith("Thursday partly cloudy, minus 3 and minus 10.", r);
+    }
+
+    [Fact]
+    public void The_weekend_is_saturday_and_sunday() =>
+        Assert.Equal("This weekend in Toronto: Saturday snow, 2 and minus 5, snow likely; Sunday partly cloudy, 1 and minus 6.",
+            WeatherText.Report("Toronto", "weekend", Week(), "now"));
+
+    [Fact]
+    public void A_day_name_is_the_next_one() =>
+        Assert.StartsWith("Wednesday in Toronto: partly cloudy, a high of minus 2", WeatherText.Report("Toronto", "wednesday", Week(), "now"));
+
+    [Fact]
+    public void Today_is_the_current_report() => Assert.Equal("now", WeatherText.Report("Toronto", null, Week(), "now"));
+}
