@@ -21,14 +21,16 @@ public static partial class ActionTags
         "[[search: words]] searches the web and [[website: site name or address]] opens a website, each in a new tab. " +
         "In the browser the user has open: [[new tab]], [[close tab]], [[switch tab: next]] (or previous, last, a number like 3, or words from the tab's title) " +
         "and [[scroll: down]] (or up, top, bottom); [[here: site]] loads a site in the current tab instead of a new one, and [[find: words]] finds words on the page. " +
+        "[[site search: words]] uses the search box of the website in the current tab (Wikipedia, YouTube, a shop...). " +
         "To use a particular browser, add it after a bar, like [[search: google earth | Edge]]. " +
         "[[front: app name]] brings an open app's window to the front; [[fullscreen]], [[exit fullscreen]], [[maximize]] and [[minimize]] act on the window in front, " +
         "or on a named one like [[maximize: Blender]]. [[folder: downloads]] opens a folder (downloads, documents, desktop, pictures, music or videos), " +
         "and [[store: words]] searches the Microsoft Store. " +
         "When the user asks about the page they're on, VoiceDash gives you its text with the question. " +
-        "You can't click links or buttons, type into forms, or open, read or change files; if asked, say so briefly.";
+        "You can't click links or buttons, type into other forms, or open, read or change files; if asked, say so briefly. " +
+        "The user can click in a box and say \"type ...\" to fill it in themselves.";
 
-    [GeneratedRegex(@"\[\[\s*(close\s*tab|new\s*tab|switch\s*tab|scroll|exit\s*full\s*screen|full\s*screen|maximi[sz]e|minimi[sz]e|front|folder|store|here|find|open|launch|close|search|website|go\s*to)\s*(?::\s*([^\]\r\n]{0,120}?))?\s*\]\]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\[\[\s*(close\s*tab|new\s*tab|switch\s*tab|site\s*search|scroll|exit\s*full\s*screen|full\s*screen|maximi[sz]e|minimi[sz]e|front|folder|store|here|find|open|launch|close|search|website|go\s*to)\s*(?::\s*([^\]\r\n]{0,120}?))?\s*\]\]", RegexOptions.IgnoreCase)]
     private static partial Regex Tag();
 
     public static (string Spoken, IReadOnlyList<ActionTag> Actions) Extract(string reply)
@@ -53,6 +55,7 @@ public static partial class ActionTags
                 "scroll" => "scroll",
                 "here" => "navigate_tab",
                 "find" => "find_in_page",
+                "sitesearch" => "site_search",
                 "front" => "focus_app",
                 "fullscreen" => "fullscreen",
                 "exitfullscreen" => "exit_fullscreen",
@@ -63,7 +66,7 @@ public static partial class ActionTags
                 _ => "close_tab",
             };
             bool needsTarget = action is "launch_app" or "close_app" or "search" or "open_website" or "switch_tab" or "scroll"
-                or "navigate_tab" or "find_in_page" or "focus_app" or "open_folder" or "store_search";
+                or "navigate_tab" or "find_in_page" or "site_search" or "focus_app" or "open_folder" or "store_search";
             if (action == "scroll")
             {
                 target = target.ToLowerInvariant() switch { "down" or "up" or "top" or "bottom" => target.ToLowerInvariant(), "end" => "bottom", _ => "" };

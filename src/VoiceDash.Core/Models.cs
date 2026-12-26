@@ -64,6 +64,12 @@ public enum CommandKind
     RecentDownloads,
     /// <summary>Search the Microsoft Store. Target is the words.</summary>
     StoreSearch,
+    /// <summary>Use a website's own search. Target is the words; Text is the site ("youtube"), or null for the page you're on.</summary>
+    SiteSearch,
+    /// <summary>Type words where the cursor is. Target is the words as said; Text is "enter" to press Enter after.</summary>
+    TypeText,
+    /// <summary>Press a key: Target is "enter", "tab", "escape", "backspace", "space", "delete", "up", "down", "left" or "right".</summary>
+    PressKey,
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>

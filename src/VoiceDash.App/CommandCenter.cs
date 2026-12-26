@@ -538,6 +538,9 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.OpenFolder: Reply(Desktop.OpenFolder(command.Target!).Message); break;
             case CommandKind.RecentDownloads: Reply(Desktop.RecentDownloads().Message); break;
             case CommandKind.StoreSearch: Reply(Desktop.StoreSearch(command.Target!).Message); break;
+            case CommandKind.SiteSearch: InBrowser(() => SearchSite(command.Target!, command.Text, command.Browser), afterPageChange); break;
+            case CommandKind.TypeText: InBrowser(() => Desktop.TypeInto(command.Target!, command.Text == "enter")); break;
+            case CommandKind.PressKey: InBrowser(() => Desktop.PressKey(command.Target!)); break;
             case CommandKind.CloseTab: Reply(Browser.CloseTab().Message); break;
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
             case CommandKind.Weather: _ = WeatherAsync(command.Target); break;
@@ -793,6 +796,51 @@ public sealed class CommandCenter : Observable, IDisposable
         Launch(name, text); // not running: "bring Blender to the front" opens it
     }
 
+    /// <summary>
+    /// Uses a website's own search: "search YouTube for cats", or the site you're on ("in the search bar type pirates").
+    /// Known sites go straight to their results; any other site gets the address its search form would submit to.
+    /// Runs on a background thread (InBrowser), so waiting for the page here is fine.
+    /// </summary>
+    private static (bool Ok, string Message) SearchSite(string words, string? site, string? browser)
+    {
+        var current = Browser.CurrentPage(browser);
+        if (site is not null)
+        {
+            if (WebSites.Resolve(site) is not { } home || SiteSearch.ForKnownSite(home, words) is not { } results)
+                return (false, $"I don't know how to search {site}.");
+            var name = results.Host.Replace("www.", "");
+            // Already on that site: search in the same tab. Otherwise open the results in a new one.
+            if (current?.Address is { } now && SameSite(now, results))
+                return Browser.Navigate(results, browser) is { Ok: false } failed ? failed : (true, $"Searching {name} for {words}.");
+            return Browser.Open(results, browser) is { Ok: false } error ? error : (true, $"Searching {name} for {words}.");
+        }
+
+        if (current is null) return (false, "I don't see a browser window open.");
+        if (current.Value.Address is not { } page || page.Scheme is not ("http" or "https"))
+            return (false, "That tab isn't a website, so it has no search box. Say “search for …” to search the web instead.");
+
+        var target = SiteSearch.ForKnownSite(page, words);
+        if (target is null)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var html = PageReader.HtmlAsync(page, timeout.Token).GetAwaiter().GetResult();
+                target = SiteSearch.FromPageForm(html, page, words);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or NotSupportedException) { }
+        }
+        if (target is null)
+            return (false, $"I couldn't find a search box I can use on {page.Host.Replace("www.", "")}. Click in it, then say “type {words} and press enter”.");
+        return Browser.Navigate(target, browser) is { Ok: false } nav ? nav : (true, $"Searching {page.Host.Replace("www.", "")} for {words}.");
+    }
+
+    private static bool SameSite(Uri a, Uri b)
+    {
+        static string Root(Uri u) => string.Join('.', u.Host.Split('.').TakeLast(2));
+        return Root(a).Equals(Root(b), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Scrolls the window you were using (or the browser named) like a mouse wheel.</summary>
     private static (bool Ok, string Message) ScrollWindow(string direction, string? amount, string? browser)
     {
@@ -888,6 +936,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 "download" => "downloads", "document" or "docs" => "documents", "picture" or "photos" => "pictures", "video" => "videos", var f => f,
             }),
             "store_search" => Desktop.StoreSearch(action.Target),
+            "site_search" => SearchSite(action.Target, null, action.Browser),
             _ => ((bool Ok, string Message)?)null,
         };
         if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok);

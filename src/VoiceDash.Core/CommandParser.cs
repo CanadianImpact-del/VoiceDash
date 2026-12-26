@@ -73,7 +73,23 @@ public sealed class CommandParser
         @"^(?:on|in)\s+" + ThisTab + @"\s+(?:go\s+to|open|load|visit|navigate\s+to|pull\s+up)\s+(?<site>.+)$" +
         @"|^(?:go\s+to|open|load|visit|navigate\s+to|pull\s+up)\s+(?<site>.+?)\s+(?:on|in)\s+" + ThisTab + "$" +
         @"|^(?:change|switch|turn)\s+(?:this|the\s+current)\s+(?:tab|page)\s+(?:to|into)\s+(?<site>.+)$", RegexOptions.CultureInvariant);
-    private const string OnPage = @"(?:on|in)\s+(?:this|the|current)\s+(?:\w+\s+)?(?:page|tab|website|site|article)";
+    private const string OnPage = @"(?:on|in)\s+(?:this|the|current)\s+(?:\w+\s+)?(?:page|tab|article)";
+    private const string SearchBox = @"(?:the|this)\s+(?:search\s*(?:bar|box|field)|website|site)";
+    private static readonly Regex SearchHere = new(
+        @"^(?:in|on|into|use)\s+" + SearchBox + @"\s+(?:type|search\s+for|search|enter|put|write|look\s+up|look\s+for)\s+(?<q>.+)$" +
+        @"|^(?:type|search\s+for|search|enter|put|write|look\s+up|look\s+for)\s+(?<q>.+?)\s+(?:in|into|on)\s+" + SearchBox + "$" +
+        @"|^search\s+(?:this|the)\s+(?:website|site)\s+for\s+(?<q>.+)$" +
+        @"|^use\s+the\s+search\s*(?:bar|box)\s+(?:to\s+)?(?:find|look\s+for|search\s+for)\s+(?<q>.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex SearchNamedSite = new(
+        @"^(?:search\s+for|look\s+up|look\s+for|search|find)\s+(?<q>.+?)\s+on\s+(?<site>[\w ]+)$" +
+        @"|^(?:search|look\s+up\s+on)\s+(?<site>[\w ]+?)\s+for\s+(?<q>.+)$" +
+        @"|^(?:go\s+to|open)\s+(?<site>[\w ]+?)\s+and\s+search\s+(?:for\s+)?(?<q>.+)$", RegexOptions.CultureInvariant);
+    // On the words as said (not lower-cased), so capitals and punctuation are typed as spoken.
+    private static readonly Regex TypePhrase = new(
+        @"^\s*(?:please\s+)?(?:type\s+out|type|write\s+out)\s*[:,]?\s+(?<t>.+?)(?<enter>[\s,]+(?:and\s+)?(?:then\s+)?(?:press|hit)\s+enter|[\s,]+and\s+(?:search|submit|send|go))?[\s.!]*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
+    private static readonly Regex KeyPhrase = new(
+        @"^(?:press|hit|push|tap)\s+(?:the\s+)?(?<k>enter|return|tab|escape|esc|backspace|space|spacebar|delete|up|down|left|right)(?:\s+(?:key|button|arrow))?$", RegexOptions.CultureInvariant);
     private static readonly Regex FindOnPage = new(
         @"^" + OnPage + @"\s+(?:search|look|find|check)\s+(?:for\s+)?(?:the\s+word\s+)?(?<q>.+)$" +
         @"|^(?:search|look|find|check)\s+(?:for\s+)?(?:the\s+word\s+)?(?<q>.+?)\s+" + OnPage + "$" +
@@ -164,7 +180,14 @@ public sealed class CommandParser
         var (core, inBrowser) = Browsers.SplitTrailing(text);
         // "on the current tab" alone says where, not what: nothing by itself ("on the current tab, scroll down").
         if (LeadingPlace.IsMatch(text + " ") && LeadingPlace.Match(text + " ").Length >= text.Length) return VoiceCommand.Nothing;
+        if (KeyPhrase.Match(text) is { Success: true } key)
+            return new VoiceCommand(CommandKind.PressKey, key.Groups["k"].Value switch { "return" => "enter", "esc" => "escape", "spacebar" => "space", var k => k });
         if (TryEverydayExtras(text) is { } extra) return extra;
+        if (TypePhrase.Match(original) is { Success: true } typed)
+        {
+            var words = typed.Groups["t"].Value.Trim().Trim('"', '“', '”', '\'').TrimEnd('.', '!');
+            if (words.Length > 0) return new VoiceCommand(CommandKind.TypeText, words, Text: typed.Groups["enter"].Success ? "enter" : null);
+        }
         if (TryTab(core) is { } tabCommand) return tabCommand with { Browser = inBrowser };
         if (ScrollMove.Match(core) is { Success: true } move)
             return new VoiceCommand(CommandKind.Scroll, move.Groups["d"].Value,
@@ -216,6 +239,10 @@ public sealed class CommandParser
         var (core, browser) = Browsers.SplitTrailing(text);
         if (NavigateHere.Match(core) is { Success: true } here)
             return new VoiceCommand(CommandKind.NavigateTab, here.Groups["site"].Value.Trim(), Browser: browser);
+        if (SearchHere.Match(core) is { Success: true } here2)
+            return new VoiceCommand(CommandKind.SiteSearch, here2.Groups["q"].Value.Trim(), Browser: browser);
+        if (SearchNamedSite.Match(core) is { Success: true } named && SiteSearch.IsSearchable(named.Groups["site"].Value))
+            return new VoiceCommand(CommandKind.SiteSearch, named.Groups["q"].Value.Trim(), Text: named.Groups["site"].Value.Trim(), Browser: browser);
         if (FindOnPage.Match(core) is { Success: true } find)
             return new VoiceCommand(CommandKind.FindInPage, find.Groups["q"].Value.Trim(), Browser: browser);
         if (StorePhrase.Match(text) is { Success: true } store)
@@ -296,7 +323,7 @@ public sealed class CommandParser
         if (ClaudePrefix.IsMatch(text)) return [Parse(transcript)];
         // Whole-sentence commands with commas in them: "on this tab, go to Wikipedia".
         var whole = Parse(transcript);
-        if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.StoreSearch or CommandKind.WindowSize
+        if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText or CommandKind.StoreSearch or CommandKind.WindowSize
             or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads) return [whole];
 
         var clauses = new List<string>();

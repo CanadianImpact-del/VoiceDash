@@ -247,7 +247,38 @@ public static class Desktop
     // ---------- keyboard ----------
 
     public const ushort VkBack = 0x08, VkTab = 0x09, VkReturn = 0x0D, VkShift = 0x10, VkControl = 0x11, VkMenu = 0x12, VkEscape = 0x1B,
-        VkPageUp = 0x21, VkPageDown = 0x22, VkEnd = 0x23, VkHome = 0x24, VkF11 = 0x7A;
+        VkSpace = 0x20, VkPageUp = 0x21, VkPageDown = 0x22, VkEnd = 0x23, VkHome = 0x24,
+        VkLeft = 0x25, VkUp = 0x26, VkRight = 0x27, VkDown = 0x28, VkDelete = 0x2E, VkF11 = 0x7A;
+
+    /// <summary>
+    /// Types into the window you were using, where its cursor is. Bringing a window forward gives the keyboard
+    /// back to whatever box in it had it, so this is the box you last clicked in.
+    /// </summary>
+    public static (bool Ok, string Message) TypeInto(string text, bool pressEnter)
+    {
+        if (Top() is not { } w) return (false, "I don't see a window to type in.");
+        if (!Focus(w.Hwnd)) return (false, $"Windows wouldn't let me switch to {NameOf(w)}. Click it and try again.");
+        Thread.Sleep(120);
+        TypeText(text);
+        if (pressEnter) { Thread.Sleep(60); Press(VkReturn); }
+        return (true, pressEnter ? $"Typed “{text}” and pressed Enter." : $"Typed “{text}”.");
+    }
+
+    /// <summary>Presses one key in the window you were using.</summary>
+    public static (bool Ok, string Message) PressKey(string key)
+    {
+        ushort? vk = key switch
+        {
+            "enter" => VkReturn, "tab" => VkTab, "escape" => VkEscape, "backspace" => VkBack, "space" => VkSpace, "delete" => VkDelete,
+            "up" => VkUp, "down" => VkDown, "left" => VkLeft, "right" => VkRight, _ => null,
+        };
+        if (vk is null) return (false, $"I don't know the {key} key.");
+        if (Top() is not { } w) return (false, "I don't see a window to press it in.");
+        if (!Focus(w.Hwnd)) return (false, $"Windows wouldn't let me switch to {NameOf(w)}. Click it and try again.");
+        Thread.Sleep(120);
+        Press(vk.Value);
+        return (true, key switch { "escape" => "Pressed Escape.", "backspace" => "Pressed Backspace.", _ => $"Pressed {char.ToUpperInvariant(key[0])}{key[1..]}." });
+    }
 
     /// <summary>Presses the keys together, then lets go in reverse order.</summary>
     public static void Press(params ushort[] keys)

@@ -56,6 +56,8 @@ public class ActionTagsTests
     [InlineData("[[scroll: end]]", "scroll", "bottom", null)]
     [InlineData("[[here: wikipedia]]", "navigate_tab", "wikipedia", null)]
     [InlineData("[[find: pirates]]", "find_in_page", "pirates", null)]
+    [InlineData("[[site search: black holes]]", "site_search", "black holes", null)]
+    [InlineData("[[Site Search: cats | Edge]]", "site_search", "cats", "Edge")]
     [InlineData("[[front: Blender]]", "focus_app", "Blender", null)]
     [InlineData("[[fullscreen]]", "fullscreen", "", null)]
     [InlineData("[[exit fullscreen]]", "exit_fullscreen", "", null)]
