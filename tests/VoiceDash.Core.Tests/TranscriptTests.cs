@@ -86,7 +86,7 @@ public class WavAudioTests
     [Fact]
     public void Sixteen_k_mono_passes_through_unchanged()
     {
-        var wav = MakeWav(16000, 1, 16, 32000, (f, _) => Math.Sin(f / 10.0) * 0.5);
+        var wav = MakeWav(16000, 1, 16, 32000, (f, _) => Math.Sin(f / 10.0) * 0.5); // 2 s, longer than the padding
         var output = WavAudio.ToWhisperFormat(wav);
         Assert.Equal(wav, output);
     }
@@ -111,11 +111,11 @@ public class WavAudioTests
     }
 
     [Fact]
-    public void Short_clips_are_padded_with_silence_to_one_second()
+    public void Short_clips_are_padded_with_silence_past_whispers_one_second_minimum()
     {
-        var wav = MakeWav(16000, 1, 16, 4000, (_, _) => 0.25); // a quarter second
+        var wav = MakeWav(16000, 1, 16, 4000, (_, _) => 0.25); // a quarter second, like a quick "yes"
         var output = WavAudio.ToWhisperFormat(wav);
-        Assert.Equal(16000, Header(output).Frames);
+        Assert.Equal(24000, Header(output).Frames);
         Assert.NotEqual(0, BinaryPrimitives.ReadInt16LittleEndian(output.AsSpan(44 + 3999 * 2)));
         Assert.Equal(0, BinaryPrimitives.ReadInt16LittleEndian(output.AsSpan(44 + 4000 * 2)));
     }
@@ -127,7 +127,7 @@ public class WavAudioTests
         // Insert a "LIST" chunk (odd length, so a padding byte follows) between fmt and data.
         var list = new byte[] { (byte)'L', (byte)'I', (byte)'S', (byte)'T', 3, 0, 0, 0, 1, 2, 3, 0 };
         var withList = plain[..36].Concat(list).Concat(plain[36..]).ToArray();
-        Assert.Equal(plain[44..], WavAudio.ToWhisperFormat(withList)[44..]);
+        Assert.Equal(plain[44..], WavAudio.ToWhisperFormat(withList, minSeconds: 0)[44..]);
     }
 
     [Theory]

@@ -7,9 +7,12 @@ public static class WavAudio
 {
     public const int WhisperRate = 16000;
 
-    /// <summary>Converts the recording, padding with silence to at least minSeconds (Whisper drops very short clips).</summary>
+    /// <summary>
+    /// Converts the recording, padding with silence to at least minSeconds. Whisper silently skips clips of
+    /// one second or less, which would drop short answers like "yes", so the default leaves a margin.
+    /// </summary>
     /// <exception cref="FormatException">Not a PCM WAV file.</exception>
-    public static byte[] ToWhisperFormat(byte[] wav, double minSeconds = 1.0)
+    public static byte[] ToWhisperFormat(byte[] wav, double minSeconds = 1.5)
     {
         var (channels, rate, bits, offset, length) = Parse(wav);
         ReadOnlySpan<byte> data = wav.AsSpan(offset, length);
