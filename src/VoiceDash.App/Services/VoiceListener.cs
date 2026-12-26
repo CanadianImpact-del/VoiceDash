@@ -5,11 +5,16 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Services;
 
 /// <summary>A finished phrase. Grammar says which set of phrases it matched.</summary>
-public sealed record Heard(string Text, float Confidence, string Grammar)
+/// <summary>Wav is the recording of the phrase, for a more accurate transcription.</summary>
+public sealed record Heard(string Text, float Confidence, string Grammar, byte[]? Wav = null)
 {
     /// <summary>Just the wake word or "hey Claude" with a pause after: open a few seconds of free listening.</summary>
     public bool IsTrigger => Grammar == VoiceListener.TriggerGrammar;
     public bool IsDictation => Grammar == VoiceListener.DictationGrammar;
+    /// <summary>Wake word or "hey Claude" followed by free speech in one breath.</summary>
+    public bool IsWakeFree => Grammar is VoiceListener.WakeFreeGrammar;
+    public bool IsClaudeFree => Grammar is VoiceListener.ClaudeFreeGrammar;
+    public bool IsFreeSpeech => Grammar is VoiceListener.DictationGrammar or VoiceListener.WakeFreeGrammar or VoiceListener.ClaudeFreeGrammar;
 }
 
 /// <summary>
@@ -184,7 +189,10 @@ public sealed class VoiceListener : IDisposable
         if (_running) return;
         try
         {
-            _engine.SetInputToDefaultAudioDevice();
+            // For testing without a microphone: VOICEDASH_TEST_WAV=<file> plays that recording instead.
+            var testWav = Environment.GetEnvironmentVariable("VOICEDASH_TEST_WAV");
+            if (testWav is not null && File.Exists(testWav)) _engine.SetInputToWaveFile(testWav);
+            else _engine.SetInputToDefaultAudioDevice();
             _engine.RecognizeAsync(RecognizeMode.Multiple);
             _running = true;
         }
@@ -245,14 +253,27 @@ public sealed class VoiceListener : IDisposable
         return true;
     }
 
-    private void Deliver(RecognitionResult result, string grammar) =>
-        HeardPhrase?.Invoke(new Heard(result.Text, result.Confidence, grammar));
+    private void Deliver(RecognitionResult result, string grammar)
+    {
+        byte[]? wav = null;
+        if (grammar is not (TriggerGrammar or YesNoGrammar) && result.Audio is { } audio)
+        {
+            try
+            {
+                using var ms = new MemoryStream();
+                audio.WriteToWaveStream(ms);
+                wav = ms.ToArray();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException) { TraceLine("  no audio: " + ex.Message); }
+        }
+        HeardPhrase?.Invoke(new Heard(result.Text, result.Confidence, grammar, wav));
+    }
 
     private void Trace(string kind, RecognitionResult? result) =>
         TraceLine($"{kind,-10} grammar={result?.Grammar?.Name ?? "-"} conf={result?.Confidence:0.00} paused={Paused} \"{result?.Text}\"");
 
     /// <summary>voice.log in %AppData%\VoiceDash: what the recognizer reported, for troubleshooting. Kept on this PC only.</summary>
-    private static void TraceLine(string line)
+    public static void TraceLine(string line)
     {
         try
         {

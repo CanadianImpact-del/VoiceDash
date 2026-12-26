@@ -27,6 +27,8 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly Speaker _speaker;
     private readonly VoiceListener? _listener;
     private readonly ClaudeAssistant _claude = new();
+    private readonly WhisperTranscriber _whisper = new();
+    private bool _transcribing;
     private readonly AppConfigStore _store = new(AppPaths.Apps);
     private readonly ConfirmationGate _gate = new(ConfirmTimeout);
     private readonly DispatcherTimer _pttTimer, _confirmTimer, _runningTimer, _resumeTimer, _sendTimer, _questionTimer;
@@ -83,6 +85,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _questionTimer.Tick += (_, _) => EndQuestion(clearDraft: true);
 
         ApplySettings();
+        if (_listener is not null) _ = LoadWhisperAsync();
     }
 
     public ObservableCollection<LogEntry> Log { get; } = [];
@@ -215,14 +218,14 @@ public sealed class CommandCenter : Observable, IDisposable
 
     private void OnHypothesis(string text, string grammar)
     {
-        if (_muted || _pendingSend is not null) return;
+        if (_muted || _pendingSend is not null || _transcribing) return;
         // Types out the words as they're recognized.
         Draft = InQuestion && grammar == VoiceListener.DictationGrammar ? _windowPrefix + text : text;
     }
 
     private void OnRejected()
     {
-        if (_pendingSend is not null) return;
+        if (_pendingSend is not null || _transcribing) return;
         Draft = InQuestion ? _windowPrefix + "…" : "";
     }
 
@@ -262,10 +265,93 @@ public sealed class CommandCenter : Observable, IDisposable
         }
 
         // What follows a trigger is read with the trigger in front ("Hey Claude, ..." goes to Claude).
-        var text = heard.IsDictation && InQuestion ? _windowPrefix + heard.Text : heard.Text;
+        var prefix = heard.IsDictation && InQuestion ? _windowPrefix : "";
         EndQuestion(clearDraft: false);
         EndPushToTalk(keepState: true);
 
+        if (_whisper.Ready && heard.Wav is { } wav) { _ = TranscribeThenSendAsync(heard, wav, prefix); return; }
+        SendHeard(prefix + heard.Text);
+    }
+
+    /// <summary>Windows found where the phrase starts and ends; Whisper works out the words.</summary>
+    private async Task TranscribeThenSendAsync(Heard heard, byte[] wav, string prefix)
+    {
+        _transcribing = true;
+        Draft = (prefix.Length > 0 ? prefix : heard.IsClaudeFree ? ClaudePrefix : heard.IsWakeFree ? WakeDisplay : "") + "…";
+        string? text = null;
+        try
+        {
+            var audio = WavAudio.ToWhisperFormat(wav);
+            var raw = await Task.Run(() => _whisper.TranscribeAsync(audio, WhisperPrompt(), CancellationToken.None));
+            text = Interpret(heard, raw, prefix);
+            VoiceListener.TraceLine($"whisper    windows=\"{heard.Text}\" whisper=\"{raw}\" -> \"{text}\"");
+        }
+        catch (Exception ex) // native code: any failure falls back to what Windows heard
+        {
+            AppPaths.LogError("Transcribing speech", ex);
+        }
+        finally
+        {
+            _transcribing = false;
+        }
+
+        if (_muted) { Draft = ""; return; }
+        // Free speech that came out as nothing was noise. Exact command phrases fall back to what Windows heard.
+        text ??= heard.IsFreeSpeech ? null : heard.Text;
+        if (text is null)
+        {
+            Draft = "";
+            if (State is MicState.Heard or MicState.PushToTalk or MicState.AskingClaude) State = MicState.Listening;
+            return;
+        }
+        SendHeard(text);
+    }
+
+    private string WakeDisplay => Capitalize(_settings.WakeWord) + ", ";
+
+    /// <summary>Puts Whisper's words in the form the parser expects. Null when there's nothing usable.</summary>
+    private string? Interpret(Heard heard, string? raw, string prefix)
+    {
+        if (raw is null) return null;
+        if (heard.IsClaudeFree)
+            return Transcript.StripLeadingName(raw, ["claude"]) is { } q && !Transcript.IsPhantom(q) ? ClaudePrefix + q : null;
+        if (heard.IsWakeFree || heard.Grammar == VoiceListener.WakeGrammar)
+        {
+            // Whisper may hear "Dwayne" as "Duane"; the wake word was already confirmed, so drop whatever it heard.
+            var rest = Transcript.StripLeadingName(raw, [_settings.WakeWord]);
+            return rest is null || Transcript.IsPhantom(rest) ? null : WakeDisplay + rest;
+        }
+        if (prefix.Length > 0)
+        {
+            var rest = Transcript.StripLeadingName(raw, [_settings.WakeWord, "claude"]);
+            return rest is null || Transcript.IsPhantom(rest) ? null : prefix + rest;
+        }
+        return raw; // push-to-talk: exactly what was said
+    }
+
+    private string WhisperPrompt() =>
+        $"{WakeDisplay}open Notepad. {WakeDisplay}what's the weather in Toronto? Hey Claude, what time is it? " +
+        "Apps: " + string.Join(", ", Apps.Select(a => a.Name)) + ".";
+
+    private async Task LoadWhisperAsync()
+    {
+        try
+        {
+            bool downloaded = await Task.Run(() => _whisper.InitializeAsync(
+                () => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash,
+                    "Downloading a better speech model (about 150 MB, one time). Voice works meanwhile, just less accurately.", spoken: false))),
+                CancellationToken.None));
+            if (downloaded) Log.Add(new LogEntry(Who.VoiceDash, "Speech model ready. I'll understand you much better now.", spoken: false));
+        }
+        catch (Exception ex)
+        {
+            AppPaths.LogError("Loading the speech model", ex);
+            Log.Add(new LogEntry(Who.VoiceDash, "I couldn't load the better speech model, so I'm using Windows' built-in one. Check your internet connection and restart VoiceDash to try again.", spoken: false));
+        }
+    }
+
+    private void SendHeard(string text)
+    {
         _heardText = text;
         if (State != MicState.Speaking) State = MicState.Heard;
 
@@ -667,5 +753,6 @@ public sealed class CommandCenter : Observable, IDisposable
         _runningTimer.Stop();
         _listener?.Dispose();
         _speaker.Dispose();
+        _whisper.Dispose();
     }
 }
