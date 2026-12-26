@@ -507,7 +507,7 @@ public sealed class CommandCenter : Observable, IDisposable
                     return Desktop.BringToFront(window);
                 }, afterPageChange);
                 break;
-            case CommandKind.ListTabs: InBrowser(() => Browser.ListTabs(command.Browser), afterPageChange); break;
+            case CommandKind.ListTabs: InBrowser(() => Browser.ListTabs(command.Browser, countOnly: command.Text == "count"), afterPageChange); break;
             case CommandKind.Scroll: InBrowser(() => ScrollWindow(command.Target!, command.Text, command.Browser), afterPageChange); break;
             case CommandKind.Time: Reply($"It's {DateTime.Now:h:mm tt}."); break;
             case CommandKind.Date: Reply($"Today is {DateTime.Now:dddd, MMMM d, yyyy}."); break;

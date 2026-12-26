@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         var start = _settings.WakeWordEnabled ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
         TryHint.Text = $"{start}“open Spotify”   “close Notepad”   “what's the date”   “what's the weather in Toronto”   " +
                        "“search for pancake recipes”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
-                       "“next tab”   “go to the YouTube tab”   “scroll down”   “summarize this page”   “find pirates on this page”   “search Wikipedia for pirates”   “in the search bar type black holes”   “type hello and press enter”   “do you support setting timers?”   “add a feature to set timers”   “approve”   “show me the changes”   “update yourself”   " +
+                       "“next tab”   “go to the YouTube tab”   “how many tabs are open”“scroll down”   “summarize this page”   “find pirates on this page”   “search Wikipedia for pirates”   “in the search bar type black holes”   “type hello and press enter”   “do you support setting timers?”   “add a feature to set timers”   “approve”   “show me the changes”   “update yourself”   " +
                        "“on this tab, go to Wikipedia”   “bring Edge to the front”   “make it fullscreen”   “open my downloads”   " +
                        "“hey Claude, …” for anything else";
         HotkeyHint.Visibility = _center.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;

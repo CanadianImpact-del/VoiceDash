@@ -149,12 +149,17 @@ public static class Browser
         return (true, $"Looking for “{words}” on the page. Press Enter for the next one, or Esc to close the find bar.");
     }
 
-    /// <summary>The titles of the open tabs, in order.</summary>
-    public static (bool Ok, string Message) ListTabs(string? spokenBrowser)
+    /// <summary>The titles of the open tabs, in order; with countOnly, just how many there are.</summary>
+    public static (bool Ok, string Message) ListTabs(string? spokenBrowser, bool countOnly = false)
     {
         if (FindWindow(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
         var titles = TabTitles(w.Hwnd);
-        if (titles.Count == 0) return (true, $"{w.Kind.Name} is on {PageText.PageTitle(WindowTitle(w.Hwnd))}. I can't see its other tabs.");
+        if (titles.Count == 0)
+            return countOnly
+                ? (false, $"I can't count the tabs in {w.Kind.Name}. I can only see the one it's on: {PageText.PageTitle(WindowTitle(w.Hwnd))}.")
+                : (true, $"{w.Kind.Name} is on {PageText.PageTitle(WindowTitle(w.Hwnd))}. I can't see its other tabs.");
+        if (countOnly)
+            return (true, titles.Count == 1 ? $"One tab is open in {w.Kind.Name}." : $"You have {titles.Count} tabs open in {w.Kind.Name}.");
         var named = titles.Take(10).ToList();
         var list = named.Count == 1 ? named[0] : string.Join(", ", named.Take(named.Count - 1)) + " and " + named[^1];
         var more = titles.Count > 10 ? $", and {titles.Count - 10} more" : "";

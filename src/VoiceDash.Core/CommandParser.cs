@@ -62,6 +62,8 @@ public sealed class CommandParser
     private static readonly Regex NamedTab = new(@"^" + TabVerb + @"\s+(?:the\s+|my\s+)?(?<name>.+?)\s+tab$|^switch\s+to\s+(?:the\s+|my\s+)?(?<name>.+)$", RegexOptions.CultureInvariant);
     private static readonly Regex ListTabsPhrase = new(
         @"^(?:what|which)\s+tabs\s+(?:are|do\s+i\s+have)\s+open(?:\s+right\s+now)?$|^(?:list|read|name|tell\s+me)\s+(?:all\s+)?(?:my|the|open)\s+tabs$|^(?:what\s+are\s+)?my\s+(?:open\s+)?tabs$", RegexOptions.CultureInvariant);
+    private static readonly Regex CountTabsPhrase = new(
+        @"^how\s+many\s+tabs(?:\s+(?:are|do\s+i\s+have|have\s+i\s+got|i\s+have))?(?:\s+(?:open|opened|up))?(?:\s+right\s+now)?$|^count\s+(?:all\s+)?(?:my|the|open)\s+tabs$", RegexOptions.CultureInvariant);
     private static readonly Regex AboutPage = new(
         @"\b(?:this|the|current|that|my)\s+(?:web\s*page|page|website|site|article|tab|story|post|recipe|video\s+page)\b", RegexOptions.CultureInvariant);
     private static readonly Regex ScrollMove = new(
@@ -361,6 +363,7 @@ public sealed class CommandParser
         if (NextTab.IsMatch(text)) return new VoiceCommand(CommandKind.SwitchTab, "next");
         if (PreviousTab.IsMatch(text)) return new VoiceCommand(CommandKind.SwitchTab, "previous");
         if (ListTabsPhrase.IsMatch(text)) return new VoiceCommand(CommandKind.ListTabs);
+        if (CountTabsPhrase.IsMatch(text)) return new VoiceCommand(CommandKind.ListTabs, Text: "count");
         if (NewTab.IsMatch(text) || CloseTab.IsMatch(text) || InNewTab.IsMatch(text)) return null;
         if (NumberedTab.Match(text) is { Success: true } n && TabNumbers.TryGetValue(n.Groups["n"].Value, out var number))
             return new VoiceCommand(CommandKind.SwitchTab, number);

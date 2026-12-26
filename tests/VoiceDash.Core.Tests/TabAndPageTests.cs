@@ -41,7 +41,18 @@ public class TabAndPageTests
     [InlineData("which tabs do I have open?")]
     [InlineData("list my tabs")]
     [InlineData("read my tabs")]
-    public void Listing_tabs(string text) => Assert.Equal(CommandKind.ListTabs, Parser.Parse(text).Kind);
+    public void Listing_tabs(string text) => Assert.Equal(new VoiceCommand(CommandKind.ListTabs), Parser.Parse(text));
+
+    [Theory]
+    [InlineData("how many tabs do I have open?", null)]
+    [InlineData("how many tabs are open", null)]
+    [InlineData("how many tabs do I have", null)]
+    [InlineData("how many tabs", null)]
+    [InlineData("count my tabs", null)]
+    [InlineData("Dwayne, how many tabs do I have open on Microsoft Edge?", "Edge")]
+    [InlineData("how many tabs are open in chrome", "Chrome")]
+    public void Counting_tabs(string text, string? browser) =>
+        Assert.Equal(new VoiceCommand(CommandKind.ListTabs, Text: "count", Browser: browser), Parser.Parse(text));
 
     [Theory]
     [InlineData("Dwayne, summarize this page.", "summarize this page")]
