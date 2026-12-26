@@ -7,7 +7,8 @@ namespace VoiceDash.App.Services;
 /// <summary>A finished phrase. Grammar says which set of phrases it matched.</summary>
 public sealed record Heard(string Text, float Confidence, string Grammar)
 {
-    public bool IsClaudeTrigger => Grammar == VoiceListener.ClaudeTriggerGrammar;
+    /// <summary>Just "computer" or "hey Claude" with a pause after: open a few seconds of free listening.</summary>
+    public bool IsTrigger => Grammar == VoiceListener.TriggerGrammar;
     public bool IsDictation => Grammar == VoiceListener.DictationGrammar;
 }
 
@@ -18,8 +19,12 @@ public sealed record Heard(string Text, float Confidence, string Grammar)
 /// </summary>
 public sealed class VoiceListener : IDisposable
 {
-    public const string WakeGrammar = "wake", DirectGrammar = "direct", ClaudeTriggerGrammar = "claude-trigger",
-        DictationGrammar = "dictation", YesNoGrammar = "yesno";
+    public const string WakeGrammar = "wake", DirectGrammar = "direct", TriggerGrammar = "trigger",
+        DictationGrammar = "dictation", YesNoGrammar = "yesno", WakeFreeGrammar = "wake-free", ClaudeFreeGrammar = "claude-free";
+
+    // "computer <anything>" is only accepted when the wake word itself was heard clearly; background chatter
+    // matched as "claude something" or "computer something" scores far lower on that first word.
+    private const float TriggerWordThreshold = 0.5f;
 
     // Commands must be an exact phrase from the list, so a lower score is still safe to act on.
     private const float CommandThreshold = 0.3f;
@@ -36,7 +41,8 @@ public sealed class VoiceListener : IDisposable
     private static readonly string[] ClaudeTriggers = ["hey claude", "okay claude", "ok claude"];
 
     private readonly SpeechRecognitionEngine _engine;
-    private Grammar? _wakeCommands, _directCommands, _claudeTrigger, _dictation, _yesNo;
+    private Grammar? _wakeCommands, _directCommands, _trigger, _dictation, _yesNo, _wakeFree, _claudeFree;
+    private int _wakeWordCount = 1;
     private HashSet<string> _completePhrases = new(StringComparer.OrdinalIgnoreCase);
     private bool _running;
 
@@ -72,7 +78,7 @@ public sealed class VoiceListener : IDisposable
         _engine.SpeechHypothesized += (_, e) =>
         {
             Trace("hypothesis", e.Result);
-            if (!Paused) Hypothesis?.Invoke(e.Result.Text, e.Result.Grammar?.Name ?? "");
+            if (!Paused && TriggerHeardClearly(e.Result)) Hypothesis?.Invoke(e.Result.Text, e.Result.Grammar?.Name ?? "");
         };
         _engine.RecognizeCompleted += (_, e) =>
             TraceLine($"recognition stopped: {(e.Error?.Message ?? (e.Cancelled ? "cancelled" : "ended"))}");
@@ -105,12 +111,24 @@ public sealed class VoiceListener : IDisposable
         foreach (var p in phrases) { _completePhrases.Add(p); _completePhrases.Add($"{wake} {p}"); }
         foreach (var p in YesNo.Concat(ClaudeTriggers)) _completePhrases.Add(p);
 
+        _wakeWordCount = wake.Split(' ').Length;
+
         _wakeCommands = Make(WakeGrammar, culture, gb => { gb.Append(wake); gb.Append(commands); });
         _wakeCommands.Enabled = wakeWordEnabled;
 
-        // "Hey Claude" is its own wake phrase; the question that follows is caught by dictation.
-        _claudeTrigger = Make(ClaudeTriggerGrammar, culture, gb => gb.Append(new Choices(ClaudeTriggers)));
-        _claudeTrigger.Enabled = wakeWordEnabled;
+        // "computer, tell me the date": the wake word, then anything.
+        _wakeFree = Make(WakeFreeGrammar, culture, gb => { gb.Append(wake); gb.AppendDictation(); });
+        _wakeFree.Enabled = wakeWordEnabled;
+        _wakeFree.Weight = 0.5f; // an exact command wins when both fit
+
+        _claudeFree = Make(ClaudeFreeGrammar, culture, gb => { gb.Append(new Choices(ClaudeTriggers)); gb.AppendDictation(); });
+        _claudeFree.Enabled = wakeWordEnabled;
+        _claudeFree.Weight = 0.5f;
+
+        // Just the wake word or "hey Claude", then a pause: the next few seconds are the command or question.
+        _trigger = Make(TriggerGrammar, culture, gb => gb.Append(new Choices(ClaudeTriggers.Append(wake).ToArray())));
+        _trigger.Enabled = wakeWordEnabled;
+        _completePhrases.Add(wake);
 
         _directCommands = Make(DirectGrammar, culture, gb => gb.Append(commands));
         _directCommands.Enabled = false;
@@ -122,7 +140,7 @@ public sealed class VoiceListener : IDisposable
         _yesNo = Make(YesNoGrammar, culture, gb => gb.Append(new Choices(YesNo)));
         _yesNo.Enabled = false;
 
-        foreach (var g in new[] { _wakeCommands, _claudeTrigger, _directCommands, _dictation, _yesNo })
+        foreach (var g in new[] { _wakeCommands, _wakeFree, _claudeFree, _trigger, _directCommands, _dictation, _yesNo })
             _engine.LoadGrammar(g);
 
         PushToTalkActive = QuestionActive = false;
@@ -189,7 +207,8 @@ public sealed class VoiceListener : IDisposable
         Trace("final", e.Result);
         if (Paused) return; // don't hear our own voice
         var name = e.Result.Grammar?.Name ?? "";
-        var threshold = name == DictationGrammar ? DictationThreshold : CommandThreshold;
+        if (!TriggerHeardClearly(e.Result)) { Rejected?.Invoke(); return; }
+        var threshold = IsFree(name) ? DictationThreshold : CommandThreshold;
         if (e.Result.Confidence >= threshold) Deliver(e.Result, name);
         else Rejected?.Invoke();
     }
@@ -203,12 +222,27 @@ public sealed class VoiceListener : IDisposable
         var text = result?.Text ?? "";
 
         // Rescue: Windows scored it low, but it's word for word a complete command (or a real question).
-        bool rescue = result is not null && text.Length > 0 && (
-            (name != DictationGrammar && result.Confidence >= RescueThreshold && _completePhrases.Contains(text)) ||
-            (name == DictationGrammar && result.Confidence >= DictationThreshold && text.Contains(' ')));
+        bool rescue = result is not null && text.Length > 0 && TriggerHeardClearly(result) && (
+            (!IsFree(name) && result.Confidence >= RescueThreshold && _completePhrases.Contains(text)) ||
+            (IsFree(name) && result.Confidence >= DictationThreshold && text.Contains(' ')));
 
         if (rescue) { TraceLine("  -> rescued"); Deliver(result!, name); }
         else Rejected?.Invoke();
+    }
+
+    private static bool IsFree(string grammar) => grammar is DictationGrammar or WakeFreeGrammar or ClaudeFreeGrammar;
+
+    /// <summary>For "wake word + anything" results: was the wake word itself heard with confidence?</summary>
+    private bool TriggerHeardClearly(RecognitionResult? result)
+    {
+        var name = result?.Grammar?.Name;
+        if (name is not (WakeFreeGrammar or ClaudeFreeGrammar)) return true;
+        int count = name == WakeFreeGrammar ? _wakeWordCount : 2; // "hey claude", "okay claude", "ok claude"
+        var words = result!.Words;
+        if (words.Count < count) return false;
+        for (int i = 0; i < count; i++)
+            if (words[i].Confidence < TriggerWordThreshold) return false;
+        return true;
     }
 
     private void Deliver(RecognitionResult result, string grammar) =>

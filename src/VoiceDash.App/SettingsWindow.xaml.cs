@@ -28,6 +28,7 @@ public partial class SettingsWindow : Window
         ClaudeEnabled.IsChecked = settings.ClaudeEnabled;
         StartWithWindows.IsChecked = autoStart.State != AutoStartState.Off;
         StartMinimized.IsChecked = settings.StartMinimized;
+        CityBox.Text = settings.HomeCity;
         UpdateKeyStatus();
 
         AutoStartNote.Text = autoStart.State == AutoStartState.NeedsRepair
@@ -97,6 +98,7 @@ public partial class SettingsWindow : Window
         _settings.Volume = (int)VolumeSlider.Value;
         _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;
         _settings.StartMinimized = StartMinimized.IsChecked == true;
+        _settings.HomeCity = CityBox.Text.Trim();
 
         try
         {

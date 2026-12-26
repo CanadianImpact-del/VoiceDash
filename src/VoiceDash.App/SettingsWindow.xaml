@@ -59,6 +59,16 @@
 
                 <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                     <StackPanel>
+                        <TextBlock Text="Weather" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <Label Content="Your city" Target="{Binding ElementName=CityBox}"/>
+                        <TextBox x:Name="CityBox" Width="300" HorizontalAlignment="Left"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Used for “what's the weather”. Weather comes from Open-Meteo, a free service; only the city name is sent."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
                         <TextBlock Text="Startup" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
                         <CheckBox x:Name="StartWithWindows" Content="Start VoiceDash when I sign in to Windows"/>
                         <CheckBox x:Name="StartMinimized" Content="Start hidden in the system tray"/>

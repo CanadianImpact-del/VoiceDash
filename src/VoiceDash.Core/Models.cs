@@ -30,9 +30,15 @@ public enum CommandKind
     Confirm,
     Deny,
     AskClaude,
+    Time,
+    Date,
+    /// <summary>Target is the place, or null for the user's home city.</summary>
+    Weather,
+    /// <summary>Target is the search words, or null for "search this" (use the clipboard).</summary>
+    Search,
 }
 
-/// <summary>What a spoken phrase asks for. Target is the app name; Text is the question for Claude.</summary>
+/// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>
 public sealed record VoiceCommand(CommandKind Kind, string? Target = null, string? Text = null)
 {
     public static readonly VoiceCommand Nothing = new(CommandKind.None);

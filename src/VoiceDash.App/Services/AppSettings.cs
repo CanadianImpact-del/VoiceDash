@@ -12,6 +12,8 @@ public sealed class AppSettings
     public int Volume { get; set; } = 100;   // 0 to 100
     public bool ClaudeEnabled { get; set; } = true;
     public bool StartMinimized { get; set; } = true;
+    /// <summary>Where "what's the weather" means. Empty until the user sets it.</summary>
+    public string HomeCity { get; set; } = "";
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 

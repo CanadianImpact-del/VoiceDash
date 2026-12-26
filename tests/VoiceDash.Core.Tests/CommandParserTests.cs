@@ -98,8 +98,9 @@ public class CommandParserTests
     }
 
     [Theory]
-    [InlineData("what time is it", "what time is it")]
     [InlineData("Computer, which app edits video?", "which app edits video?")]
+    [InlineData("tell me a joke", "tell me a joke")]
+    [InlineData("computer, how far away is the moon", "how far away is the moon")]
     public void Unknown_phrases_fall_back_to_Claude(string spoken, string expected)
     {
         var cmd = _parser.Parse(spoken);

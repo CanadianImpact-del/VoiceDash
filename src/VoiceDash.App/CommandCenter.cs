@@ -20,6 +20,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private static readonly TimeSpan PushToTalkWindow = TimeSpan.FromSeconds(7);
     private static readonly TimeSpan QuestionWindow = TimeSpan.FromSeconds(8);
     private const string ClaudePrefix = "Hey Claude, ";
+    private string _windowPrefix = "";
 
     private readonly Dispatcher _ui;
     private readonly AppSettings _settings;
@@ -111,7 +112,7 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         MicState.Listening => _settings.WakeWordEnabled ? $"Listening for “{Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
         MicState.PushToTalk => "Listening… say a command",
-        MicState.AskingClaude => "Listening for your question",
+        MicState.AskingClaude => _windowPrefix.StartsWith("Hey Claude") ? "Listening for your question" : "Go ahead, I'm listening",
         MicState.Heard => $"Heard: “{_heardText}”",
         MicState.Thinking => "Asking Claude…",
         MicState.Speaking => "Speaking",
@@ -123,7 +124,7 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         MicState.Listening => HotkeyAvailable ? "Or press Ctrl + Alt + Space and talk" : "Say the wake word, or type below",
         MicState.PushToTalk => "No wake word needed for the next few seconds",
-        MicState.AskingClaude => "Ask Claude anything, then pause",
+        MicState.AskingClaude => "Say it, then pause",
         MicState.Speaking => "Mic paused so it doesn’t hear itself",
         MicState.Thinking => "The reply will be spoken as it arrives",
         MicState.Muted => "Unmute to use your voice; typing still works",
@@ -216,22 +217,26 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         if (_muted || _pendingSend is not null) return;
         // Types out the words as they're recognized.
-        Draft = InQuestion && grammar == VoiceListener.DictationGrammar ? ClaudePrefix + text : text;
+        Draft = InQuestion && grammar == VoiceListener.DictationGrammar ? _windowPrefix + text : text;
     }
 
     private void OnRejected()
     {
         if (_pendingSend is not null) return;
-        Draft = InQuestion ? ClaudePrefix + "…" : "";
+        Draft = InQuestion ? _windowPrefix + "…" : "";
     }
 
-    /// <summary>"Hey Claude" was heard: the next few seconds of speech are the question.</summary>
-    private void StartQuestion()
+    /// <summary>
+    /// "Computer" or "hey Claude" on its own: the next few seconds of speech are the command or question,
+    /// shown after the prefix ("Hey Claude, …").
+    /// </summary>
+    private void StartListeningWindow(string prefix)
     {
         if (_listener is null) return;
         if (_speaker.IsSpeaking) _speaker.StopAll();
+        _windowPrefix = prefix;
         _listener.SetQuestion(true);
-        Draft = ClaudePrefix + "…";
+        Draft = prefix + "…";
         State = MicState.AskingClaude;
         _questionTimer.Stop();
         _questionTimer.Start();
@@ -249,10 +254,15 @@ public sealed class CommandCenter : Observable, IDisposable
     private void OnHeard(Heard heard)
     {
         if (_muted) return;
-        if (heard.IsClaudeTrigger) { StartQuestion(); return; }
+        if (heard.IsTrigger)
+        {
+            var isClaude = heard.Text.Contains("claude", StringComparison.OrdinalIgnoreCase);
+            StartListeningWindow(isClaude ? ClaudePrefix : Capitalize(_settings.WakeWord) + ", ");
+            return;
+        }
 
-        // The question after "hey Claude" goes to Claude as is; anything else is parsed as a command.
-        var text = heard.IsDictation && InQuestion ? ClaudePrefix + heard.Text : heard.Text;
+        // What follows a trigger is read with the trigger in front ("Hey Claude, ..." goes to Claude).
+        var text = heard.IsDictation && InQuestion ? _windowPrefix + heard.Text : heard.Text;
         EndQuestion(clearDraft: false);
         EndPushToTalk(keepState: true);
 
@@ -349,6 +359,10 @@ public sealed class CommandCenter : Observable, IDisposable
                 break;
             case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
             case CommandKind.AskClaude: _ = AskClaudeAsync(command.Text ?? text); break;
+            case CommandKind.Time: Reply($"It's {DateTime.Now:h:mm tt}."); break;
+            case CommandKind.Date: Reply($"Today is {DateTime.Now:dddd, MMMM d, yyyy}."); break;
+            case CommandKind.Search: Search(command.Target); break;
+            case CommandKind.Weather: _ = WeatherAsync(command.Target); break;
         }
     }
 
@@ -449,12 +463,82 @@ public sealed class CommandCenter : Observable, IDisposable
         RefreshRunning();
     }
 
+    // ---------- built-in skills ----------
+
+    private void Search(string? query)
+    {
+        bool fromClipboard = false;
+        if (query is null)
+        {
+            // "search this": whatever the user copied.
+            try
+            {
+                if (System.Windows.Clipboard.ContainsText())
+                {
+                    var clip = string.Join(' ', System.Windows.Clipboard.GetText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                    if (clip.Length > 0) { query = clip.Length > 300 ? clip[..300] : clip; fromClipboard = true; }
+                }
+            }
+            catch (System.Runtime.InteropServices.COMException) { /* clipboard busy */ }
+        }
+
+        if (query is null)
+        {
+            Reply("What should I search for? Copy some text and say “search this”, or say “search for” and the words.");
+            return;
+        }
+
+        if (!OpenUrl("https://duckduckgo.com/?q=" + Uri.EscapeDataString(query))) { Reply("I couldn't open your browser."); return; }
+        Reply(fromClipboard ? "Searching DuckDuckGo for what you copied." : $"Searching DuckDuckGo for {query}.");
+    }
+
+    private async Task WeatherAsync(string? place)
+    {
+        var city = string.IsNullOrWhiteSpace(place) ? _settings.HomeCity : place;
+        if (string.IsNullOrWhiteSpace(city))
+        {
+            Reply("Add your city in Settings and I'll read you the weather. Here's a weather search for now.");
+            OpenUrl("https://duckduckgo.com/?q=weather");
+            return;
+        }
+
+        try
+        {
+            var report = await WeatherService.ReportAsync(city, CancellationToken.None);
+            Reply(report ?? $"I couldn't find a place called {city}.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            AppPaths.LogError("Weather", ex);
+            Reply("I couldn't get the weather right now. Check your internet connection.");
+        }
+    }
+
+    private static bool OpenUrl(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            AppPaths.LogError("Opening " + url, ex);
+            return false;
+        }
+    }
+
     // ---------- Claude ----------
 
     private async Task AskClaudeAsync(string question)
     {
         if (!_settings.ClaudeEnabled) { Reply("Asking Claude is turned off in Settings."); return; }
-        if (!_claude.IsConfigured) { Reply("Claude isn't set up yet. Add your API key in Settings."); return; }
+        if (!_claude.IsConfigured)
+        {
+            Reply("I can open and close apps, tell you the time, date and weather, and search the web. " +
+                  "To answer anything else, add a Claude API key in Settings.");
+            return;
+        }
 
         _claudeCts?.Cancel();
         var cts = _claudeCts = new CancellationTokenSource();

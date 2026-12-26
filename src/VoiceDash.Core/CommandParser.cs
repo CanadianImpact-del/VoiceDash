@@ -23,6 +23,25 @@ public sealed class CommandParser
         ["hide", "hide dashboard", "hide the dashboard", "minimize", "go away"];
     private static readonly HashSet<string> Reset =
         ["new conversation", "start over", "reset conversation", "clear conversation"];
+    private static readonly HashSet<string> Time =
+        ["time", "the time", "what time is it", "what's the time", "whats the time", "what is the time", "tell me the time",
+         "current time", "what time is it now", "what's the time now"];
+    private static readonly HashSet<string> Date =
+        ["date", "the date", "what's the date", "whats the date", "what is the date", "tell me the date", "today's date",
+         "what's today's date", "what is today's date", "what day is it", "what day is today", "what's today", "what is today",
+         "what's the date today", "what is the date today", "tell me today's date"];
+    private static readonly HashSet<string> Here =
+        ["here", "outside", "today", "now", "right now", "tomorrow", "this week", "my area", "my location", "where i am", "me"];
+    private static readonly HashSet<string> Deictic = ["this", "that", "it", "these", "those"];
+    private static readonly string[] SearchPrefixes =
+        ["search the web for ", "search online for ", "search duckduckgo for ", "search google for ", "search the internet for ",
+         "search for ", "look up ", "google ", "search "];
+    private static readonly string[] SearchSuffixes =
+        [" online", " on the web", " on the internet", " on duckduckgo", " on google"];
+    private static readonly Regex WeatherWords = new(@"\b(weather|temperature|forecast)\b", RegexOptions.CultureInvariant);
+    // Greedy start, so the last "in/for/at" wins: "weather for tomorrow in toronto" -> "toronto".
+    private static readonly Regex WeatherPlace = new(@"^.*\b(?:in|for|at|near)\s+(.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex LookUp = new(@"^look (.+) up$", RegexOptions.CultureInvariant);
 
     private static readonly Regex ClaudePrefix =
         new(@"^\s*(?:(?:hey|hi|ok|okay)[\s,]+)?claude\b[\s,.:!?]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -70,6 +89,10 @@ public sealed class CommandParser
         if (Show.Contains(text)) return new VoiceCommand(CommandKind.ShowDashboard);
         if (Hide.Contains(text)) return new VoiceCommand(CommandKind.HideDashboard);
         if (Reset.Contains(text)) return new VoiceCommand(CommandKind.NewConversation);
+        if (Time.Contains(text)) return new VoiceCommand(CommandKind.Time);
+        if (Date.Contains(text)) return new VoiceCommand(CommandKind.Date);
+        if (TrySearch(text, out var query)) return new VoiceCommand(CommandKind.Search, query);
+        if (TryWeather(text, out var place)) return new VoiceCommand(CommandKind.Weather, place);
 
         if (TryVerb(text, LaunchVerbs, out var launchTarget))
             return launchTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Launch, launchTarget);
@@ -96,6 +119,60 @@ public sealed class CommandParser
             }
         } while (changed);
         return text;
+    }
+
+    /// <summary>"search for X", "look X up", "google X"... query is null for "search this" (use the clipboard).</summary>
+    private static bool TrySearch(string text, out string? query)
+    {
+        query = null;
+        if (text is "search" or "look it up" or "look this up" or "look that up" or "search it" or "search this" or "search that")
+            return true;
+
+        string? rest = null;
+        var lookUp = LookUp.Match(text);
+        if (lookUp.Success) rest = lookUp.Groups[1].Value;
+        else
+        {
+            foreach (var prefix in SearchPrefixes)
+            {
+                if (text.StartsWith(prefix, StringComparison.Ordinal)) { rest = text[prefix.Length..]; break; }
+            }
+        }
+        if (rest is null) return false;
+
+        bool trimmed;
+        do
+        {
+            trimmed = false;
+            foreach (var suffix in SearchSuffixes)
+            {
+                if (rest.EndsWith(suffix, StringComparison.Ordinal) && rest.Length > suffix.Length)
+                {
+                    rest = rest[..^suffix.Length];
+                    trimmed = true;
+                }
+            }
+        } while (trimmed);
+
+        rest = rest.Trim();
+        query = rest.Length == 0 || Deictic.Contains(rest) ? null : rest;
+        return true;
+    }
+
+    /// <summary>Anything about the weather. place is null for "here" (the user's home city).</summary>
+    private static bool TryWeather(string text, out string? place)
+    {
+        place = null;
+        if (!WeatherWords.IsMatch(text)) return false;
+
+        var m = WeatherPlace.Match(text);
+        if (!m.Success) return true;
+
+        var p = m.Groups[1].Value.Trim();
+        foreach (var tail in new[] { " today", " right now", " now", " tomorrow", " this week", " outside" })
+            if (p.EndsWith(tail, StringComparison.Ordinal) && p.Length > tail.Length) p = p[..^tail.Length];
+        place = Here.Contains(p) || WeatherWords.IsMatch(p) ? null : p;
+        return true;
     }
 
     /// <summary>True when text starts with a verb. target is null when nothing follows the verb.</summary>
