@@ -456,8 +456,11 @@ public sealed class CommandCenter : Observable, IDisposable
             var result = _gate.Resolve(command, DateTimeOffset.Now);
             switch (result.Outcome)
             {
-                case GateOutcome.Approved: FinishConfirmation("Yes"); DoClose(_confirmCard?.ConfirmFor); return;
-                case GateOutcome.Cancelled: FinishConfirmation("No"); Reply("Okay, leaving it open."); return;
+                case GateOutcome.Approved:
+                    FinishConfirmation("Yes");
+                    if (_confirmCard?.OnYes is { } yes) yes(); else DoClose(_confirmCard?.ConfirmFor);
+                    return;
+                case GateOutcome.Cancelled: FinishConfirmation("No"); Reply(_confirmCard?.NoReply ?? "Okay, leaving it open."); return;
                 case GateOutcome.Expired: FinishConfirmation("Timed out"); break;
                 case GateOutcome.Superseded: FinishConfirmation("Skipped"); break;
             }
@@ -538,6 +541,10 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.OpenFolder: Reply(Desktop.OpenFolder(command.Target!).Message); break;
             case CommandKind.RecentDownloads: Reply(Desktop.RecentDownloads().Message); break;
             case CommandKind.StoreSearch: Reply(Desktop.StoreSearch(command.Target!).Message); break;
+            case CommandKind.FeatureCheck: _ = CheckFeatureAsync(command.Target!, command.Text, text); break;
+            case CommandKind.FeatureRequest: OfferFeature(command.Target!, text, alreadyAsked: false); break;
+            case CommandKind.CodeWindow: InBrowser(() => FeatureBuilder.Drive(command.Target!, command.Text)); break;
+            case CommandKind.UpdateSelf: UpdateSelf(); break;
             case CommandKind.SiteSearch: InBrowser(() => SearchSite(command.Target!, command.Text, command.Browser), afterPageChange); break;
             case CommandKind.TypeText: InBrowser(() => Desktop.TypeInto(command.Target!, command.Text == "enter")); break;
             case CommandKind.PressKey: InBrowser(() => Desktop.PressKey(command.Target!)); break;
@@ -718,8 +725,10 @@ public sealed class CommandCenter : Observable, IDisposable
     // ---------- Claude ----------
 
     /// <param name="allowActions">False while Claude reads a web page, so text written in a page can't make it act.</param>
-    private async Task AskClaudeAsync(string question, bool allowActions = true)
+    /// <param name="said">The user's own words, when the question sent is reworded.</param>
+    private async Task AskClaudeAsync(string question, bool allowActions = true, string? said = null)
     {
+        _lastAsked = said ?? question;
         if (!_settings.ClaudeEnabled) { Reply("Asking Claude is turned off in Settings."); return; }
         if (!ClaudeConfigured)
         {
@@ -841,6 +850,53 @@ public sealed class CommandCenter : Observable, IDisposable
         return Root(a).Equals(Root(b), StringComparison.OrdinalIgnoreCase);
     }
 
+    // ---------- features built by Claude Code ----------
+
+    private string? _lastAsked; // the words of the last question to Claude, for a feature it offers to build
+
+    /// <summary>"Do you support X?": yes if VoiceDash understands it; otherwise Claude checks the wider list, then offers to build it.</summary>
+    private async Task CheckFeatureAsync(string feature, string? howToSay, string spoken)
+    {
+        if (howToSay is not null) { Reply($"Yes, I can do that. Just say “Dwayne, {howToSay}”."); return; }
+        if (!_settings.ClaudeEnabled || !ClaudeConfigured) { OfferFeature(feature, spoken, alreadyAsked: false); return; }
+        await AskClaudeAsync(
+            $"Can VoiceDash already do this: “{feature}”? If it can, say yes and exactly what to say. " +
+            "If it can't, say so in one short sentence and add the feature tag for it.", said: spoken);
+    }
+
+    /// <summary>Asks "send it to Claude Code?"; yes opens Claude Code in plan mode on VoiceDash's source.</summary>
+    private (bool Ok, string Message) OfferFeature(string feature, string spoken, bool alreadyAsked)
+    {
+        feature = feature.Trim().TrimEnd('.', '?');
+        if (FeatureBuilder.SourceFolder() is null)
+        {
+            if (!alreadyAsked) Reply("I can't do that yet, and I can't find my source code on this PC to have it built.");
+            return (false, "VoiceDash's source code isn't on this PC, so it can't be built here.");
+        }
+        _gate.Request(new VoiceCommand(CommandKind.FeatureRequest, feature), DateTimeOffset.Now);
+        var question = alreadyAsked ? "Want me to send it to Claude Code to build?" : $"I can't {Lower(feature)} yet. Want me to send it to Claude Code to build?";
+        _confirmCard = new LogEntry(Who.VoiceDash, $"{question} Say “yes” or “no”, or click below.", _settings.SpeakReplies)
+        {
+            AwaitingAnswer = true,
+            OnYes = () => Reply(FeatureBuilder.Start(feature, spoken).Message),
+            NoReply = "Okay, I won't.",
+        };
+        Log.Add(_confirmCard);
+        _speaker.Say(question + " Say yes or no.");
+        _confirmTimer.Stop();
+        _confirmTimer.Start();
+        return (true, "VoiceDash is now asking the user out loud whether to have it built. Don't ask again.");
+
+        static string Lower(string s) => s.Length > 0 ? char.ToLowerInvariant(s[0]) + s[1..] : s;
+    }
+
+    private void UpdateSelf()
+    {
+        var (ok, message) = FeatureBuilder.PrepareUpdate();
+        Reply(message);
+        if (ok) _ = Task.Delay(2500).ContinueWith(_ => ((App)System.Windows.Application.Current).ExitApp(), TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
     /// <summary>Scrolls the window you were using (or the browser named) like a mouse wheel.</summary>
     private static (bool Ok, string Message) ScrollWindow(string direction, string? amount, string? browser)
     {
@@ -937,6 +993,7 @@ public sealed class CommandCenter : Observable, IDisposable
             }),
             "store_search" => Desktop.StoreSearch(action.Target),
             "site_search" => SearchSite(action.Target, null, action.Browser),
+            "offer_feature" => OfferFeature(action.Target, _lastAsked ?? action.Target, alreadyAsked: true),
             _ => ((bool Ok, string Message)?)null,
         };
         if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok);

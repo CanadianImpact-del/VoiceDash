@@ -1,0 +1,157 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+
+namespace VoiceDash.App.Services;
+
+/// <summary>
+/// Hands a feature request to Claude Code: notes it in a list on this PC, then opens a Claude Code window in
+/// VoiceDash's source folder, in plan mode, so nothing changes until the user approves the plan.
+/// Also rebuilds and restarts VoiceDash once a feature is built.
+/// </summary>
+public static class FeatureBuilder
+{
+    /// <summary>The Claude Code window's title, so VoiceDash can find it to scroll, approve or type into.</summary>
+    public const string WindowTitle = "VoiceDash build";
+
+    /// <summary>Every request, newest last. Kept on this PC only (not in the repo, which is public).</summary>
+    public static string RequestList => Path.Combine(AppPaths.Folder, "feature-requests.md");
+
+    private static string Brief => Path.Combine(AppPaths.Folder, "claude-code-request.md");
+
+    /// <summary>VoiceDash's source folder: the one with VoiceDash.sln above the running app. Null when it runs from elsewhere.</summary>
+    public static string? SourceFolder()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "VoiceDash.sln")) && Directory.Exists(Path.Combine(dir.FullName, "src"))) return dir.FullName;
+        return null;
+    }
+
+    /// <summary>Is the running app the one built from the source folder (so a rebuild updates it)?</summary>
+    private static bool RunningFromBuild(string source) =>
+        Path.GetFullPath(AppContext.BaseDirectory).StartsWith(
+            Path.GetFullPath(Path.Combine(source, "src", "VoiceDash.App", "bin")), StringComparison.OrdinalIgnoreCase);
+
+    public static (bool Ok, string Message) Start(string feature, string spoken)
+    {
+        if (SourceFolder() is not { } source) return (false, "I can't find VoiceDash's source code on this PC, so Claude Code has nothing to work on.");
+        if (ClaudeCodeAssistant.Find() is not { } claude) return (false, "Claude Code isn't installed on this PC.");
+
+        var when = DateTime.Now;
+        File.AppendAllText(RequestList,
+            $"## {when:yyyy-MM-dd HH:mm}  {feature}\n\nYou said: “{spoken.Trim()}”\n\nSent to Claude Code.\n\n", Encoding.UTF8);
+
+        File.WriteAllText(Brief, $"""
+            # A feature request for VoiceDash
+
+            The user asked VoiceDash (the voice assistant in this folder) for a feature, by voice:
+
+            > {feature}
+
+            Their exact words: “{spoken.Trim()}”. Speech recognition can mishear, so if the request seems garbled, ask what they meant.
+            Every request so far is listed in {RequestList}.
+
+            The user is driving this window by voice: they scroll with “Dwayne, scroll down”, answer menus with
+            “Dwayne, approve”, “Dwayne, reject” or “Dwayne, choose option 2”, and reply with “Dwayne, tell Claude Code …”.
+            So keep messages short and plain, and ask one question at a time.
+
+            1. First check whether VoiceDash can already do this (CommandParser in src/VoiceDash.Core, the commands in
+               src/VoiceDash.App/CommandCenter.cs). If it can, tell them exactly what to say, and stop.
+            2. Otherwise make a short plan: what they'll be able to say, what it will do, which files change. Wait for approval.
+            3. Work on a new branch from the current one, named feature/voice-<short-name>. Never commit to main, and never merge.
+            4. Add tests in tests/VoiceDash.Core.Tests for the new phrases, and run `dotnet test -c Release`.
+            5. VoiceDash is running, so its build folder is locked: check the app compiles with
+               `dotnet build src/VoiceDash.App -c Release -o <a temporary folder>`.
+            6. Commit (ending the message with the usual Co-Authored-By line), and push the branch.
+            7. Finish with a short summary of what changed, then tell them to say “Dwayne, update yourself” to rebuild and
+               restart VoiceDash with it. They can say “Dwayne, show me the changes” to see the code first.
+            """, Encoding.UTF8);
+
+        var prompt = $"Read {Brief} and do what it asks.";
+        try
+        {
+            // Windows Terminal, with a fixed title so VoiceDash can find the window again.
+            var wt = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
+            foreach (var arg in new[] { "-w", "new", "new-tab", "--title", WindowTitle, "--suppressApplicationTitle", "-d", source,
+                         claude, "--permission-mode", "plan", prompt })
+                wt.ArgumentList.Add(arg);
+            Process.Start(wt);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // No Windows Terminal: a plain console window.
+            var plain = new ProcessStartInfo(claude) { UseShellExecute = false, WorkingDirectory = source };
+            foreach (var arg in new[] { "--permission-mode", "plan", prompt }) plain.ArgumentList.Add(arg);
+            Process.Start(plain);
+        }
+        return (true, "Opening Claude Code to build it. It'll show you a plan first. Say “scroll down” to read it, and “approve” when it looks right.");
+    }
+
+    /// <summary>The Claude Code window opened for a request, or null.</summary>
+    public static Desktop.AppWindow? Window() =>
+        Desktop.Windows().FirstOrDefault(w => w.Title.Contains(WindowTitle, StringComparison.OrdinalIgnoreCase))
+        ?? Desktop.Windows().FirstOrDefault(w => w.Title.Contains("Claude Code", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Approve, reject, pick an option, show the changes or type a reply, in the Claude Code window.</summary>
+    public static (bool Ok, string Message) Drive(string what, string? text)
+    {
+        if (Window() is not { } w) return (false, "Claude Code isn't open. Ask me to build a feature first.");
+        if (!Desktop.Focus(w.Hwnd)) return (false, "Windows wouldn't let me switch to Claude Code. Click it and try again.");
+        Thread.Sleep(150);
+        switch (what)
+        {
+            case "approve":
+                Desktop.Press(Desktop.VkReturn); // the menu's first choice is the yes
+                return (true, "Approved.");
+            case "reject":
+                Desktop.Press(Desktop.VkEscape);
+                return (true, "Rejected. Say “tell Claude Code …” to say what to do instead.");
+            case "option" when text is { Length: 1 } n:
+                Desktop.TypeText(n);
+                return (true, $"Chose option {n}.");
+            case "changes":
+                Desktop.TypeText("Show me every change you've made so far, file by file, as a diff.");
+                Thread.Sleep(80);
+                Desktop.Press(Desktop.VkReturn);
+                return (true, "Asked Claude Code for the changes. Say “scroll down” or “scroll up” to read them.");
+            case "tell" when !string.IsNullOrWhiteSpace(text):
+                Desktop.TypeText(text);
+                Thread.Sleep(80);
+                Desktop.Press(Desktop.VkReturn);
+                return (true, "Told Claude Code.");
+            default:
+                return (false, "I didn't catch what to tell Claude Code.");
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds VoiceDash from its source and starts it again. Returns false (with why) when it can't; on true the
+    /// caller quits so the build can replace the files.
+    /// </summary>
+    public static (bool Ok, string Message) PrepareUpdate()
+    {
+        if (SourceFolder() is not { } source) return (false, "I can't find VoiceDash's source code on this PC.");
+        if (!RunningFromBuild(source)) return (false, "This copy of VoiceDash isn't the one built from the source folder, so a rebuild wouldn't change it.");
+        var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "VoiceDash.exe");
+        int pid = Environment.ProcessId;
+        var script = Path.Combine(AppPaths.Folder, "update.cmd");
+        File.WriteAllText(script, $"""
+            @echo off
+            title Updating VoiceDash
+            echo Waiting for VoiceDash to close...
+            :wait
+            tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)
+            cd /d "{source}"
+            echo Building the new version...
+            dotnet build src\VoiceDash.App -c Release
+            if errorlevel 1 (
+              echo.
+              echo The build failed, so VoiceDash is starting without the update. Ask Claude Code to fix it.
+              pause
+            )
+            start "" "{exe}"
+            """, new UTF8Encoding(false));
+        Process.Start(new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", script }, UseShellExecute = false });
+        return (true, "Updating. I'll be back in a moment.");
+    }
+}

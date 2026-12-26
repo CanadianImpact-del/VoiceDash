@@ -87,6 +87,46 @@ public sealed class CommandParser
         @"^(?:search\s+for|look\s+up|look\s+for|search|find)\s+(?<q>.+?)\s+on\s+(?<site>[\w ]+)$" +
         @"|^(?:search|look\s+up\s+on)\s+(?<site>[\w ]+?)\s+for\s+(?<q>.+)$" +
         @"|^(?:go\s+to|open)\s+(?<site>[\w ]+?)\s+and\s+search\s+(?:for\s+)?(?<q>.+)$", RegexOptions.CultureInvariant);
+    // "Do you support X?" asks whether VoiceDash can, rather than asking it to.
+    private static readonly Regex FeatureQuestion = new(
+        @"^(?:do\s+you\s+(?:support|have\s+(?:a\s+|the\s+)?(?:feature|way|option|command)\s+(?:to|for|that)|know\s+how\s+to)" +
+        @"|are\s+you\s+able\s+to|is\s+(?:there|it\s+possible)\s+(?:a\s+(?:feature|way|command|option)\s+)?(?:to|for|that)|have\s+you\s+got\s+a\s+(?:feature|way)\s+(?:to|for)" +
+        @"|is\s+there\s+a\s+(?:feature|way|command|option)|can\s+you\s+(?:do\s+)?(?<x>.+?)\s+yet|(?:is|has)\s+(?<x>.+?)\s+(?:been\s+)?(?:implemented|added|built|supported|a\s+feature))\s*(?<x>.*)$",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex FeatureAsk = new(
+        @"^(?:(?:please\s+)?(?:add|build|make|create|implement|code|write)\s+(?:a\s+|the\s+|me\s+a\s+)?(?:new\s+)?(?:feature|command|skill|ability)\s+(?:to|for|that|so|where|which|so\s+that)?\s*" +
+        @"|i\s+(?:want|need|would\s+like)\s+you\s+to\s+be\s+able\s+to\s+|teach\s+yourself\s+(?:to|how\s+to)\s+|learn\s+(?:to|how\s+to)\s+" +
+        @"|make\s+it\s+so\s+(?:you|that\s+you)\s+can\s+|send\s+(?:this|that|it)?\s*to\s+claude\s+code(?:\s+to\s+build)?\s*:?\s*)(?<x>.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex CodeWindowPhrase = new(
+        @"^(?<approve>approve(?:\s+(?:it|that|this|the\s+plan|the\s+change|the\s+changes))?|accept(?:\s+(?:it|that|the\s+plan|the\s+changes))?|(?:the\s+)?plan\s+looks\s+good|go\s+ahead\s+(?:and\s+)?(?:build|implement|code)\s+it)$" +
+        @"|^(?<reject>reject(?:\s+(?:it|that|this|the\s+plan|the\s+change|the\s+changes))?|decline(?:\s+(?:it|that|the\s+plan))?|don'?t\s+approve(?:\s+(?:it|that))?)$" +
+        @"|^(?<changes>show\s+(?:me\s+)?(?:the|all\s+the|what)\s+(?:changes|code|diff|changed|you\s+changed)(?:\s+(?:so\s+far|you\s+made))?|what\s+did\s+you\s+change)$" +
+        @"|^(?:choose|pick|select)\s+(?:option\s+|number\s+)?(?<option>[1-9]|one|two|three|four|five)$|^option\s+(?<option>[1-9]|one|two|three|four|five)$" +
+        @"|^tell\s+claude\s+code\s+(?:to\s+)?(?<tell>.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex CanYouYet = new(@"^\W*(?:can|could)\s+you\s+(?:do\s+)?(.+?)\s+yet\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The way to say it, when VoiceDash already has a command for this; otherwise null.
+    /// "opening notepad" is tried as "open notepad" too.
+    /// </summary>
+    private string? Understands(string feature)
+    {
+        static bool Real(VoiceCommand c) => c.Kind is not (CommandKind.None or CommandKind.AskClaude or CommandKind.FeatureCheck or CommandKind.FeatureRequest);
+        if (Real(Parse(feature))) return feature;
+        var space = feature.IndexOf(' ');
+        var first = space < 0 ? feature : feature[..space];
+        var rest = space < 0 ? "" : feature[space..];
+        if (!first.EndsWith("ing", StringComparison.Ordinal) || first.Length < 5) return null;
+        var stem = first[..^3];
+        var tries = new List<string> { stem, stem + "e" };
+        if (stem.Length > 2 && stem[^1] == stem[^2]) tries.Add(stem[..^1]); // setting -> set
+        return tries.Select(v => v + rest).FirstOrDefault(v => Real(Parse(v)));
+    }
+
+    private static readonly HashSet<string> UpdatePhrases =
+        ["update yourself", "rebuild yourself", "restart yourself", "install the update", "install the new feature", "install the new features",
+         "update voicedash", "restart voicedash", "rebuild voicedash", "apply the update", "load the new feature", "load the new features"];
+
     // On the words as said (not lower-cased), so capitals and punctuation are typed as spoken.
     private static readonly Regex TypePhrase = new(
         @"^\s*(?:please\s+)?(?:type\s+out|type|write\s+out)\s*[:,]?\s+(?<t>.+?)(?<enter>[\s,]+(?:and\s+)?(?:then\s+)?(?:press|hit)\s+enter|[\s,]+and\s+(?:search|submit|send|go))?[\s.!]*$",
@@ -185,6 +225,31 @@ public sealed class CommandParser
         if (LeadingPlace.IsMatch(text + " ") && LeadingPlace.Match(text + " ").Length >= text.Length) return VoiceCommand.Nothing;
         if (KeyPhrase.Match(text) is { Success: true } key)
             return new VoiceCommand(CommandKind.PressKey, key.Groups["k"].Value switch { "return" => "enter", "esc" => "escape", "spacebar" => "space", var k => k });
+        if (UpdatePhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf);
+        if (CodeWindowPhrase.Match(text) is { Success: true } code)
+        {
+            if (code.Groups["approve"].Success) return new VoiceCommand(CommandKind.CodeWindow, "approve");
+            if (code.Groups["reject"].Success) return new VoiceCommand(CommandKind.CodeWindow, "reject");
+            if (code.Groups["changes"].Success) return new VoiceCommand(CommandKind.CodeWindow, "changes");
+            if (code.Groups["option"].Success)
+                return new VoiceCommand(CommandKind.CodeWindow, "option", Text: code.Groups["option"].Value switch
+                    { "one" => "1", "two" => "2", "three" => "3", "four" => "4", "five" => "5", var n => n });
+            var said = Regex.Match(original, @"claude\s+code\s+(?:to\s+)?(.+)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            return new VoiceCommand(CommandKind.CodeWindow, "tell", Text: (said.Success ? said.Groups[1].Value : code.Groups["tell"].Value).Trim().TrimEnd('.'));
+        }
+        if (FeatureQuestion.Match(text) is { Success: true } fq
+            && fq.Groups["x"].Captures.Select(c => c.Value.Trim()).FirstOrDefault(v => v.Length > 0) is { } wanted)
+        {
+            var feature = wanted.TrimEnd('?', ' ');
+            return new VoiceCommand(CommandKind.FeatureCheck, feature, Text: Understands(feature));
+        }
+        if (CanYouYet.Match(original) is { Success: true } yet)
+        {
+            var feature = TextNormalizer.Normalize(yet.Groups[1].Value);
+            return new VoiceCommand(CommandKind.FeatureCheck, feature, Text: Understands(feature));
+        }
+        if (FeatureAsk.Match(text) is { Success: true } ask)
+            return new VoiceCommand(CommandKind.FeatureRequest, ask.Groups["x"].Value.Trim());
         if (TryEverydayExtras(text) is { } extra) return extra;
         if (TypePhrase.Match(original) is { Success: true } typed)
         {
@@ -326,7 +391,8 @@ public sealed class CommandParser
         if (ClaudePrefix.IsMatch(text)) return [Parse(transcript)];
         // Whole-sentence commands with commas in them: "on this tab, go to Wikipedia".
         var whole = Parse(transcript);
-        if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText or CommandKind.StoreSearch or CommandKind.WindowSize
+        if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText
+            or CommandKind.FeatureCheck or CommandKind.FeatureRequest or CommandKind.CodeWindow or CommandKind.StoreSearch or CommandKind.WindowSize
             or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads) return [whole];
 
         var clauses = new List<string>();

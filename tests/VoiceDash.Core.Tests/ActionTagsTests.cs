@@ -57,6 +57,7 @@ public class ActionTagsTests
     [InlineData("[[here: wikipedia]]", "navigate_tab", "wikipedia", null)]
     [InlineData("[[find: pirates]]", "find_in_page", "pirates", null)]
     [InlineData("[[site search: black holes]]", "site_search", "black holes", null)]
+    [InlineData("[[feature: set a timer by voice]]", "offer_feature", "set a timer by voice", null)]
     [InlineData("[[Site Search: cats | Edge]]", "site_search", "cats", "Edge")]
     [InlineData("[[front: Blender]]", "focus_app", "Blender", null)]
     [InlineData("[[fullscreen]]", "fullscreen", "", null)]

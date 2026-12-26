@@ -108,7 +108,7 @@ public partial class App : Application
             "It's in the system tray. Right-click the icon to exit.", Forms.ToolTipIcon.Info);
     }
 
-    private void ExitApp()
+    internal void ExitApp()
     {
         if (_window is not null) { _window.AllowClose = true; _window.Close(); }
         Shutdown();

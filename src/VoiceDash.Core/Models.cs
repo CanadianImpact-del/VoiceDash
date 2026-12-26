@@ -68,6 +68,14 @@ public enum CommandKind
     SiteSearch,
     /// <summary>Type words where the cursor is. Target is the words as said; Text is "enter" to press Enter after.</summary>
     TypeText,
+    /// <summary>"Can you X?" as a question about VoiceDash. Target is X; Text is how to say it when VoiceDash already can.</summary>
+    FeatureCheck,
+    /// <summary>"Add a feature to X": offers to have Claude Code build it. Target is the feature.</summary>
+    FeatureRequest,
+    /// <summary>The Claude Code window building a feature: Target is "approve", "reject", "changes", "option" (Text is the number) or "tell" (Text is the message).</summary>
+    CodeWindow,
+    /// <summary>Rebuild VoiceDash from its source and restart it.</summary>
+    UpdateSelf,
     /// <summary>Press a key: Target is "enter", "tab", "escape", "backspace", "space", "delete", "up", "down", "left" or "right".</summary>
     PressKey,
 }

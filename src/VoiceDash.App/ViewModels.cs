@@ -53,6 +53,9 @@ public sealed class LogEntry : Observable
 
     /// <summary>The app this yes/no card is about.</summary>
     public AppEntry? ConfirmFor { get; init; }
+    /// <summary>For a yes/no card that isn't about closing an app: what "yes" does, and the reply to "no".</summary>
+    public Action? OnYes { get; init; }
+    public string? NoReply { get; init; }
     public bool AwaitingAnswer { get => _awaitingAnswer; set => Set(ref _awaitingAnswer, value); }
     public string? Answer { get => _answer; set { if (Set(ref _answer, value)) Raise(nameof(HasAnswer)); } }
     public bool HasAnswer => _answer is not null;
