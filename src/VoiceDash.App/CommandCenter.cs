@@ -8,7 +8,7 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
-public enum MicState { Listening, PushToTalk, Heard, Thinking, Speaking, Muted, Unavailable }
+public enum MicState { Listening, PushToTalk, AskingClaude, Heard, Thinking, Speaking, Muted, Unavailable }
 
 /// <summary>
 /// The app's brain: takes what was heard or typed, decides what it means, acts, and answers out loud and in text.
@@ -18,6 +18,8 @@ public sealed class CommandCenter : Observable, IDisposable
 {
     private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PushToTalkWindow = TimeSpan.FromSeconds(7);
+    private static readonly TimeSpan QuestionWindow = TimeSpan.FromSeconds(8);
+    private const string ClaudePrefix = "Hey Claude, ";
 
     private readonly Dispatcher _ui;
     private readonly AppSettings _settings;
@@ -26,7 +28,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly ClaudeAssistant _claude = new();
     private readonly AppConfigStore _store = new(AppPaths.Apps);
     private readonly ConfirmationGate _gate = new(ConfirmTimeout);
-    private readonly DispatcherTimer _pttTimer, _confirmTimer, _runningTimer, _resumeTimer, _sendTimer;
+    private readonly DispatcherTimer _pttTimer, _confirmTimer, _runningTimer, _resumeTimer, _sendTimer, _questionTimer;
     private static readonly TimeSpan SendDelay = TimeSpan.FromMilliseconds(700);
     private string? _pendingSend;
     private string _draft = "";
@@ -54,7 +56,7 @@ public sealed class CommandCenter : Observable, IDisposable
         {
             _listener = new VoiceListener();
             _listener.HeardPhrase += h => _ui.BeginInvoke(() => OnHeard(h));
-            _listener.Hypothesis += text => _ui.BeginInvoke(() => OnHypothesis(text));
+            _listener.Hypothesis += (text, grammar) => _ui.BeginInvoke(() => OnHypothesis(text, grammar));
             _listener.Rejected += () => _ui.BeginInvoke(OnRejected);
             _listener.Level += l => _ui.BeginInvoke(() => Level = l);
             _listener.Failed += msg => _ui.BeginInvoke(() => { State = MicState.Unavailable; Reply(msg, speak: false); });
@@ -76,6 +78,8 @@ public sealed class CommandCenter : Observable, IDisposable
         _resumeTimer.Tick += (_, _) => { _resumeTimer.Stop(); ResumeListening(); };
         _sendTimer = new DispatcherTimer { Interval = SendDelay };
         _sendTimer.Tick += (_, _) => SendPending();
+        _questionTimer = new DispatcherTimer { Interval = QuestionWindow };
+        _questionTimer.Tick += (_, _) => EndQuestion(clearDraft: true);
 
         ApplySettings();
     }
@@ -107,6 +111,7 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         MicState.Listening => _settings.WakeWordEnabled ? $"Listening for “{Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
         MicState.PushToTalk => "Listening… say a command",
+        MicState.AskingClaude => "Listening for your question",
         MicState.Heard => $"Heard: “{_heardText}”",
         MicState.Thinking => "Asking Claude…",
         MicState.Speaking => "Speaking",
@@ -118,6 +123,7 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         MicState.Listening => HotkeyAvailable ? "Or press Ctrl + Alt + Space and talk" : "Say the wake word, or type below",
         MicState.PushToTalk => "No wake word needed for the next few seconds",
+        MicState.AskingClaude => "Ask Claude anything, then pause",
         MicState.Speaking => "Mic paused so it doesn’t hear itself",
         MicState.Thinking => "The reply will be spoken as it arrives",
         MicState.Muted => "Unmute to use your voice; typing still works",
@@ -204,28 +210,59 @@ public sealed class CommandCenter : Observable, IDisposable
 
     // ---------- input ----------
 
-    private void OnHypothesis(string text)
+    private bool InQuestion => _listener?.QuestionActive == true;
+
+    private void OnHypothesis(string text, string grammar)
     {
         if (_muted || _pendingSend is not null) return;
-        Draft = text; // types out the words as they're recognized
+        // Types out the words as they're recognized.
+        Draft = InQuestion && grammar == VoiceListener.DictationGrammar ? ClaudePrefix + text : text;
     }
 
     private void OnRejected()
     {
-        if (_pendingSend is null) Draft = "";
+        if (_pendingSend is not null) return;
+        Draft = InQuestion ? ClaudePrefix + "…" : "";
+    }
+
+    /// <summary>"Hey Claude" was heard: the next few seconds of speech are the question.</summary>
+    private void StartQuestion()
+    {
+        if (_listener is null) return;
+        if (_speaker.IsSpeaking) _speaker.StopAll();
+        _listener.SetQuestion(true);
+        Draft = ClaudePrefix + "…";
+        State = MicState.AskingClaude;
+        _questionTimer.Stop();
+        _questionTimer.Start();
+    }
+
+    private void EndQuestion(bool clearDraft)
+    {
+        _questionTimer.Stop();
+        if (_listener is null || !_listener.QuestionActive) return;
+        _listener.SetQuestion(false);
+        if (clearDraft && _pendingSend is null) Draft = "";
+        if (State == MicState.AskingClaude) State = _muted ? MicState.Muted : MicState.Listening;
     }
 
     private void OnHeard(Heard heard)
     {
         if (_muted) return;
-        _heardText = heard.Text;
-        if (State != MicState.Speaking) State = MicState.Heard;
+        if (heard.IsClaudeTrigger) { StartQuestion(); return; }
+
+        // The question after "hey Claude" goes to Claude as is; anything else is parsed as a command.
+        var text = heard.IsDictation && InQuestion ? ClaudePrefix + heard.Text : heard.Text;
+        EndQuestion(clearDraft: false);
         EndPushToTalk(keepState: true);
+
+        _heardText = text;
+        if (State != MicState.Speaking) State = MicState.Heard;
 
         // Show the final words for a moment, then send them as if typed and sent.
         SendPending();
-        Draft = heard.Text;
-        _pendingSend = heard.Text;
+        Draft = text;
+        _pendingSend = text;
         _sendTimer.Start();
     }
 

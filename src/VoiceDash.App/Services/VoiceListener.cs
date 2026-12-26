@@ -4,16 +4,28 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
-public sealed record Heard(string Text, float Confidence, bool FreeForm);
+/// <summary>A finished phrase. Grammar says which set of phrases it matched.</summary>
+public sealed record Heard(string Text, float Confidence, string Grammar)
+{
+    public bool IsClaudeTrigger => Grammar == VoiceListener.ClaudeTriggerGrammar;
+    public bool IsDictation => Grammar == VoiceListener.DictationGrammar;
+}
 
 /// <summary>
-/// Listens with the offline Windows recognizer. Commands use a fixed grammar built from the app list (fast, accurate);
-/// "hey Claude ..." and push-to-talk use dictation for free-form questions.
+/// Listens with the offline Windows recognizer. Commands use fixed phrases built from the app list (fast, accurate).
+/// Free-form dictation only runs for a few seconds at a time, after "hey Claude" or the hotkey, because
+/// always-on dictation matches every background sound and drowns out the commands.
 /// </summary>
 public sealed class VoiceListener : IDisposable
 {
-    private const float CommandThreshold = 0.6f;
-    private const float DictationThreshold = 0.3f;
+    public const string WakeGrammar = "wake", DirectGrammar = "direct", ClaudeTriggerGrammar = "claude-trigger",
+        DictationGrammar = "dictation", YesNoGrammar = "yesno";
+
+    // Commands must be an exact phrase from the list, so a lower score is still safe to act on.
+    private const float CommandThreshold = 0.3f;
+    // When Windows rejects a phrase but heard a complete command exactly, act on it above this score.
+    private const float RescueThreshold = 0.15f;
+    private const float DictationThreshold = 0.1f;
 
     private static readonly string[] LaunchVerbs = ["open", "launch", "start", "run"];
     private static readonly string[] CloseVerbs = ["close", "quit", "exit"];
@@ -21,14 +33,16 @@ public sealed class VoiceListener : IDisposable
         ["show dashboard", "hide", "hide dashboard", "minimize", "new conversation", "start over"];
     private static readonly string[] YesNo =
         ["yes", "yeah", "yep", "yes please", "do it", "no", "nope", "cancel", "never mind"];
+    private static readonly string[] ClaudeTriggers = ["hey claude", "okay claude", "ok claude"];
 
     private readonly SpeechRecognitionEngine _engine;
-    private Grammar? _wakeCommands, _directCommands, _claude, _directDictation, _yesNo;
+    private Grammar? _wakeCommands, _directCommands, _claudeTrigger, _dictation, _yesNo;
+    private HashSet<string> _completePhrases = new(StringComparer.OrdinalIgnoreCase);
     private bool _running;
 
     public event Action<Heard>? HeardPhrase;
     /// <summary>The recognizer's best guess so far, while the user is still talking.</summary>
-    public event Action<string>? Hypothesis;
+    public event Action<string, string>? Hypothesis;
     /// <summary>The user stopped talking but nothing usable was recognized.</summary>
     public event Action? Rejected;
     public event Action<int>? Level;
@@ -36,7 +50,7 @@ public sealed class VoiceListener : IDisposable
 
     public bool Paused { get; set; }
     public bool PushToTalkActive { get; private set; }
-    public string CultureName => _engine.RecognizerInfo.Culture.Name;
+    public bool QuestionActive { get; private set; }
 
     public VoiceListener()
     {
@@ -48,9 +62,20 @@ public sealed class VoiceListener : IDisposable
                    ?? installed.FirstOrDefault(r => r.Culture.Name == "en-US")
                    ?? installed[0];
         _engine = new SpeechRecognitionEngine(info);
+
+        // Windows' own cut-off (0-100) rejected correct commands on laptop mics; we apply our own checks instead.
+        try { _engine.UpdateRecognizerSetting("CFGConfidenceRejectionThreshold", 10); }
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException) { TraceLine("rejection threshold setting not supported"); }
+
         _engine.SpeechRecognized += OnRecognized;
-        _engine.SpeechHypothesized += (_, e) => { if (!Paused) Hypothesis?.Invoke(e.Result.Text); };
-        _engine.SpeechRecognitionRejected += (_, _) => { if (!Paused) Rejected?.Invoke(); };
+        _engine.SpeechRecognitionRejected += OnRejected;
+        _engine.SpeechHypothesized += (_, e) =>
+        {
+            Trace("hypothesis", e.Result);
+            if (!Paused) Hypothesis?.Invoke(e.Result.Text, e.Result.Grammar?.Name ?? "");
+        };
+        _engine.RecognizeCompleted += (_, e) =>
+            TraceLine($"recognition stopped: {(e.Error?.Message ?? (e.Cancelled ? "cancelled" : "ended"))}");
         _engine.AudioLevelUpdated += (_, e) => Level?.Invoke(e.AudioLevel);
     }
 
@@ -76,33 +101,52 @@ public sealed class VoiceListener : IDisposable
         var commands = new Choices(phrases.ToArray());
         var wake = TextNormalizer.Normalize(wakeWord);
 
-        _wakeCommands = Make("wake", culture, gb => { gb.Append(wake); gb.Append(commands); });
+        _completePhrases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in phrases) { _completePhrases.Add(p); _completePhrases.Add($"{wake} {p}"); }
+        foreach (var p in YesNo.Concat(ClaudeTriggers)) _completePhrases.Add(p);
+
+        _wakeCommands = Make(WakeGrammar, culture, gb => { gb.Append(wake); gb.Append(commands); });
         _wakeCommands.Enabled = wakeWordEnabled;
 
-        _claude = Make("claude", culture, gb => { gb.Append(new Choices("hey claude", "okay claude", "claude")); gb.AppendDictation(); });
-        _claude.Enabled = wakeWordEnabled;
+        // "Hey Claude" is its own wake phrase; the question that follows is caught by dictation.
+        _claudeTrigger = Make(ClaudeTriggerGrammar, culture, gb => gb.Append(new Choices(ClaudeTriggers)));
+        _claudeTrigger.Enabled = wakeWordEnabled;
 
-        _directCommands = Make("direct", culture, gb => gb.Append(commands));
+        _directCommands = Make(DirectGrammar, culture, gb => gb.Append(commands));
         _directCommands.Enabled = false;
 
-        _directDictation = Make("dictation", culture, gb => gb.AppendDictation());
-        _directDictation.Enabled = false;
-        _directDictation.Weight = 0.3f; // prefer the command grammar when both fit
+        _dictation = Make(DictationGrammar, culture, gb => gb.AppendDictation());
+        _dictation.Enabled = false;
+        _dictation.Weight = 0.3f; // prefer an exact command when both fit
 
-        _yesNo = Make("yesno", culture, gb => gb.Append(new Choices(YesNo)));
+        _yesNo = Make(YesNoGrammar, culture, gb => gb.Append(new Choices(YesNo)));
         _yesNo.Enabled = false;
 
-        foreach (var g in new[] { _wakeCommands, _claude, _directCommands, _directDictation, _yesNo })
+        foreach (var g in new[] { _wakeCommands, _claudeTrigger, _directCommands, _dictation, _yesNo })
             _engine.LoadGrammar(g);
 
+        PushToTalkActive = QuestionActive = false;
         Start();
     }
 
+    /// <summary>Hotkey: any command without the wake word, or a question, for a few seconds.</summary>
     public void SetPushToTalk(bool on)
     {
         PushToTalkActive = on;
         if (_directCommands is not null) _directCommands.Enabled = on;
-        if (_directDictation is not null) _directDictation.Enabled = on;
+        UpdateDictation();
+    }
+
+    /// <summary>After "hey Claude": listen for the free-form question.</summary>
+    public void SetQuestion(bool on)
+    {
+        QuestionActive = on;
+        UpdateDictation();
+    }
+
+    private void UpdateDictation()
+    {
+        if (_dictation is not null) _dictation.Enabled = PushToTalkActive || QuestionActive;
     }
 
     public void SetAwaitingConfirmation(bool on)
@@ -142,11 +186,47 @@ public sealed class VoiceListener : IDisposable
 
     private void OnRecognized(object? sender, SpeechRecognizedEventArgs e)
     {
+        Trace("final", e.Result);
         if (Paused) return; // don't hear our own voice
-        var freeForm = e.Result.Grammar.Name is "claude" or "dictation";
-        var threshold = freeForm ? DictationThreshold : CommandThreshold;
-        if (e.Result.Confidence < threshold) { Rejected?.Invoke(); return; }
-        HeardPhrase?.Invoke(new Heard(e.Result.Text, e.Result.Confidence, freeForm));
+        var name = e.Result.Grammar?.Name ?? "";
+        var threshold = name == DictationGrammar ? DictationThreshold : CommandThreshold;
+        if (e.Result.Confidence >= threshold) Deliver(e.Result, name);
+        else Rejected?.Invoke();
+    }
+
+    private void OnRejected(object? sender, SpeechRecognitionRejectedEventArgs e)
+    {
+        Trace("rejected", e.Result);
+        if (Paused) return;
+        var result = e.Result;
+        var name = result?.Grammar?.Name ?? "";
+        var text = result?.Text ?? "";
+
+        // Rescue: Windows scored it low, but it's word for word a complete command (or a real question).
+        bool rescue = result is not null && text.Length > 0 && (
+            (name != DictationGrammar && result.Confidence >= RescueThreshold && _completePhrases.Contains(text)) ||
+            (name == DictationGrammar && result.Confidence >= DictationThreshold && text.Contains(' ')));
+
+        if (rescue) { TraceLine("  -> rescued"); Deliver(result!, name); }
+        else Rejected?.Invoke();
+    }
+
+    private void Deliver(RecognitionResult result, string grammar) =>
+        HeardPhrase?.Invoke(new Heard(result.Text, result.Confidence, grammar));
+
+    private void Trace(string kind, RecognitionResult? result) =>
+        TraceLine($"{kind,-10} grammar={result?.Grammar?.Name ?? "-"} conf={result?.Confidence:0.00} paused={Paused} \"{result?.Text}\"");
+
+    /// <summary>voice.log in %AppData%\VoiceDash: what the recognizer reported, for troubleshooting. Kept on this PC only.</summary>
+    private static void TraceLine(string line)
+    {
+        try
+        {
+            var path = Path.Combine(AppPaths.Folder, "voice.log");
+            if (File.Exists(path) && new FileInfo(path).Length > 1_000_000) File.Delete(path);
+            File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
+        }
+        catch (IOException) { }
     }
 
     public void Dispose()
