@@ -63,6 +63,10 @@ public sealed class Speaker : IDisposable
             await Task.Run(() => _piper.UseAsync(voice, rate, volume,
                 () => Notice?.Invoke($"Downloading the {voice.Name.Split(' ')[0]} voice (about 80 MB, one time). I'll use the Windows voice until it's ready.")));
         }
+        catch (PiperSetupException ex)
+        {
+            Notice?.Invoke(ex.Message + " Until then I'm using the Windows voice.");
+        }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException or TaskCanceledException
                                        or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
                                        or InvalidDataException)

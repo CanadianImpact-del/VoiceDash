@@ -7,16 +7,23 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
-/// <summary>A natural-sounding Piper voice: free, open source, runs offline once downloaded.</summary>
-public sealed record NaturalVoice(string Name, string Path)
+/// <summary>
+/// A natural-sounding Piper voice: free, open source, runs offline once downloaded.
+/// Version pins the voice collection (a release tag or commit), so the files can't change under us.
+/// NewFormat voices (trained with newer Piper, e.g. Mike) need the current Piper, which only ships for Python.
+/// </summary>
+public sealed record NaturalVoice(string Name, string Path, string Version = "v1.0.0", bool NewFormat = false)
 {
-    private const string Base = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/";
+    // Newer voices such as Mike aren't in the v1.0.0 release.
+    public const string Dec2026 = "6992629d6fdfcf57cbf19cae34e747a532a390f6";
+    private string Base => $"https://huggingface.co/rhasspy/piper-voices/resolve/{Version}/";
     public string Id => System.IO.Path.GetFileName(Path);
     public string ModelUrl => Base + Path + ".onnx";
     public string ConfigUrl => Base + Path + ".onnx.json";
 
     public static readonly NaturalVoice[] All =
     [
+        new("Mike (natural voice, American man)", "en/en_US/mike/medium/en_US-mike-medium", Dec2026, NewFormat: true),
         new("Lessac (natural voice, American woman)", "en/en_US/lessac/medium/en_US-lessac-medium"),
         new("Amy (natural voice, American woman)", "en/en_US/amy/medium/en_US-amy-medium"),
         new("Ryan (natural voice, American man)", "en/en_US/ryan/high/en_US-ryan-high"),
@@ -39,6 +46,39 @@ public sealed class PiperVoice : IDisposable
     private static readonly string VoicesFolder = Path.Combine(AppPaths.Folder, "voices");
     private static readonly string OutFolder = Path.Combine(Path.GetTempPath(), "VoiceDash-speech");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
+
+    // The current Piper (piper-tts on PyPI), in a private Python environment of its own.
+    private const string PiperTtsVersion = "1.9.2";
+    private static readonly string PyEnv = Path.Combine(AppPaths.Folder, "piper-py");
+    private static readonly string PyExe = Path.Combine(PyEnv, "Scripts", "python.exe");
+    private static readonly string PyReady = Path.Combine(PyEnv, $"voicedash-piper-tts-{PiperTtsVersion}.ok");
+    private static readonly string PyScript = Path.Combine(PyEnv, "voicedash_tts.py");
+
+    // Same protocol as piper.exe --output_dir: one sentence per input line, the WAV file's path per output line.
+    private const string Script = """
+        import argparse, os, sys, wave
+        from piper_tts import PiperVoice, SynthesisConfig
+
+        args = argparse.ArgumentParser()
+        args.add_argument("--model", required=True)
+        args.add_argument("--output_dir", required=True)
+        args.add_argument("--length_scale", type=float, default=1.0)
+        a = args.parse_args()
+        sys.stdin.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8")
+        voice = PiperVoice.load(a.model)
+        config = SynthesisConfig(length_scale=a.length_scale)
+        count = 0
+        for line in sys.stdin:
+            text = line.strip()
+            if not text:
+                continue
+            count += 1
+            path = os.path.join(a.output_dir, f"{os.getpid()}-{count}.wav")
+            with wave.open(path, "wb") as w:
+                voice.synthesize_wav(text, w, syn_config=config)
+            print(path, flush=True)
+        """;
     private static readonly SemaphoreSlim DownloadGate = new(1, 1);
 
     private readonly BlockingCollection<(string Text, int Generation)> _queue = new();
@@ -63,7 +103,7 @@ public sealed class PiperVoice : IDisposable
     }
 
     public static bool IsDownloaded(NaturalVoice voice) =>
-        File.Exists(PiperExe) && File.Exists(ModelPath(voice)) && File.Exists(ModelPath(voice) + ".json");
+        (voice.NewFormat ? File.Exists(PyReady) : File.Exists(PiperExe)) && File.Exists(ModelPath(voice)) && File.Exists(ModelPath(voice) + ".json");
 
     private static string ModelPath(NaturalVoice voice) => Path.Combine(VoicesFolder, voice.Id + ".onnx");
 
@@ -89,7 +129,8 @@ public sealed class PiperVoice : IDisposable
         await DownloadGate.WaitAsync();
         try
         {
-            if (!File.Exists(PiperExe))
+            if (voice.NewFormat) await InstallPiperTtsAsync();
+            else if (!File.Exists(PiperExe))
             {
                 var zip = Path.Combine(Path.GetTempPath(), "voicedash-piper.zip");
                 await DownloadFileAsync(PiperUrl, zip);
@@ -109,6 +150,53 @@ public sealed class PiperVoice : IDisposable
         finally
         {
             DownloadGate.Release();
+        }
+    }
+
+    /// <summary>Makes a private Python environment with piper-tts in it. Needs Python 3.9 or newer on the PC.</summary>
+    private static async Task InstallPiperTtsAsync()
+    {
+        if (File.Exists(PyReady)) return;
+        var python = FindPython() ?? throw new PiperSetupException(
+            "The Mike voice needs Python (3.9 or newer). Install it from python.org, or pick a different voice in Settings.");
+        if (!File.Exists(PyExe)) await RunAsync(python.Exe, [.. python.Args, "-m", "venv", PyEnv], "making the Python environment");
+        await RunAsync(PyExe, ["-m", "pip", "install", "--disable-pip-version-check", "--quiet", $"piper-tts=={PiperTtsVersion}"], "installing Piper");
+        File.WriteAllText(PyReady, DateTime.Now.ToString("O"));
+    }
+
+    private static (string Exe, string[] Args)? FindPython()
+    {
+        foreach (var (exe, args) in new[] { ("py", new[] { "-3" }), ("python", Array.Empty<string>()) })
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+                foreach (var a in args) psi.ArgumentList.Add(a);
+                psi.ArgumentList.Add("-c");
+                psi.ArgumentList.Add("import sys; print(sys.version_info >= (3, 9))");
+                using var p = Process.Start(psi);
+                if (p is null) continue;
+                var output = p.StandardOutput.ReadToEnd();
+                if (!p.WaitForExit(15000)) { p.Kill(); continue; }
+                if (p.ExitCode == 0 && output.Trim() == "True") return (exe, args);
+            }
+            catch (System.ComponentModel.Win32Exception) { /* not installed */ }
+        }
+        return null;
+    }
+
+    private static async Task RunAsync(string exe, string[] args, string what)
+    {
+        var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi) ?? throw new PiperSetupException($"Setting up the voice failed while {what}.");
+        var output = p.StandardOutput.ReadToEndAsync();
+        var errors = p.StandardError.ReadToEndAsync();
+        await p.WaitForExitAsync();
+        if (p.ExitCode != 0)
+        {
+            AppPaths.LogError("Setting up the voice", new InvalidOperationException($"{what}: exit {p.ExitCode}: {await errors} {await output}"));
+            throw new PiperSetupException($"Setting up the voice failed while {what}. The details are in errors.log.");
         }
     }
 
@@ -133,8 +221,10 @@ public sealed class PiperVoice : IDisposable
             Directory.CreateDirectory(OutFolder);
             // Rate -10..10 maps to slower..faster speech.
             var lengthScale = Math.Clamp(1.0 - rate * 0.04, 0.5, 1.6).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-            var psi = new ProcessStartInfo(PiperExe)
+            var psi = new ProcessStartInfo(voice.NewFormat ? PyExe : PiperExe)
             {
+                StandardInputEncoding = new System.Text.UTF8Encoding(false),
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -142,8 +232,15 @@ public sealed class PiperVoice : IDisposable
                 CreateNoWindow = true,
                 WorkingDirectory = Path.GetDirectoryName(PiperExe)!,
             };
-            foreach (var arg in new[] { "--model", ModelPath(voice), "--output_dir", OutFolder, "--length_scale", lengthScale, "--quiet" })
-                psi.ArgumentList.Add(arg);
+            string[] args = voice.NewFormat
+                ? [PyScript, "--model", ModelPath(voice), "--output_dir", OutFolder, "--length_scale", lengthScale]
+                : ["--model", ModelPath(voice), "--output_dir", OutFolder, "--length_scale", lengthScale, "--quiet"];
+            if (voice.NewFormat)
+            {
+                File.WriteAllText(PyScript, Script); // kept in step with this version of VoiceDash
+                psi.WorkingDirectory = PyEnv;
+            }
+            foreach (var arg in args) psi.ArgumentList.Add(arg);
             _process = Process.Start(psi) ?? throw new InvalidOperationException("Piper didn't start.");
             _process.ErrorDataReceived += (_, _) => { }; // drain, so a chatty error stream can't block it
             _process.BeginErrorReadLine();
@@ -225,7 +322,7 @@ public sealed class PiperVoice : IDisposable
             if (!_process.HasExited)
             {
                 _process.StandardInput.Close();
-                if (!_process.WaitForExit(1000)) _process.Kill();
+                if (!_process.WaitForExit(2000)) _process.Kill(entireProcessTree: true); // Python runs as launcher + worker
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception) { }
@@ -241,3 +338,6 @@ public sealed class PiperVoice : IDisposable
         _player.Dispose();
     }
 }
+
+/// <summary>A voice setup problem to show the user as is.</summary>
+public sealed class PiperSetupException(string message) : Exception(message);
