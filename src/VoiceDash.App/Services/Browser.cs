@@ -149,22 +149,6 @@ public static class Browser
         return (true, $"Looking for “{words}” on the page. Press Enter for the next one, or Esc to close the find bar.");
     }
 
-    /// <summary>Scrolls the page in the browser: "down" and "up" a screen at a time, or to the "top" or "bottom".</summary>
-    public static (bool Ok, string Message) Scroll(string direction, string? spokenBrowser)
-    {
-        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
-        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
-        var (key, message) = direction switch
-        {
-            "down" => (VkPageDown, "Scrolled down."),
-            "up" => (VkPageUp, "Scrolled up."),
-            "top" => (VkHome, "At the top."),
-            _ => (VkEnd, "At the bottom."),
-        };
-        Press(key);
-        return (true, message);
-    }
-
     /// <summary>The titles of the open tabs, in order.</summary>
     public static (bool Ok, string Message) ListTabs(string? spokenBrowser)
     {

@@ -139,6 +139,44 @@ public static class Desktop
         return r.Left <= m.Left + slack && r.Top <= m.Top + slack && r.Right >= m.Right - slack && r.Bottom >= m.Bottom - slack;
     }
 
+    /// <summary>
+    /// Scrolls the window as a mouse wheel would: brings it forward, puts the pointer in its middle, turns the
+    /// wheel, and puts the pointer back. Works in any app, wherever the keyboard focus is.
+    /// </summary>
+    /// <param name="direction">"down", "up", "top" or "bottom".</param>
+    /// <param name="amount">"small", "large", or null for an ordinary flick of the wheel.</param>
+    public static (bool Ok, string Message) Scroll(AppWindow w, string direction, string? amount)
+    {
+        if (!Focus(w.Hwnd)) return (false, $"Windows wouldn't let me switch to {NameOf(w)}. Click it and try again.");
+        if (!GetWindowRect(w.Hwnd, out var r)) return (false, "I couldn't find that window on the screen.");
+        GetCursorPos(out var pointer);
+        // A bit below the middle, so the pointer is over the page rather than a browser's toolbar.
+        SetCursorPos((r.Left + r.Right) / 2, r.Top + (r.Bottom - r.Top) * 3 / 5);
+        Thread.Sleep(30);
+
+        int sign = direction is "down" or "bottom" ? -1 : 1; // the wheel's "down" is a negative turn
+        if (direction is "top" or "bottom")
+        {
+            for (int i = 0; i < 12; i++) { Wheel(sign * WheelNotch * 40); Thread.Sleep(15); } // far enough for any page
+        }
+        else
+        {
+            int notches = amount switch { "small" => 2, "large" => 12, _ => 5 };
+            for (int i = 0; i < notches; i++) { Wheel(sign * WheelNotch); Thread.Sleep(25); } // one click at a time, like a real wheel
+        }
+        Thread.Sleep(60);
+        SetCursorPos(pointer.X, pointer.Y);
+        return (true, direction switch { "down" => "Scrolled down.", "up" => "Scrolled up.", "top" => "At the top.", _ => "At the bottom." });
+    }
+
+    private const int WheelNotch = 120;
+
+    private static void Wheel(int delta)
+    {
+        var input = new Input { Type = InputMouse, U = new InputUnion { Mi = new MouseInput { MouseData = unchecked((uint)delta), Flags = MouseWheel } } };
+        SendInput(1, [input], Marshal.SizeOf<Input>());
+    }
+
     // ---------- folders ----------
 
     public static string? FolderPath(string folder) => folder switch
@@ -241,7 +279,10 @@ public static class Desktop
 
     // ---------- Win32 ----------
 
-    private const uint InputKeyboard = 1, KeyUp = 0x0002, KeyUnicode = 0x0004;
+    private const uint InputMouse = 0, InputKeyboard = 1, KeyUp = 0x0002, KeyUnicode = 0x0004, MouseWheel = 0x0800;
+    [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     private const int GwlStyle = -16, GwlExStyle = -20, WsExToolWindow = 0x80, WsCaption = 0x00C00000, DwmwaCloaked = 14;
     private const int SwMaximize = 3, SwMinimize = 6, SwRestore = 9;
 

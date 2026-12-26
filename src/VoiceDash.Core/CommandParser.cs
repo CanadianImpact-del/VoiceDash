@@ -62,7 +62,10 @@ public sealed class CommandParser
     private static readonly Regex AboutPage = new(
         @"\b(?:this|the|current|that|my)\s+(?:web\s*page|page|website|site|article|tab|story|post|recipe|video\s+page)\b", RegexOptions.CultureInvariant);
     private static readonly Regex ScrollMove = new(
-        @"^(?:scroll|page|go|move)\s+(?<d>down|up)(?:\s+(?:a\s+bit|a\s+little|some|more|a\s+page|the\s+page))?$", RegexOptions.CultureInvariant);
+        @"^(?:scroll|page|go|move|keep\s+scrolling)\s+(?<d>down|up)(?:\s+(?:(?<small>a\s+(?:little\s+)?bit|a\s+little|slightly|a\s+touch)|(?<large>a\s+lot|lots|way\s+more|much\s+more|far|a\s+bunch)|some|more|a\s+page|the\s+page))?$" +
+        @"|^(?:scroll|page)\s+(?:(?<small>a\s+(?:little\s+)?bit|a\s+little|slightly)|(?<large>a\s+lot|way|far))\s+(?<d>down|up)$", RegexOptions.CultureInvariant);
+    // "on this tab, scroll down": where it happens, before the command itself.
+    private static readonly Regex LeadingPlace = new(@"^(?:on|in)\s+(?:this|the\s+current|the|current|my|that)\s+(?:tab|page|window|website|site)\s+", RegexOptions.CultureInvariant);
     private static readonly Regex ScrollEnd = new(
         @"^(?:scroll|go|jump|take\s+me|go\s+back|back)\s+(?:up\s+|down\s+)?to\s+the\s+(?<d>top|bottom|end|start)(?:\s+of\s+(?:the|this)\s+page)?$|^back\s+to\s+(?<d>top)$", RegexOptions.CultureInvariant);
     private const string ThisTab = @"(?:this|the\s+current|the\s+same|my\s+current|current|the)\s+(?:tab|page|window)";
@@ -159,9 +162,18 @@ public sealed class CommandParser
         if (Date.Contains(text)) return new VoiceCommand(CommandKind.Date);
         // "... in Chrome": the same web commands, in that browser.
         var (core, inBrowser) = Browsers.SplitTrailing(text);
+        // "on the current tab" alone says where, not what: nothing by itself ("on the current tab, scroll down").
+        if (LeadingPlace.IsMatch(text + " ") && LeadingPlace.Match(text + " ").Length >= text.Length) return VoiceCommand.Nothing;
         if (TryEverydayExtras(text) is { } extra) return extra;
         if (TryTab(core) is { } tabCommand) return tabCommand with { Browser = inBrowser };
-        if (ScrollMove.Match(core) is { Success: true } move) return new VoiceCommand(CommandKind.Scroll, move.Groups["d"].Value, Browser: inBrowser);
+        if (ScrollMove.Match(core) is { Success: true } move)
+            return new VoiceCommand(CommandKind.Scroll, move.Groups["d"].Value,
+                Text: move.Groups["small"].Success ? "small" : move.Groups["large"].Success ? "large" : null, Browser: inBrowser);
+        if (LeadingPlace.Match(text) is { Success: true } where && text.Length > where.Length)
+        {
+            var inner = Parse(text[where.Length..]);
+            if (inner.Kind is not (CommandKind.None or CommandKind.AskClaude)) return inner;
+        }
         if (ScrollEnd.Match(core) is { Success: true } end)
             return new VoiceCommand(CommandKind.Scroll, end.Groups["d"].Value is "top" or "start" ? "top" : "bottom", Browser: inBrowser);
         // Questions about the page on screen: "summarize this page", "what's the price on this website?"

@@ -54,15 +54,33 @@ public class TabAndPageTests
 
     [Theory]
     [InlineData("scroll down", "down")]
-    [InlineData("Dwayne, scroll down a bit.", "down")]
     [InlineData("page up", "up")]
     [InlineData("scroll up", "up")]
     [InlineData("go to the top of the page", "top")]
     [InlineData("scroll to the bottom", "bottom")]
     [InlineData("back to top", "top")]
     [InlineData("go to the end", "bottom")]
+    [InlineData("Dwayne, on the current tab, scroll down.", "down")]
+    [InlineData("on this page scroll up", "up")]
     public void Scrolling(string text, string direction) =>
         Assert.Equal(new VoiceCommand(CommandKind.Scroll, direction), Parser.Parse(text));
+
+    [Theory]
+    [InlineData("Dwayne, scroll down a bit.", "down", "small")]
+    [InlineData("scroll up a little", "up", "small")]
+    [InlineData("scroll down a lot", "down", "large")]
+    [InlineData("scroll way down", "down", "large")]
+    [InlineData("scroll a little bit up", "up", "small")]
+    public void Scrolling_by_amount(string text, string direction, string amount) =>
+        Assert.Equal(new VoiceCommand(CommandKind.Scroll, direction, Text: amount), Parser.Parse(text));
+
+    [Fact]
+    public void On_the_current_tab_then_a_command_is_just_that_command() =>
+        Assert.Equal(new VoiceCommand(CommandKind.Scroll, "down"), Assert.Single(Parser.ParseAll("Dwayne, on the current tab, scroll down.")));
+
+    [Fact]
+    public void On_this_page_questions_are_still_questions() =>
+        Assert.Equal(CommandKind.AskPage, Parser.Parse("on this page, what's the price?").Kind);
 
     [Theory]
     [InlineData("what does this page say", true)]

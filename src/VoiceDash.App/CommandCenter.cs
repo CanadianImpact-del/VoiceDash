@@ -505,7 +505,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 }, afterPageChange);
                 break;
             case CommandKind.ListTabs: InBrowser(() => Browser.ListTabs(command.Browser), afterPageChange); break;
-            case CommandKind.Scroll: InBrowser(() => Browser.Scroll(command.Target!, command.Browser), afterPageChange); break;
+            case CommandKind.Scroll: InBrowser(() => ScrollWindow(command.Target!, command.Text, command.Browser), afterPageChange); break;
             case CommandKind.Time: Reply($"It's {DateTime.Now:h:mm tt}."); break;
             case CommandKind.Date: Reply($"Today is {DateTime.Now:dddd, MMMM d, yyyy}."); break;
             case CommandKind.Search: Reply(Search(command.Target, command.Browser).Message); break;
@@ -524,8 +524,13 @@ public sealed class CommandCenter : Observable, IDisposable
                 });
                 break;
             case CommandKind.NavigateTab:
-                var here = WebSites.Resolve(command.Target!) ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + command.Target));
-                InBrowser(() => Browser.Navigate(here, command.Browser), afterPageChange);
+                var known = WebSites.Resolve(command.Target!);
+                var here = known ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + command.Target));
+                InBrowser(() =>
+                {
+                    var r = Browser.Navigate(here, command.Browser);
+                    return r.Ok && known is null ? (true, $"Going to the top result for {command.Target}.") : r;
+                }, afterPageChange);
                 break;
             case CommandKind.FindInPage: InBrowser(() => Browser.FindInPage(command.Target!, command.Browser), afterPageChange); break;
             case CommandKind.FocusApp: FocusApp(command.Target, text); break;
@@ -788,6 +793,14 @@ public sealed class CommandCenter : Observable, IDisposable
         Launch(name, text); // not running: "bring Blender to the front" opens it
     }
 
+    /// <summary>Scrolls the window you were using (or the browser named) like a mouse wheel.</summary>
+    private static (bool Ok, string Message) ScrollWindow(string direction, string? amount, string? browser)
+    {
+        var window = browser is null ? Desktop.Top() : Desktop.Find(browser);
+        if (window is null) return (false, browser is null ? "I don't see a window to scroll." : $"I don't see {browser} open.");
+        return Desktop.Scroll(window, direction, amount);
+    }
+
     /// <summary>Fullscreen, maximize, minimize or restore: the named app's window, or the one in front.</summary>
     private static (bool Ok, string Message) SizeWindow(string action, string? app)
     {
@@ -862,7 +875,7 @@ public sealed class CommandCenter : Observable, IDisposable
             "new_tab" => Browser.NewTab(action.Browser),
             "close_tab" => Browser.CloseTab(action.Browser),
             "switch_tab" => Browser.SwitchTab(action.Target, action.Browser),
-            "scroll" => Browser.Scroll(action.Target, action.Browser),
+            "scroll" => ScrollWindow(action.Target, null, action.Browser),
             "navigate_tab" => Browser.Navigate(
                 WebSites.Resolve(action.Target) ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + action.Target)), action.Browser),
             "find_in_page" => Browser.FindInPage(action.Target, action.Browser),
