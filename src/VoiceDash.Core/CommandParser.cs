@@ -44,6 +44,13 @@ public sealed class CommandParser
     // Greedy start, so the last "in/for/at" wins: "weather for tomorrow in toronto" -> "toronto".
     private static readonly Regex WeatherPlace = new(@"^.*\b(?:in|for|at|near)\s+(.+)$", RegexOptions.CultureInvariant);
     private static readonly Regex LookUp = new(@"^look (.+) up$", RegexOptions.CultureInvariant);
+    private static readonly Regex NewTab = new(
+        @"^(?:(?:open|start|make|create|give me)\s+)?(?:a\s+|another\s+)?new\s+(?:(?<b>\w+)\s+)?tab(?:\s+(?:in|on)\s+(?<b2>.+))?$", RegexOptions.CultureInvariant);
+    private static readonly Regex CloseTab = new(@"^(?:close|shut)\s+(?:this|the|that|current|my)?\s*(?:current\s+)?tab$", RegexOptions.CultureInvariant);
+    private static readonly Regex GoTo = new(@"^(?:go\s+to|visit|navigate\s+to|take\s+me\s+to|browse\s+to|pull\s+up)\s+(.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex InNewTab = new(@"^(?:open|launch|load|show|start)\s+(.+?)\s+in\s+(?:a\s+)?new\s+tab$", RegexOptions.CultureInvariant);
+    private static readonly Regex OpenDomain = new(
+        @"^(?:open|launch|load)\s+(.+\s(?:dot\s+)?(?:com|org|net|ca|io|tv|gov|edu|ai|dev|co\s+uk))$", RegexOptions.CultureInvariant);
 
     private static readonly Regex ClaudePrefix =
         new(@"^\s*(?:(?:hey|hi|ok|okay)[\s,]+)?claude\b[\s,.:!?]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -93,8 +100,19 @@ public sealed class CommandParser
         if (Reset.Contains(text)) return new VoiceCommand(CommandKind.NewConversation);
         if (Time.Contains(text)) return new VoiceCommand(CommandKind.Time);
         if (Date.Contains(text)) return new VoiceCommand(CommandKind.Date);
+        // Websites before search and weather: "take me to the weather network" is a site.
+        foreach (var site in new[] { InNewTab.Match(text), GoTo.Match(text), OpenDomain.Match(text) })
+            if (site.Success) return new VoiceCommand(CommandKind.OpenWebsite, site.Groups[1].Value);
         if (TrySearch(text, out var query)) return new VoiceCommand(CommandKind.Search, query);
         if (TryWeather(text, out var place)) return new VoiceCommand(CommandKind.Weather, place);
+
+        var tab = NewTab.Match(text);
+        if (tab.Success)
+        {
+            var browser = tab.Groups["b2"].Success ? tab.Groups["b2"].Value : tab.Groups["b"].Success ? tab.Groups["b"].Value : null;
+            return new VoiceCommand(CommandKind.NewTab, browser);
+        }
+        if (CloseTab.IsMatch(text)) return new VoiceCommand(CommandKind.CloseTab);
 
         if (TryVerb(text, LaunchVerbs, out var launchTarget))
             return launchTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Launch, launchTarget);

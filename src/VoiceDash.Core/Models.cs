@@ -36,6 +36,12 @@ public enum CommandKind
     Weather,
     /// <summary>Target is the search words, or null for "search this" (use the clipboard).</summary>
     Search,
+    /// <summary>Target is the browser asked for, or null for the default browser.</summary>
+    NewTab,
+    /// <summary>Close the current tab of the browser the user was last in.</summary>
+    CloseTab,
+    /// <summary>Target is the website as spoken ("youtube", "reddit dot com").</summary>
+    OpenWebsite,
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>

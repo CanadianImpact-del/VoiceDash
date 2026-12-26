@@ -489,6 +489,9 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.Time: Reply($"It's {DateTime.Now:h:mm tt}."); break;
             case CommandKind.Date: Reply($"Today is {DateTime.Now:dddd, MMMM d, yyyy}."); break;
             case CommandKind.Search: Search(command.Target); break;
+            case CommandKind.NewTab: Reply(Browser.NewTab(command.Target)); break;
+            case CommandKind.CloseTab: Reply(Browser.CloseTab()); break;
+            case CommandKind.OpenWebsite: OpenWebsite(command.Target!); break;
             case CommandKind.Weather: _ = WeatherAsync(command.Target); break;
         }
     }
@@ -506,6 +509,8 @@ public sealed class CommandCenter : Observable, IDisposable
                 Reply($"Did you mean {JoinOr(match.Candidates.Select(a => a.Name))}?");
                 break;
             default:
+                // "open youtube": not an app, but a well-known website.
+                if (WebSites.IsKnown(target)) { OpenWebsite(target); break; }
                 // "open whatever I use for music" isn't an app name; Claude may know what was meant.
                 if (ClaudeReady) _ = AskClaudeAsync(originalText);
                 else Reply($"I couldn't find {target} on your dashboard. You can add it with the Add app button.");
@@ -617,6 +622,15 @@ public sealed class CommandCenter : Observable, IDisposable
 
         if (!OpenUrl("https://duckduckgo.com/?q=" + Uri.EscapeDataString(query))) { Reply("I couldn't open your browser."); return; }
         Reply(fromClipboard ? "Searching DuckDuckGo for what you copied." : $"Searching DuckDuckGo for {query}.");
+    }
+
+    private void OpenWebsite(string spoken)
+    {
+        var uri = WebSites.Resolve(spoken);
+        // A name that isn't an address ("my bank"): DuckDuckGo's "\" goes straight to the first result.
+        var address = uri ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + spoken));
+        if (!Browser.Open(address)) { Reply("I couldn't open your browser."); return; }
+        Reply(uri is null ? $"Opening the top result for {spoken}." : $"Opening {uri.Host.Replace("www.", "")}.");
     }
 
     private async Task WeatherAsync(string? place)
