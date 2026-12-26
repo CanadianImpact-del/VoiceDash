@@ -65,6 +65,43 @@ public sealed class CommandParser
         @"^(?:scroll|page|go|move)\s+(?<d>down|up)(?:\s+(?:a\s+bit|a\s+little|some|more|a\s+page|the\s+page))?$", RegexOptions.CultureInvariant);
     private static readonly Regex ScrollEnd = new(
         @"^(?:scroll|go|jump|take\s+me|go\s+back|back)\s+(?:up\s+|down\s+)?to\s+the\s+(?<d>top|bottom|end|start)(?:\s+of\s+(?:the|this)\s+page)?$|^back\s+to\s+(?<d>top)$", RegexOptions.CultureInvariant);
+    private const string ThisTab = @"(?:this|the\s+current|the\s+same|my\s+current|current|the)\s+(?:tab|page|window)";
+    private static readonly Regex NavigateHere = new(
+        @"^(?:on|in)\s+" + ThisTab + @"\s+(?:go\s+to|open|load|visit|navigate\s+to|pull\s+up)\s+(?<site>.+)$" +
+        @"|^(?:go\s+to|open|load|visit|navigate\s+to|pull\s+up)\s+(?<site>.+?)\s+(?:on|in)\s+" + ThisTab + "$" +
+        @"|^(?:change|switch|turn)\s+(?:this|the\s+current)\s+(?:tab|page)\s+(?:to|into)\s+(?<site>.+)$", RegexOptions.CultureInvariant);
+    private const string OnPage = @"(?:on|in)\s+(?:this|the|current)\s+(?:\w+\s+)?(?:page|tab|website|site|article)";
+    private static readonly Regex FindOnPage = new(
+        @"^" + OnPage + @"\s+(?:search|look|find|check)\s+(?:for\s+)?(?:the\s+word\s+)?(?<q>.+)$" +
+        @"|^(?:search|look|find|check)\s+(?:for\s+)?(?:the\s+word\s+)?(?<q>.+?)\s+" + OnPage + "$" +
+        @"|^(?:search|find\s+in)\s+(?:this|the)\s+(?:page|tab|website|site|article)\s+for\s+(?<q>.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex BringToFront = new(
+        @"^(?:bring|put|move|set|get)\s+(?:up\s+)?(?:the\s+|a\s+|my\s+)?(?<app>.+?)\s+(?:to|in)\s+(?:the\s+)?(?:front|foreground|top)$" +
+        @"|^(?:focus\s+on|focus|bring\s+up|switch\s+over\s+to)\s+(?:the\s+|my\s+)?(?<app>.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex FullScreen = new(@"\bfull\s*screen\b", RegexOptions.CultureInvariant);
+    private static readonly Regex SizeVerb = new(@"^(?<v>maximi[sz]e|minimi[sz]e|restore|unmaximi[sz]e)\s*(?:the\s+|my\s+|this\s+)?(?<app>.*?)(?:\s+window)?$", RegexOptions.CultureInvariant);
+    private static readonly HashSet<string> WindowWords =
+        ["make", "go", "put", "set", "turn", "enter", "exit", "leave", "get", "out", "of", "into", "to", "in", "the", "this", "my", "a", "tab",
+         "window", "full", "screen", "fullscreen", "mode", "on", "off", "it", "that", "please"];
+    private static readonly Dictionary<string, string> Folders = new()
+    {
+        ["downloads"] = "downloads", ["download"] = "downloads", ["documents"] = "documents", ["docs"] = "documents",
+        ["desktop"] = "desktop", ["pictures"] = "pictures", ["photos"] = "pictures", ["music"] = "music", ["videos"] = "videos",
+    };
+    private static readonly Regex FolderPhrase = new(
+        @"^(?:open|show|show\s+me|go\s+to|take\s+me\s+to|pull\s+up)\s+(?:up\s+)?(?:my\s+|the\s+)?(?<f>downloads?|documents|docs|desktop|pictures|photos|music|videos)(?:\s+folder)?$", RegexOptions.CultureInvariant);
+    private static readonly Regex RecentDownloadsPhrase = new(
+        @"^what\s+(?:did|have)\s+i\s+(?:just\s+)?download(?:ed)?(?:\s+(?:recently|lately|last|today))?$" +
+        @"|^(?:show|tell|read|list)\s+(?:me\s+)?(?:my\s+)?(?:recent|latest|last|new)\s+downloads$" +
+        @"|^what(?:'?s|\s+is)\s+(?:new\s+)?in\s+my\s+downloads(?:\s+folder)?$|^(?:my\s+)?recent\s+downloads$", RegexOptions.CultureInvariant);
+    private static readonly Regex StorePhrase = new(
+        @"^(?:search|look)\s+(?:in\s+|on\s+)?(?:the\s+)?(?:microsoft\s+|windows\s+)?store\s+for\s+(?<q>.+)$" +
+        @"|^(?:search|look)\s+(?:for\s+)?(?<q>.+?)\s+(?:on|in)\s+(?:the\s+)?(?:microsoft|windows)\s+store$" +
+        @"|^(?:find|get)\s+(?<q>.+?)\s+(?:on|in|from)\s+(?:the\s+)?(?:microsoft\s+|windows\s+)?store$", RegexOptions.CultureInvariant);
+    private static readonly Regex SeveralTabs = new(
+        @"^(?:open|make|create|give\s+me)\s+(?<n>two|three|four|five|2|3|4|5)\s+(?:new\s+|more\s+)?tabs(?:\s+(?:in|on)\s+(?<b>.+))?$" +
+        @"|^(?:open|start|launch)\s+(?<b>.+?)\s+with\s+(?<n>two|three|four|five|2|3|4|5)\s+(?:new\s+)?tabs$", RegexOptions.CultureInvariant);
+
     private static readonly Dictionary<string, string> TabNumbers = new()
     {
         ["1"] = "1", ["one"] = "1", ["first"] = "1", ["2"] = "2", ["two"] = "2", ["second"] = "2", ["3"] = "3", ["three"] = "3", ["third"] = "3",
@@ -122,6 +159,7 @@ public sealed class CommandParser
         if (Date.Contains(text)) return new VoiceCommand(CommandKind.Date);
         // "... in Chrome": the same web commands, in that browser.
         var (core, inBrowser) = Browsers.SplitTrailing(text);
+        if (TryEverydayExtras(text) is { } extra) return extra;
         if (TryTab(core) is { } tabCommand) return tabCommand with { Browser = inBrowser };
         if (ScrollMove.Match(core) is { Success: true } move) return new VoiceCommand(CommandKind.Scroll, move.Groups["d"].Value, Browser: inBrowser);
         if (ScrollEnd.Match(core) is { Success: true } end)
@@ -160,6 +198,50 @@ public sealed class CommandParser
         return new VoiceCommand(CommandKind.AskClaude, Text: original.Trim());
     }
 
+    /// <summary>Changing the tab you're on, finding on a page, windows, folders and the Store.</summary>
+    private static VoiceCommand? TryEverydayExtras(string text)
+    {
+        var (core, browser) = Browsers.SplitTrailing(text);
+        if (NavigateHere.Match(core) is { Success: true } here)
+            return new VoiceCommand(CommandKind.NavigateTab, here.Groups["site"].Value.Trim(), Browser: browser);
+        if (FindOnPage.Match(core) is { Success: true } find)
+            return new VoiceCommand(CommandKind.FindInPage, find.Groups["q"].Value.Trim(), Browser: browser);
+        if (StorePhrase.Match(text) is { Success: true } store)
+            return new VoiceCommand(CommandKind.StoreSearch, store.Groups["q"].Value.Trim());
+        if (FolderPhrase.Match(text) is { Success: true } folder)
+            return new VoiceCommand(CommandKind.OpenFolder, Folders[folder.Groups["f"].Value]);
+        if (RecentDownloadsPhrase.IsMatch(text)) return new VoiceCommand(CommandKind.RecentDownloads);
+        if (SeveralTabs.Match(text) is { Success: true } tabs)
+        {
+            var n = tabs.Groups["n"].Value switch { "two" or "2" => "2", "three" or "3" => "3", "four" or "4" => "4", _ => "5" };
+            var b = tabs.Groups["b"].Success ? Browsers.Find(tabs.Groups["b"].Value) : null;
+            if (!tabs.Groups["b"].Success || b is not null) return new VoiceCommand(CommandKind.NewTab, b, Text: n);
+        }
+
+        // Only as an instruction: "search for full screen games" stays a search.
+        if (FullScreen.IsMatch(text) && Regex.IsMatch(text, @"^(?:make|go|put|set|turn|enter|exit|leave|get|full|fullscreen|switch|can\s+you\s+make)\b"))
+        {
+            bool exit = Regex.IsMatch(text, @"\b(exit|leave|out\s+of|off|close|stop|undo|no\s+more)\b");
+            var app = string.Join(' ', FullScreen.Replace(text, " ").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => !WindowWords.Contains(w) && w is not ("exit" or "leave" or "close" or "stop" or "undo" or "no" or "more")));
+            return new VoiceCommand(CommandKind.WindowSize, exit ? "exit fullscreen" : "fullscreen", Text: app.Length == 0 ? null : app);
+        }
+        if (SizeVerb.Match(text) is { Success: true } size)
+        {
+            var verb = size.Groups["v"].Value;
+            var action = verb.StartsWith("maxim") ? "maximize" : verb.StartsWith("minim") ? "minimize" : "restore";
+            var app = size.Groups["app"].Value.Trim();
+            return new VoiceCommand(CommandKind.WindowSize, action, Text: app is "" or "it" or "this" or "that" or "window" ? null : app);
+        }
+        if (BringToFront.Match(text) is { Success: true } front)
+        {
+            var app = front.Groups["app"].Value.Trim();
+            if (app.EndsWith(" tab", StringComparison.Ordinal)) return null; // "bring up the YouTube tab"
+            return new VoiceCommand(CommandKind.FocusApp, app is "it" or "that" or "this" or "this window" or "that window" ? null : app);
+        }
+        return null;
+    }
+
     /// <summary>Is a question about the page on screen ("what does this page say")? Used for questions to Claude too.</summary>
     public static bool IsAboutPage(string? text)
     {
@@ -175,7 +257,7 @@ public sealed class CommandParser
         if (NewTab.IsMatch(text) || CloseTab.IsMatch(text) || InNewTab.IsMatch(text)) return null;
         if (NumberedTab.Match(text) is { Success: true } n && TabNumbers.TryGetValue(n.Groups["n"].Value, out var number))
             return new VoiceCommand(CommandKind.SwitchTab, number);
-        if (NamedTab.Match(text) is { Success: true } named)
+        if (NamedTab.Match(text) is { Success: true } named && !BringToFront.IsMatch(text))
         {
             var name = named.Groups["name"].Value.Trim();
             if (name is "this" or "that" or "it" or "new" or "a new") return null;
@@ -200,6 +282,10 @@ public sealed class CommandParser
         var wake = _wakePrefix.Match(text);
         if (wake.Success) text = text[wake.Length..];
         if (ClaudePrefix.IsMatch(text)) return [Parse(transcript)];
+        // Whole-sentence commands with commas in them: "on this tab, go to Wikipedia".
+        var whole = Parse(transcript);
+        if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.StoreSearch or CommandKind.WindowSize
+            or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads) return [whole];
 
         var clauses = new List<string>();
         string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back
@@ -227,7 +313,7 @@ public sealed class CommandParser
     private static bool IsLocal(VoiceCommand c) =>
         c.Kind is not (CommandKind.None or CommandKind.AskClaude or CommandKind.Confirm or CommandKind.Deny);
 
-    private static bool IsWeb(VoiceCommand c) => c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab;
+    private static bool IsWeb(VoiceCommand c) => c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.NavigateTab;
 
     private static List<VoiceCommand> Merge(List<VoiceCommand> commands)
     {

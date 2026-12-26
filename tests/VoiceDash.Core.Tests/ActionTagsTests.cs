@@ -28,10 +28,10 @@ public class ActionTagsTests
         Assert.Equal(new ActionTag(action, target), Assert.Single(ActionTags.Extract(reply).Actions));
 
     [Fact]
-    public void Several_tags_in_order_but_at_most_four()
+    public void Several_tags_in_order_but_at_most_five()
     {
-        var (_, actions) = ActionTags.Extract("[[open: A]] [[open: B]] [[close: C]] [[open: D]] [[open: E]]");
-        Assert.Equal(["A", "B", "C", "D"], actions.Select(a => a.Target));
+        var (_, actions) = ActionTags.Extract("[[open: A]] [[open: B]] [[close: C]] [[open: D]] [[open: E]] [[open: F]]");
+        Assert.Equal(["A", "B", "C", "D", "E"], actions.Select(a => a.Target));
     }
 
     [Theory]
@@ -54,6 +54,14 @@ public class ActionTagsTests
     [InlineData("[[switch tab: YouTube | Chrome]]", "switch_tab", "youtube", "Chrome")]
     [InlineData("[[scroll: Down]]", "scroll", "down", null)]
     [InlineData("[[scroll: end]]", "scroll", "bottom", null)]
+    [InlineData("[[here: wikipedia]]", "navigate_tab", "wikipedia", null)]
+    [InlineData("[[find: pirates]]", "find_in_page", "pirates", null)]
+    [InlineData("[[front: Blender]]", "focus_app", "Blender", null)]
+    [InlineData("[[fullscreen]]", "fullscreen", "", null)]
+    [InlineData("[[exit fullscreen]]", "exit_fullscreen", "", null)]
+    [InlineData("[[maximize: Blender]]", "maximize", "Blender", null)]
+    [InlineData("[[folder: downloads]]", "open_folder", "downloads", null)]
+    [InlineData("[[store: minecraft]]", "store_search", "minecraft", null)]
     public void Web_tags(string reply, string action, string target, string? browser) =>
         Assert.Equal(new ActionTag(action, target, browser), Assert.Single(ActionTags.Extract("Okay. " + reply).Actions));
 

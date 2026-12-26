@@ -39,6 +39,13 @@ public static class Browser
             return (false, spokenBrowser is null
                 ? "I couldn't tell which browser you use. Say which one, like “new tab in Chrome”."
                 : $"I don't know a browser called {spokenBrowser}.");
+        // Already open: Ctrl+T in its window, as a person would. (Chrome given chrome://newtab from outside opens a whole new window.)
+        if (TopBrowserWindow(kind) is var (hwnd, _))
+        {
+            if (!Desktop.Focus(hwnd)) return (false, $"I couldn't switch to {kind.Name}. Click on it and try again.");
+            Desktop.Press(Desktop.VkControl, (ushort)'T');
+            return (true, $"New tab in {kind.Name}.");
+        }
         return Start(kind, kind.NewTabArgs) is { } error ? (false, error) : (true, $"New tab in {kind.Name}.");
     }
 
@@ -114,6 +121,32 @@ public static class Browser
         }
         Thread.Sleep(200);
         return (true, $"Now on {PageText.PageTitle(WindowTitle(w.Hwnd))}.");
+    }
+
+    /// <summary>Loads a web address in the tab the user is on, by typing it into the address bar.</summary>
+    public static (bool Ok, string Message) Navigate(Uri uri, string? spokenBrowser)
+    {
+        if (uri.Scheme is not ("https" or "http")) return (false, "That isn't a web address.");
+        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
+        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
+        Desktop.Press(Desktop.VkControl, (ushort)'L'); // the address bar, with its text selected
+        Thread.Sleep(150);
+        Desktop.TypeText(uri.AbsoluteUri);
+        Desktop.Press(Desktop.VkReturn);
+        return (true, $"Going to {uri.Host.Replace("www.", "")}.");
+    }
+
+    /// <summary>Finds words on the page with the browser's find bar (Ctrl+F).</summary>
+    public static (bool Ok, string Message) FindInPage(string words, string? spokenBrowser)
+    {
+        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
+        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
+        Desktop.Press(Desktop.VkControl, (ushort)'F');
+        Thread.Sleep(200);
+        Desktop.Press(Desktop.VkControl, (ushort)'A'); // replace whatever was searched before
+        Desktop.TypeText(words);
+        Desktop.Press(Desktop.VkReturn);
+        return (true, $"Looking for “{words}” on the page. Press Enter for the next one, or Esc to close the find bar.");
     }
 
     /// <summary>Scrolls the page in the browser: "down" and "up" a screen at a time, or to the "top" or "bottom".</summary>

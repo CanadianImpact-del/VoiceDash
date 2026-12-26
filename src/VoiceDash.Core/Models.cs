@@ -50,6 +50,20 @@ public enum CommandKind
     AskPage,
     /// <summary>Target is "down", "up", "top" or "bottom".</summary>
     Scroll,
+    /// <summary>Load a website in the current tab instead of a new one. Target is the website as spoken.</summary>
+    NavigateTab,
+    /// <summary>Find words on the page (Ctrl+F). Target is the words.</summary>
+    FindInPage,
+    /// <summary>Bring an app's window to the front. Target is the app, or null for "it" (the app opened last).</summary>
+    FocusApp,
+    /// <summary>Target is "fullscreen", "exit fullscreen", "maximize", "minimize" or "restore"; Text is the app, or null for the window in front.</summary>
+    WindowSize,
+    /// <summary>Target is "downloads", "documents", "desktop", "pictures", "music" or "videos".</summary>
+    OpenFolder,
+    /// <summary>Say the newest files in Downloads.</summary>
+    RecentDownloads,
+    /// <summary>Search the Microsoft Store. Target is the words.</summary>
+    StoreSearch,
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>

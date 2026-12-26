@@ -76,7 +76,8 @@ public static class InstalledApps
                     string name = item.Name;
                     string id = item.Path; // the app's ID, which explorer opens
                     if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(id)) continue;
-                    if (id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue; // web links pinned to Start
+                    if (id.StartsWith("http", StringComparison.OrdinalIgnoreCase) || id.EndsWith(".url", StringComparison.OrdinalIgnoreCase))
+                        continue; // web links pinned to Start, not apps
                     var lower = name.ToLowerInvariant();
                     if (Skip.Any(lower.Contains)) continue;
                     // "Blender 5.3.1.0" is said "Blender"; the full name still matches too.

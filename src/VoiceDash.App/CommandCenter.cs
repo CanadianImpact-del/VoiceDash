@@ -468,7 +468,7 @@ public sealed class CommandCenter : Observable, IDisposable
         foreach (var c in commands)
         {
             Execute(c, text, pageChanging);
-            pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab;
+            pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab;
         }
     }
 
@@ -493,13 +493,46 @@ public sealed class CommandCenter : Observable, IDisposable
                 else _ = AskClaudeAsync(question);
                 break;
             case CommandKind.AskPage: _ = AskPageAsync(command.Text ?? text, command.Browser, afterPageChange); break;
-            case CommandKind.SwitchTab: InBrowser(() => Browser.SwitchTab(command.Target!, command.Browser), afterPageChange); break;
+            case CommandKind.SwitchTab:
+                var tab = command.Target!;
+                InBrowser(() =>
+                {
+                    var r = Browser.SwitchTab(tab, command.Browser);
+                    bool byName = tab is not ("next" or "previous" or "last") && !tab.All(char.IsDigit);
+                    // "switch to Blender": no tab by that name, but an app window.
+                    if (r.Ok || !byName || command.Browser is not null || Desktop.Find(tab) is not { } window) return r;
+                    return Desktop.BringToFront(window);
+                }, afterPageChange);
+                break;
             case CommandKind.ListTabs: InBrowser(() => Browser.ListTabs(command.Browser), afterPageChange); break;
             case CommandKind.Scroll: InBrowser(() => Browser.Scroll(command.Target!, command.Browser), afterPageChange); break;
             case CommandKind.Time: Reply($"It's {DateTime.Now:h:mm tt}."); break;
             case CommandKind.Date: Reply($"Today is {DateTime.Now:dddd, MMMM d, yyyy}."); break;
             case CommandKind.Search: Reply(Search(command.Target, command.Browser).Message); break;
-            case CommandKind.NewTab: Reply(Browser.NewTab(command.Target).Message); break;
+            case CommandKind.NewTab:
+                int count = int.TryParse(command.Text, out var n) ? Math.Clamp(n, 1, 5) : 1;
+                if (count == 1) Reply(Browser.NewTab(command.Target).Message);
+                else InBrowser(() =>
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        var r = Browser.NewTab(command.Target);
+                        if (!r.Ok) return r;
+                        Thread.Sleep(i == 0 ? 1500 : 300); // the first may have to start the browser
+                    }
+                    return (true, $"Opened {count} new tabs.");
+                });
+                break;
+            case CommandKind.NavigateTab:
+                var here = WebSites.Resolve(command.Target!) ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + command.Target));
+                InBrowser(() => Browser.Navigate(here, command.Browser), afterPageChange);
+                break;
+            case CommandKind.FindInPage: InBrowser(() => Browser.FindInPage(command.Target!, command.Browser), afterPageChange); break;
+            case CommandKind.FocusApp: FocusApp(command.Target, text); break;
+            case CommandKind.WindowSize: InBrowser(() => SizeWindow(command.Target!, command.Text)); break;
+            case CommandKind.OpenFolder: Reply(Desktop.OpenFolder(command.Target!).Message); break;
+            case CommandKind.RecentDownloads: Reply(Desktop.RecentDownloads().Message); break;
+            case CommandKind.StoreSearch: Reply(Desktop.StoreSearch(command.Target!).Message); break;
             case CommandKind.CloseTab: Reply(Browser.CloseTab().Message); break;
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
             case CommandKind.Weather: _ = WeatherAsync(command.Target); break;
@@ -535,11 +568,14 @@ public sealed class CommandCenter : Observable, IDisposable
         }
     }
 
-    private static bool TryLaunch(AppEntry app, out string reply)
+    private string? _lastOpened; // what "it" means in "bring it to the front"
+
+    private bool TryLaunch(AppEntry app, out string reply)
     {
         try
         {
             Launcher.Launch(app);
+            _lastOpened = app.Name;
             reply = $"Opening {app.Name}.";
             return true;
         }
@@ -742,6 +778,24 @@ public sealed class CommandCenter : Observable, IDisposable
         Reply(message);
     }
 
+    /// <summary>Brings an app's window forward; opens the app if it isn't running.</summary>
+    private void FocusApp(string? target, string text)
+    {
+        var name = target ?? _lastOpened;
+        if (name is null) { Reply("Which app should I bring to the front?"); return; }
+        if (Desktop.Find(name) is { } window) { InBrowser(() => Desktop.BringToFront(window)); return; }
+        if (target is null) { Reply($"{name} isn't open anymore."); return; }
+        Launch(name, text); // not running: "bring Blender to the front" opens it
+    }
+
+    /// <summary>Fullscreen, maximize, minimize or restore: the named app's window, or the one in front.</summary>
+    private static (bool Ok, string Message) SizeWindow(string action, string? app)
+    {
+        var window = app is null ? Desktop.Top() : Desktop.Find(app);
+        if (window is null) return (false, app is null ? "I don't see a window to change." : $"I don't see {app} open.");
+        return Desktop.Size(window, action);
+    }
+
     private Task _browserWork = Task.CompletedTask;
 
     /// <summary>
@@ -809,7 +863,19 @@ public sealed class CommandCenter : Observable, IDisposable
             "close_tab" => Browser.CloseTab(action.Browser),
             "switch_tab" => Browser.SwitchTab(action.Target, action.Browser),
             "scroll" => Browser.Scroll(action.Target, action.Browser),
-            _ => null,
+            "navigate_tab" => Browser.Navigate(
+                WebSites.Resolve(action.Target) ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + action.Target)), action.Browser),
+            "find_in_page" => Browser.FindInPage(action.Target, action.Browser),
+            "focus_app" => Desktop.Find(action.Target) is { } open ? Desktop.BringToFront(open) : (false, $"{action.Target} isn't open."),
+            "fullscreen" => SizeWindow("fullscreen", action.Target.Length == 0 ? null : action.Target),
+            "exit_fullscreen" => SizeWindow("exit fullscreen", action.Target.Length == 0 ? null : action.Target),
+            "maximize" or "minimize" => SizeWindow(action.Action, action.Target.Length == 0 ? null : action.Target),
+            "open_folder" => Desktop.OpenFolder(action.Target.ToLowerInvariant() switch
+            {
+                "download" => "downloads", "document" or "docs" => "documents", "picture" or "photos" => "pictures", "video" => "videos", var f => f,
+            }),
+            "store_search" => Desktop.StoreSearch(action.Target),
+            _ => ((bool Ok, string Message)?)null,
         };
         if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok);
 
