@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{03600250-8240-4278-82B3-EC4A11EBBDD7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VoiceDash.Core", "src\VoiceDash.Core\VoiceDash.Core.csproj", "{5AD8FADA-B0C8-4C61-AEF5-8B52FB98E493}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{56D2F869-D4CC-4F6B-A1B7-41DDAF6C443A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VoiceDash.Core.Tests", "tests\VoiceDash.Core.Tests\VoiceDash.Core.Tests.csproj", "{BE899AB4-9E21-48E7-8CE4-BBC673336712}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5AD8FADA-B0C8-4C61-AEF5-8B52FB98E493}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5AD8FADA-B0C8-4C61-AEF5-8B52FB98E493}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5AD8FADA-B0C8-4C61-AEF5-8B52FB98E493}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5AD8FADA-B0C8-4C61-AEF5-8B52FB98E493}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BE899AB4-9E21-48E7-8CE4-BBC673336712}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BE899AB4-9E21-48E7-8CE4-BBC673336712}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BE899AB4-9E21-48E7-8CE4-BBC673336712}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BE899AB4-9E21-48E7-8CE4-BBC673336712}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{5AD8FADA-B0C8-4C61-AEF5-8B52FB98E493} = {03600250-8240-4278-82B3-EC4A11EBBDD7}
+		{BE899AB4-9E21-48E7-8CE4-BBC673336712} = {56D2F869-D4CC-4F6B-A1B7-41DDAF6C443A}
+	EndGlobalSection
+EndGlobal

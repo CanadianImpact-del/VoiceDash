@@ -1,0 +1,45 @@
+name: Create test branch
+
+# Run from the Actions tab: makes feature/<name> (or fix/, experiment/) from main.
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "What the branch is for, e.g. wake word tuning"
+        required: true
+        type: string
+      kind:
+        description: "Branch type"
+        required: true
+        default: feature
+        type: choice
+        options: [feature, fix, experiment]
+
+permissions:
+  contents: write
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Create branch
+        env:
+          NAME: ${{ inputs.name }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          slug=$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-50 | sed -E 's/-+$//')
+          if [ -z "$slug" ]; then
+            echo "::error::The name needs at least one letter or number."
+            exit 1
+          fi
+          branch="$KIND/$slug"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "::error::Branch $branch already exists."
+            exit 1
+          fi
+          git push origin "HEAD:refs/heads/$branch"
+          echo "Created **$branch** from main. Push commits to it and open a pull request into main; CI must pass before merging." >> "$GITHUB_STEP_SUMMARY"
