@@ -12,7 +12,7 @@ public enum MicState { Listening, PushToTalk, AskingClaude, Heard, Thinking, Spe
 
 /// <summary>
 /// The app's brain: takes what was heard or typed, decides what it means, acts, and answers out loud and in text.
-/// Runs on the UI thread; events from the recognizer and speaker are marshalled onto it.
+/// Runs on the UI thread; events from the microphone and speaker are marshalled onto it.
 /// </summary>
 public sealed class CommandCenter : Observable, IDisposable
 {
@@ -25,15 +25,15 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly Dispatcher _ui;
     private readonly AppSettings _settings;
     private readonly Speaker _speaker;
-    private readonly VoiceListener? _listener;
+    private readonly MicListener? _listener;
     private readonly ClaudeAssistant _claude = new();
     private readonly ClaudeCodeAssistant _claudeCode = new();
     private bool ViaClaudeCode => _settings.ClaudeVia != "api";
     private bool ClaudeConfigured => ViaClaudeCode ? _claudeCode.IsConfigured : _claude.IsConfigured;
     private readonly WhisperTranscriber _whisper = new();
-    private bool _transcribing;
     private readonly AppConfigStore _store = new(AppPaths.Apps);
     private readonly ConfirmationGate _gate = new(ConfirmTimeout);
+    private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _pttTimer, _confirmTimer, _runningTimer, _resumeTimer, _sendTimer, _questionTimer;
     private static readonly TimeSpan SendDelay = TimeSpan.FromMilliseconds(700);
     private string? _pendingSend;
@@ -61,22 +61,21 @@ public sealed class CommandCenter : Observable, IDisposable
 
         try
         {
-            _listener = new VoiceListener();
-            _listener.HeardPhrase += h => _ui.BeginInvoke(() => OnHeard(h));
-            _listener.Hypothesis += (text, grammar) => _ui.BeginInvoke(() => OnHypothesis(text, grammar));
-            _listener.Rejected += () => _ui.BeginInvoke(OnRejected);
+            _listener = new MicListener();
+            _listener.PhraseStarted += () => _ui.BeginInvoke(OnPhraseStarted);
+            _listener.PhraseEnded += wav => _ui.BeginInvoke(() => OnPhraseEnded(wav));
             _listener.Level += l => _ui.BeginInvoke(() => Level = l);
             _listener.Failed += msg => _ui.BeginInvoke(() => { State = MicState.Unavailable; Reply(msg, speak: false); });
         }
         catch (Exception ex)
         {
-            AppPaths.LogError("Starting speech recognition", ex);
+            AppPaths.LogError("Starting the microphone", ex);
             _state = MicState.Unavailable;
             Log.Add(new LogEntry(Who.VoiceDash, ex.Message + " You can still type commands below.", spoken: false));
         }
 
         _pttTimer = new DispatcherTimer { Interval = PushToTalkWindow };
-        _pttTimer.Tick += (_, _) => EndPushToTalk();
+        _pttTimer.Tick += (_, _) => PushToTalkTimeUp();
         _confirmTimer = new DispatcherTimer { Interval = ConfirmTimeout + TimeSpan.FromMilliseconds(200) };
         _confirmTimer.Tick += (_, _) => ExpireConfirmation();
         _runningTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -86,10 +85,11 @@ public sealed class CommandCenter : Observable, IDisposable
         _sendTimer = new DispatcherTimer { Interval = SendDelay };
         _sendTimer.Tick += (_, _) => SendPending();
         _questionTimer = new DispatcherTimer { Interval = QuestionWindow };
-        _questionTimer.Tick += (_, _) => EndQuestion(clearDraft: true);
+        _questionTimer.Tick += (_, _) => QuestionTimeUp();
+        _previewTimer.Tick += (_, _) => PreviewTick();
 
         ApplySettings();
-        if (_listener is not null) _ = LoadWhisperAsync();
+        if (_listener is not null) _ = StartVoiceAsync();
     }
 
     public ObservableCollection<LogEntry> Log { get; } = [];
@@ -186,9 +186,6 @@ public sealed class CommandCenter : Observable, IDisposable
         foreach (var app in apps) Tiles.Add(new AppTile(app));
         RefreshRunning();
         _runningTimer.Start();
-
-        try { _listener?.Configure(apps, _settings.WakeWord, _settings.WakeWordEnabled && !_muted); }
-        catch (Exception ex) { AppPaths.LogError("Building voice commands", ex); }
     }
 
     public void AddApp(AppEntry app)
@@ -219,19 +216,91 @@ public sealed class CommandCenter : Observable, IDisposable
 
     // ---------- input ----------
 
-    private bool InQuestion => _listener?.QuestionActive == true;
+    // Everything said near the mic is transcribed by Whisper; a phrase counts when it starts with the wake word
+    // (or "hey Claude"), or when VoiceDash is expecting words: after the wake word on its own, after the
+    // push-to-talk hotkey, or while waiting for a yes or no.
+    private bool InWindow => _windowPrefix.Length > 0;
+    private bool _pushToTalk;
+    private bool _previewing;
+    private bool Expecting => _pushToTalk || InWindow || _gate.Pending is not null;
+    private string WakeDisplay => Capitalize(_settings.WakeWord) + ", ";
 
-    private void OnHypothesis(string text, string grammar)
+    /// <summary>What a transcript means for VoiceDash: words to send, a listening window to open, or nothing.</summary>
+    private readonly record struct Routed(string? Send, string? Window);
+
+    private Routed Route(string raw)
     {
-        if (_muted || _pendingSend is not null || _transcribing) return;
-        // Types out the words as they're recognized.
-        Draft = InQuestion && grammar == VoiceListener.DictationGrammar ? _windowPrefix + text : text;
+        // A yes or no answers a pending question even though "yeah" alone is usually a phantom.
+        if (_gate.Pending is not null && _parser.Parse(raw).Kind is CommandKind.Confirm or CommandKind.Deny)
+            return new(raw.Trim(), null);
+
+        if (Transcript.TryAddressed(raw, [_settings.WakeWord, "claude"], out var name, out var rest)
+            && (_settings.WakeWordEnabled || Expecting))
+        {
+            var prefix = name == "claude" ? ClaudePrefix : WakeDisplay;
+            return rest is null ? new(null, prefix) : new(prefix + rest, null);
+        }
+        if (Transcript.IsPhantom(raw)) return default;
+        if (InWindow) return new(_windowPrefix + LowerFirst(raw.Trim()), null); // "Dwayne, what time is it?"
+        if (_pushToTalk || _gate.Pending is not null) return new(raw.Trim(), null);
+        return default;
     }
 
-    private void OnRejected()
+    // Without hints while waiting for yes or no: a list of answers in the hint makes Whisper "hear" them in silence.
+    private string PromptNow() => _gate.Pending is not null ? "" : WhisperPrompt();
+
+    private string WhisperPrompt() =>
+        $"{WakeDisplay}open Notepad. {WakeDisplay}what's the weather in Toronto? Hey Claude, what time is it? " +
+        "Apps: " + string.Join(", ", Apps.Select(a => a.Name)) + ".";
+
+    private void OnPhraseStarted()
     {
-        if (_pendingSend is not null || _transcribing) return;
-        Draft = InQuestion ? _windowPrefix + "…" : "";
+        if (_muted) return;
+        if (Expecting && _pendingSend is null) Draft = (InWindow ? _windowPrefix : "") + "…";
+        if (_whisper.OnGpu) _previewTimer.Start(); // on the processor alone, previews would slow down the final words
+    }
+
+    /// <summary>While someone talks, shows a quick guess at the words, if they're for VoiceDash.</summary>
+    private async void PreviewTick()
+    {
+        if (_listener is null || !_listener.InSpeech) { _previewTimer.Stop(); return; }
+        if (_previewing || _muted || _pendingSend is not null || _listener.CurrentPhrase() is not { } wav) return;
+        _previewing = true;
+        string? raw = null;
+        try { raw = await Task.Run(() => _whisper.PreviewAsync(wav, PromptNow(), CancellationToken.None)); }
+        catch (Exception ex) { AppPaths.LogError("Previewing speech", ex); } // native code
+        finally { _previewing = false; }
+
+        if (raw is null || _muted || _pendingSend is not null || !_listener.InSpeech) return;
+        var routed = Route(raw);
+        if ((routed.Send ?? routed.Window) is { } shown) Draft = shown.TrimEnd('.', ' ') + "…";
+    }
+
+    private async void OnPhraseEnded(byte[] wav)
+    {
+        _previewTimer.Stop();
+        if (_muted) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        string? raw = null;
+        try { raw = await Task.Run(() => _whisper.TranscribeAsync(wav, PromptNow(), CancellationToken.None)); }
+        catch (Exception ex) { AppPaths.LogError("Transcribing speech", ex); } // native code
+        var routed = raw is null ? default : Route(raw);
+
+        // Speech that wasn't for VoiceDash isn't written down anywhere.
+        VoiceLog.Write(routed.Send is { } s ? $"heard  {clock.ElapsedMilliseconds,5} ms  \"{s}\""
+            : routed.Window is { } w ? $"heard  {clock.ElapsedMilliseconds,5} ms  \"{w.TrimEnd(',', ' ')}\" (listening)"
+            : $"ignored {clock.ElapsedMilliseconds,4} ms  {(raw is null ? "no words" : "not addressed to me")}");
+
+        if (_muted) { Draft = ""; return; }
+        if (routed.Window is { } prefix) { StartListeningWindow(prefix); return; }
+        if (routed.Send is { } text)
+        {
+            EndQuestion(clearDraft: false);
+            EndPushToTalk(keepState: true);
+            SendHeard(text);
+            return;
+        }
+        if (_pendingSend is null) Draft = InWindow ? _windowPrefix + "…" : "";
     }
 
     /// <summary>
@@ -243,150 +312,62 @@ public sealed class CommandCenter : Observable, IDisposable
         if (_listener is null) return;
         if (_speaker.IsSpeaking) _speaker.StopAll();
         _windowPrefix = prefix;
-        _listener.SetQuestion(true);
         Draft = prefix + "…";
         State = MicState.AskingClaude;
         _questionTimer.Stop();
         _questionTimer.Start();
     }
 
+    private void QuestionTimeUp()
+    {
+        if (_listener?.InSpeech == true) return; // still talking: the window stays open until they finish
+        EndQuestion(clearDraft: true);
+    }
+
     private void EndQuestion(bool clearDraft)
     {
         _questionTimer.Stop();
-        if (_listener is null || !_listener.QuestionActive) return;
-        _listener.SetQuestion(false);
+        if (!InWindow) return;
+        _windowPrefix = "";
         if (clearDraft && _pendingSend is null) Draft = "";
         if (State == MicState.AskingClaude) State = _muted ? MicState.Muted : MicState.Listening;
     }
 
-    private void OnHeard(Heard heard)
-    {
-        if (_muted) return;
-        if (heard.IsTrigger)
-        {
-            var isClaude = heard.Text.Contains("claude", StringComparison.OrdinalIgnoreCase);
-            StartListeningWindow(isClaude ? ClaudePrefix : Capitalize(_settings.WakeWord) + ", ");
-            return;
-        }
-
-        // What follows a trigger is read with the trigger in front ("Hey Claude, ..." goes to Claude).
-        var prefix = heard.IsDictation && InQuestion ? _windowPrefix : "";
-        EndQuestion(clearDraft: false);
-        EndPushToTalk(keepState: true);
-
-        if (heard.Grammar == VoiceListener.YesNoGrammar)
-        {
-            if (heard.Confidence >= SureYesNo) SendHeard(heard.Text);
-            else if (_whisper.Ready && heard.Wav is { } answer) _ = CheckYesNoAsync(heard, answer);
-            return;
-        }
-        if (_whisper.Ready && heard.Wav is { } wav) { _ = TranscribeThenSendAsync(heard, wav, prefix); return; }
-        SendHeard(prefix + heard.Text);
-    }
-
-    /// <summary>Windows found where the phrase starts and ends; Whisper works out the words.</summary>
-    private async Task TranscribeThenSendAsync(Heard heard, byte[] wav, string prefix)
-    {
-        _transcribing = true;
-        Draft = (prefix.Length > 0 ? prefix : heard.IsClaudeFree ? ClaudePrefix : heard.IsWakeFree ? WakeDisplay : "") + "…";
-        string? text = null;
-        try
-        {
-            var audio = WavAudio.ToWhisperFormat(wav);
-            var raw = await Task.Run(() => _whisper.TranscribeAsync(audio, WhisperPrompt(), CancellationToken.None));
-            text = Interpret(heard, raw, prefix);
-            VoiceListener.TraceLine($"whisper    windows=\"{heard.Text}\" whisper=\"{raw}\" -> \"{text}\"");
-        }
-        catch (Exception ex) // native code: any failure falls back to what Windows heard
-        {
-            AppPaths.LogError("Transcribing speech", ex);
-        }
-        finally
-        {
-            _transcribing = false;
-        }
-
-        if (_muted) { Draft = ""; return; }
-        // Free speech that came out as nothing was noise. Exact command phrases fall back to what Windows heard.
-        text ??= heard.IsFreeSpeech ? null : heard.Text;
-        if (text is null)
-        {
-            Draft = "";
-            if (State is MicState.Heard or MicState.PushToTalk or MicState.AskingClaude) State = MicState.Listening;
-            return;
-        }
-        SendHeard(text);
-    }
-
-    private const float SureYesNo = 0.3f;
-
-    /// <summary>Windows thinks it heard yes or no but isn't sure: act only if Whisper hears a yes or no too.</summary>
-    private async Task CheckYesNoAsync(Heard heard, byte[] wav)
-    {
-        _transcribing = true;
-        Draft = heard.Text + "…";
-        string? raw = null;
-        try
-        {
-            var audio = WavAudio.ToWhisperFormat(wav);
-            raw = await Task.Run(() => _whisper.TranscribeAsync(audio, "", CancellationToken.None));
-        }
-        catch (Exception ex) // native code: treat a failure as not heard
-        {
-            AppPaths.LogError("Checking a yes or no", ex);
-        }
-        finally
-        {
-            _transcribing = false;
-        }
-
-        var answer = raw is null ? CommandKind.None : _parser.Parse(raw).Kind;
-        VoiceListener.TraceLine($"yes/no     windows=\"{heard.Text}\" conf={heard.Confidence:0.00} whisper=\"{raw}\" -> {answer}");
-        Draft = "";
-        if (_muted) return;
-        if (answer is CommandKind.Confirm or CommandKind.Deny) SendHeard(raw!);
-    }
-
-    private string WakeDisplay => Capitalize(_settings.WakeWord) + ", ";
-
-    /// <summary>Puts Whisper's words in the form the parser expects. Null when there's nothing usable.</summary>
-    private string? Interpret(Heard heard, string? raw, string prefix)
-    {
-        if (raw is null) return null;
-        if (heard.IsClaudeFree)
-            return Transcript.StripLeadingName(raw, ["claude"]) is { } q && !Transcript.IsPhantom(q) ? ClaudePrefix + q : null;
-        if (heard.IsWakeFree || heard.Grammar == VoiceListener.WakeGrammar)
-        {
-            // Whisper may hear "Dwayne" as "Duane"; the wake word was already confirmed, so drop whatever it heard.
-            var rest = Transcript.StripLeadingName(raw, [_settings.WakeWord]);
-            return rest is null || Transcript.IsPhantom(rest) ? null : WakeDisplay + rest;
-        }
-        if (prefix.Length > 0)
-        {
-            var rest = Transcript.StripLeadingName(raw, [_settings.WakeWord, "claude"]);
-            return rest is null || Transcript.IsPhantom(rest) ? null : prefix + rest;
-        }
-        return Transcript.IsPhantom(raw) ? null : raw; // push-to-talk: exactly what was said
-    }
-
-    private string WhisperPrompt() =>
-        $"{WakeDisplay}open Notepad. {WakeDisplay}what's the weather in Toronto? Hey Claude, what time is it? " +
-        "Apps: " + string.Join(", ", Apps.Select(a => a.Name)) + ".";
-
-    private async Task LoadWhisperAsync()
+    private async Task StartVoiceAsync()
     {
         try
         {
             bool downloaded = await Task.Run(() => _whisper.InitializeAsync(
                 () => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash,
-                    "Downloading a better speech model (about 150 MB, one time). Voice works meanwhile, just less accurately.", spoken: false))),
+                    "Downloading the speech model (about 150 MB, one time). Voice commands start when it's ready; typing works now.", spoken: false))),
                 CancellationToken.None));
-            if (downloaded) Log.Add(new LogEntry(Who.VoiceDash, "Speech model ready. I'll understand you much better now.", spoken: false));
+            if (downloaded) Log.Add(new LogEntry(Who.VoiceDash, "Speech model ready.", spoken: false));
+            await _listener!.StartAsync();
+            _listener.Paused = _muted || _speaker.IsSpeaking;
+            _ = Task.Run(() => _whisper.PreviewAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
         }
         catch (Exception ex)
         {
-            AppPaths.LogError("Loading the speech model", ex);
-            Log.Add(new LogEntry(Who.VoiceDash, "I couldn't load the better speech model, so I'm using Windows' built-in one. Check your internet connection and restart VoiceDash to try again.", spoken: false));
+            AppPaths.LogError("Starting voice", ex);
+            State = MicState.Unavailable;
+            Log.Add(new LogEntry(Who.VoiceDash, "I couldn't start listening. Check your internet connection (the speech models download once), then restart VoiceDash. Typing still works.", spoken: false));
+            return;
+        }
+
+        try
+        {
+            bool downloaded = await Task.Run(() => _whisper.LoadAccurateAsync(
+                () => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash,
+                    "Downloading the more accurate speech model (about 515 MB, one time). Voice works meanwhile with the quicker one.", spoken: false))),
+                CancellationToken.None));
+            if (_whisper.AccurateReady)
+                await Task.Run(() => _whisper.TranscribeAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
+            if (downloaded) Log.Add(new LogEntry(Who.VoiceDash, "The more accurate speech model is ready.", spoken: false));
+        }
+        catch (Exception ex)
+        {
+            AppPaths.LogError("Loading the accurate speech model", ex);
+            Log.Add(new LogEntry(Who.VoiceDash, "I couldn't load the more accurate speech model, so I'm using the quicker one. Restart VoiceDash to try again.", spoken: false));
         }
     }
 
@@ -419,28 +400,36 @@ public sealed class CommandCenter : Observable, IDisposable
         if (_speaker.IsSpeaking) _speaker.StopAll(); // pressing the hotkey interrupts the voice
         if (_muted) ToggleMute();
         _listener.Paused = false;
-        _listener.SetPushToTalk(true);
+        _pushToTalk = true;
         State = MicState.PushToTalk;
         _pttTimer.Stop();
         _pttTimer.Start();
     }
 
+    private void PushToTalkTimeUp()
+    {
+        if (_listener?.InSpeech == true) return; // still talking
+        EndPushToTalk();
+    }
+
     private void EndPushToTalk(bool keepState = false)
     {
         _pttTimer.Stop();
-        if (_listener is null || !_listener.PushToTalkActive) return;
-        _listener.SetPushToTalk(false);
+        if (!_pushToTalk) return;
+        _pushToTalk = false;
         if (!keepState && State == MicState.PushToTalk) State = MicState.Listening;
     }
 
     public void ToggleMute()
     {
         _muted = !_muted;
-        if (_listener is not null)
+        if (_listener is not null) _listener.Paused = _muted || _speaker.IsSpeaking;
+        if (_muted)
         {
-            _listener.Paused = _muted;
-            try { _listener.Configure(Apps, _settings.WakeWord, _settings.WakeWordEnabled && !_muted); }
-            catch (Exception ex) { AppPaths.LogError("Muting", ex); }
+            EndQuestion(clearDraft: true);
+            EndPushToTalk();
+            _previewTimer.Stop();
+            if (_pendingSend is null) Draft = "";
         }
         State = _muted ? MicState.Muted : (_listener is null ? MicState.Unavailable : MicState.Listening);
         Raise(nameof(Muted));
@@ -557,7 +546,6 @@ public sealed class CommandCenter : Observable, IDisposable
         };
         Log.Add(_confirmCard);
         _speaker.Say($"Close {app.Name}? Say yes or no.");
-        _listener?.SetAwaitingConfirmation(true);
         _confirmTimer.Stop();
         _confirmTimer.Start();
     }
@@ -576,7 +564,6 @@ public sealed class CommandCenter : Observable, IDisposable
     private void FinishConfirmation(string answer)
     {
         _confirmTimer.Stop();
-        _listener?.SetAwaitingConfirmation(false);
         if (_confirmCard is null) return;
         _confirmCard.AwaitingAnswer = false;
         _confirmCard.Answer = answer;
@@ -819,6 +806,9 @@ public sealed class CommandCenter : Observable, IDisposable
         var list = names.ToList();
         return list.Count <= 1 ? string.Concat(list) : string.Join(", ", list.Take(list.Count - 1)) + " or " + list[^1];
     }
+
+    private static string LowerFirst(string s) =>
+        s.Length > 1 && char.IsUpper(s[0]) && !char.IsUpper(s[1]) && !s.StartsWith("I ") ? char.ToLowerInvariant(s[0]) + s[1..] : s;
 
     private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 

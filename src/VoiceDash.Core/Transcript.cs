@@ -52,6 +52,41 @@ public static class Transcript
         return text.Trim().Length == 0 ? null : text.Trim();
     }
 
+    /// <summary>
+    /// Is the text addressed to one of the names ("Dwayne, open Notepad", "Hey Claude", a near miss like "Duane")?
+    /// name is the one matched; rest is what follows, or null when the name was said on its own.
+    /// </summary>
+    public static bool TryAddressed(string text, IReadOnlyList<string> names, out string name, out string? rest)
+    {
+        name = "";
+        rest = null;
+        var clean = RemoveTags(text).Trim().TrimStart('-', '.', ',', '"', ' ');
+        var words = clean.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        int greetings = 0;
+        while (greetings < words.Length - 1 && Greetings.Contains(Plain(words[greetings]))) greetings++;
+
+        for (int i = 0; i <= Math.Min(greetings, 2); i++)
+        {
+            foreach (var candidate in names)
+            {
+                var nameWords = TextNormalizer.Normalize(candidate).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (nameWords.Length == 0 || i + nameWords.Length > words.Length) continue;
+                var heard = string.Concat(words.Skip(i).Take(nameWords.Length).Select(Plain));
+                var target = string.Concat(nameWords);
+                // The wake word (first name) is unusual, so near misses count ("Duane"). For the others, without
+                // "hey" in front only a close match counts: "cloud computing is..." isn't talking to Claude.
+                int allowed = i > 0 || candidate == names[0] ? Allowed(target.Length) : Math.Min(1, Allowed(target.Length));
+                if (heard.Length == 0 || Distance(heard, target) > allowed) continue;
+
+                name = candidate;
+                var after = string.Join(' ', words.Skip(i + nameWords.Length)).TrimStart(',', '.', '!', '?', ':', ';', '-', ' ');
+                rest = after.Length == 0 || IsPhantom(after) ? null : after;
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static string Plain(string word) => TextNormalizer.Compact(word).Replace("'", "");
 
     private static int Allowed(int length) => length <= 3 ? 0 : length <= 5 ? 1 : 2;

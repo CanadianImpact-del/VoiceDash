@@ -2,58 +2,93 @@ using System.Text;
 using VoiceDash.Core;
 using Whisper.net;
 using Whisper.net.Ggml;
+using Whisper.net.LibraryLoader;
 
 namespace VoiceDash.App.Services;
 
 /// <summary>
-/// Offline speech-to-text with Whisper (base.en model). Much more accurate than Windows' built-in dictation.
-/// The model (~150 MB) downloads once to %AppData%\VoiceDash\models; until then callers fall back to Windows' text.
+/// Offline speech-to-text with Whisper. base.en (~150 MB) is always loaded, and is the only model on a PC
+/// without a usable graphics card. With one (through Vulkan), medium.en (~515 MB) is downloaded too and
+/// writes the final words of each phrase in under a second, while base.en shows words as they're spoken.
 /// </summary>
 public sealed class WhisperTranscriber : IDisposable
 {
-    private static readonly string ModelPath = Path.Combine(AppPaths.Folder, "models", "ggml-base.en.bin");
+    private static readonly string Models = Path.Combine(AppPaths.Folder, "models");
+    private static readonly string FastPath = Path.Combine(Models, "ggml-base.en.bin");
+    private static readonly string AccuratePath = Path.Combine(Models, "ggml-medium.en-q5_0.bin");
     private readonly SemaphoreSlim _gate = new(1, 1); // one transcription at a time
-    private WhisperFactory? _factory;
+    private WhisperFactory? _fast, _accurate;
 
-    public bool Ready => _factory is not null;
+    public bool Ready => _fast is not null;
+    /// <summary>True when the graphics card does the work.</summary>
+    public bool OnGpu { get; private set; }
+    public bool AccurateReady => _accurate is not null;
 
-
-    /// <summary>Loads the model, downloading it first if needed. Returns true when it had to download.</summary>
+    /// <summary>Loads base.en (downloading it if needed). Returns true when it had to download.</summary>
     public async Task<bool> InitializeAsync(Action downloading, CancellationToken ct)
     {
         bool downloaded = false;
-        if (!File.Exists(ModelPath))
+        if (!File.Exists(FastPath))
         {
             downloading();
+            await DownloadAsync(GgmlType.BaseEn, QuantizationType.NoQuantization, FastPath, ct);
             downloaded = true;
-            Directory.CreateDirectory(Path.GetDirectoryName(ModelPath)!);
-            var part = ModelPath + ".part";
-            await using (var source = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(GgmlType.BaseEn, cancellationToken: ct))
-            await using (var file = File.Create(part))
-            {
-                await source.CopyToAsync(file, ct);
-            }
-            File.Move(part, ModelPath, overwrite: true);
         }
-        _factory = WhisperFactory.FromPath(ModelPath);
+        _fast = WhisperFactory.FromPath(FastPath);
+        OnGpu = RuntimeOptions.LoadedLibrary is RuntimeLibrary.Vulkan or RuntimeLibrary.Cuda;
+        VoiceLog.Write($"whisper runtime: {RuntimeOptions.LoadedLibrary}");
         return downloaded;
     }
 
-    /// <summary>Transcribes a WAV recording (16 kHz mono). Returns null when no words came out.</summary>
-    public async Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct)
+    /// <summary>On a graphics card, loads medium.en (downloading it if needed). Returns true when it had to download.</summary>
+    public async Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct)
     {
-        if (_factory is null) return null;
-        await _gate.WaitAsync(ct);
+        if (!OnGpu) return false;
+        bool downloaded = false;
+        if (!File.Exists(AccuratePath))
+        {
+            downloading();
+            await DownloadAsync(GgmlType.MediumEn, QuantizationType.Q5_0, AccuratePath, ct);
+            downloaded = true;
+        }
+        _accurate = WhisperFactory.FromPath(AccuratePath);
+        return downloaded;
+    }
+
+    private static async Task DownloadAsync(GgmlType type, QuantizationType quantization, string path, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Models);
+        var part = path + ".part";
+        await using (var source = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(type, quantization, ct))
+        await using (var file = File.Create(part))
+        {
+            await source.CopyToAsync(file, ct);
+        }
+        File.Move(part, path, overwrite: true);
+    }
+
+    /// <summary>The final words of a phrase, with the most accurate model loaded. Null when no words came out.</summary>
+    public Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) =>
+        RunAsync(_accurate ?? _fast, wav, prompt, wait: true, ct);
+
+    /// <summary>A quick guess at the words so far; null (rather than waiting) when a transcription is already running.</summary>
+    public Task<string?> PreviewAsync(byte[] wav, string prompt, CancellationToken ct) =>
+        RunAsync(_fast, wav, prompt, wait: false, ct);
+
+    private async Task<string?> RunAsync(WhisperFactory? factory, byte[] wav, string prompt, bool wait, CancellationToken ct)
+    {
+        if (factory is null) return null;
+        if (wait) await _gate.WaitAsync(ct);
+        else if (!await _gate.WaitAsync(0, ct)) return null;
         try
         {
-            var builder = _factory.CreateBuilder().WithLanguage("en");
+            var builder = factory.CreateBuilder().WithLanguage("en");
             if (prompt.Length > 0) builder = builder.WithPrompt(prompt); // names it should expect: the wake word and the apps
             using var processor = builder.Build();
-            using var audio = new MemoryStream(wav);
+            using var audio = new MemoryStream(WavAudio.ToWhisperFormat(wav));
             var sb = new StringBuilder();
             await foreach (var segment in processor.ProcessAsync(audio, ct)) sb.Append(segment.Text);
-
-            var text = Transcript.RemoveTags(sb.ToString());
+            var text = Transcript.RemoveTags(sb.ToString()).Trim().TrimStart('-', ' ');
             return text.Length == 0 ? null : text; // callers filter phantom phrases ("yeah" is real after a question)
         }
         finally
@@ -64,7 +99,8 @@ public sealed class WhisperTranscriber : IDisposable
 
     public void Dispose()
     {
-        _factory?.Dispose();
+        _accurate?.Dispose();
+        _fast?.Dispose();
         _gate.Dispose();
     }
 }
