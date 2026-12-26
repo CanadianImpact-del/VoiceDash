@@ -160,6 +160,8 @@ public sealed class ClaudeAssistant
         sb.AppendLine("Your replies are read aloud by a text-to-speech voice and also shown as text.");
         sb.AppendLine("Answer in one to three short spoken sentences. Plain text only: no markdown, lists, headings or emoji.");
         sb.AppendLine("The user speaks to you, so their words may contain speech-recognition mistakes; go with the most likely meaning.");
+        sb.AppendLine("To search the web call web_search with the words; to open a website call open_website with its name or address. " +
+                      "Both open a new tab in the browser the user has open.");
         sb.AppendLine("When they want an app opened or closed, call launch_app or close_app with a name from the list below. " +
                       "Closing is confirmed by the user out loud afterwards, so don't ask first yourself. " +
                       "If what they want isn't on the list, say so and suggest adding it with the Add app button.");
@@ -175,7 +177,7 @@ public sealed class ClaudeAssistant
 
     private static List<BetaToolUnion> Tools()
     {
-        BetaTool Make(string name, string description) => new()
+        BetaTool Make(string name, string description, string nameMeans = "The app's name as it appears on the dashboard list.") => new()
         {
             Name = name,
             Description = description,
@@ -184,7 +186,7 @@ public sealed class ClaudeAssistant
             {
                 Properties = new Dictionary<string, JsonElement>
                 {
-                    ["name"] = JsonSerializer.SerializeToElement(new { type = "string", description = "The app's name as it appears on the dashboard list." }),
+                    ["name"] = JsonSerializer.SerializeToElement(new { type = "string", description = nameMeans }),
                 },
                 Required = ["name"],
             },
@@ -194,6 +196,8 @@ public sealed class ClaudeAssistant
         [
             Make("launch_app", "Open an app from the user's dashboard."),
             Make("close_app", "Close an app from the user's dashboard. The user is asked to confirm out loud before it closes."),
+            Make("web_search", "Search the web with DuckDuckGo in a new browser tab.", "The words to search for."),
+            Make("open_website", "Open a website in a new browser tab.", "The site's name or address, like youtube or bbc.co.uk."),
         ];
     }
 }

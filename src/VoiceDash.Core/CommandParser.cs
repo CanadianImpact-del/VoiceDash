@@ -100,6 +100,17 @@ public sealed class CommandParser
         if (Reset.Contains(text)) return new VoiceCommand(CommandKind.NewConversation);
         if (Time.Contains(text)) return new VoiceCommand(CommandKind.Time);
         if (Date.Contains(text)) return new VoiceCommand(CommandKind.Date);
+        // "... in Chrome": the same web commands, in that browser.
+        var (core, inBrowser) = Browsers.SplitTrailing(text);
+        if (inBrowser is not null)
+        {
+            foreach (var site in new[] { InNewTab.Match(core), GoTo.Match(core), OpenDomain.Match(core) })
+                if (site.Success) return new VoiceCommand(CommandKind.OpenWebsite, site.Groups[1].Value, Browser: inBrowser);
+            if (TrySearch(core, out var q)) return new VoiceCommand(CommandKind.Search, q, Browser: inBrowser);
+            // "open youtube in edge": an app doesn't open inside a browser, so it's a website.
+            if (!NewTab.IsMatch(core) && TryVerb(core, LaunchVerbs, out var site2) && site2 is not null && Browsers.Find(site2) is null)
+                return new VoiceCommand(CommandKind.OpenWebsite, site2, Browser: inBrowser);
+        }
         // Websites before search and weather: "take me to the weather network" is a site.
         foreach (var site in new[] { InNewTab.Match(text), GoTo.Match(text), OpenDomain.Match(text) })
             if (site.Success) return new VoiceCommand(CommandKind.OpenWebsite, site.Groups[1].Value);
@@ -120,6 +131,75 @@ public sealed class CommandParser
             return closeTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Close, closeTarget);
 
         return new VoiceCommand(CommandKind.AskClaude, Text: original.Trim());
+    }
+
+    private static readonly Regex Joiner = new(@"\s*(?:[,;]|\band then\b|\bthen\b|\band\b|\balso\b)\s*",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Several commands in one breath: "open Edge, make a new tab and search for Google Earth". Split only when
+    /// every part is a command VoiceDash knows; "search for salt and pepper" stays one search. Parts that add up
+    /// to one action are merged: a browser opened, or a new tab, just to search there becomes the search itself.
+    /// </summary>
+    public IReadOnlyList<VoiceCommand> ParseAll(string? transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript)) return [VoiceCommand.Nothing];
+        var text = transcript;
+        var wake = _wakePrefix.Match(text);
+        if (wake.Success) text = text[wake.Length..];
+        if (ClaudePrefix.IsMatch(text)) return [Parse(transcript)];
+
+        var clauses = new List<string>();
+        string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back
+        int start = 0;
+        foreach (Match? m in Joiner.Matches(text).Cast<Match?>().Append(null))
+        {
+            int end = m?.Index ?? text.Length;
+            var piece = text[start..end];
+            var joined = m?.Value ?? "";
+            start = m is null ? text.Length : m.Index + m.Length;
+            if (TextNormalizer.Normalize(piece).Length == 0) { gap += joined; continue; }
+
+            if (IsLocal(Parse(lead + piece))) { clauses.Add(lead + piece); lead = ""; }
+            else if (clauses.Count > 0) clauses[^1] += gap + piece;   // part of the previous command
+            else lead += piece + joined;                               // "can you, open Edge"
+            gap = joined;
+        }
+        if (clauses.Count < 2 || lead.Length > 0) return [Parse(transcript)];
+
+        var commands = clauses.Select(c => Parse(c)).ToList();
+        if (!commands.All(IsLocal)) return [Parse(transcript)];
+        return Merge(commands);
+    }
+
+    private static bool IsLocal(VoiceCommand c) =>
+        c.Kind is not (CommandKind.None or CommandKind.AskClaude or CommandKind.Confirm or CommandKind.Deny);
+
+    private static bool IsWeb(VoiceCommand c) => c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab;
+
+    private static List<VoiceCommand> Merge(List<VoiceCommand> commands)
+    {
+        var result = new List<VoiceCommand>();
+        string? browser = null; // the browser this sentence is about
+        for (int i = 0; i < commands.Count; i++)
+        {
+            var c = commands[i];
+            var next = i + 1 < commands.Count ? commands[i + 1] : null;
+            if (c.Kind == CommandKind.Launch && Browsers.Find(c.Target) is { } opened && next is not null && IsWeb(next))
+            {
+                browser = opened; // "open Edge, (and) search...": the search opens Edge
+                continue;
+            }
+            if (c.Kind == CommandKind.NewTab && next is { Kind: CommandKind.Search or CommandKind.OpenWebsite })
+            {
+                browser = Browsers.Find(c.Target) ?? browser; // searches and websites get a new tab anyway
+                continue;
+            }
+            if (IsWeb(c) && c.Browser is null && browser is not null)
+                c = c.Kind == CommandKind.NewTab ? c with { Target = c.Target ?? browser } : c with { Browser = browser };
+            result.Add(c);
+        }
+        return result;
     }
 
     private static string StripFillers(string text)

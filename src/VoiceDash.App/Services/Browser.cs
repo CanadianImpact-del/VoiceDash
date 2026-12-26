@@ -2,41 +2,72 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
+using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
 /// <summary>New tabs, websites and closing tabs in the user's browsers.</summary>
 public static class Browser
 {
-    /// <summary>UserData is the browser's profile folder under %LocalAppData%, for Chromium browsers.</summary>
-    private sealed record Kind(string Process, string Name, string[] Aliases, string[] NewTabArgs, string? UserData = null);
+    /// <summary>
+    /// Name matches VoiceDash.Core.Browsers. UserData is the browser's profile folder under %LocalAppData%, for
+    /// Chromium browsers. UrlArgs go before a web address so it opens as a new tab.
+    /// </summary>
+    private sealed record Kind(string Process, string Name, string[] NewTabArgs, string? UserData = null, string[]? UrlArgs = null);
 
     private static readonly Kind[] Known =
     [
-        new("chrome", "Chrome", ["chrome", "google chrome", "google"], ["chrome://newtab"], @"Google\Chrome\User Data"),
-        new("msedge", "Edge", ["edge", "microsoft edge"], ["edge://newtab"], @"Microsoft\Edge\User Data"),
-        new("firefox", "Firefox", ["firefox", "mozilla firefox", "mozilla"], ["-new-tab", "about:newtab"]),
-        new("brave", "Brave", ["brave"], ["brave://newtab"], @"BraveSoftware\Brave-Browser\User Data"),
-        new("opera", "Opera", ["opera"], ["opera://startpage"]),
-        new("vivaldi", "Vivaldi", ["vivaldi"], ["vivaldi://newtab"]),
+        new("chrome", "Chrome", ["chrome://newtab"], @"Google\Chrome\User Data"),
+        new("msedge", "Edge", ["edge://newtab"], @"Microsoft\Edge\User Data"),
+        new("firefox", "Firefox", ["-new-tab", "about:newtab"], UrlArgs: ["-new-tab"]),
+        new("brave", "Brave", ["brave://newtab"], @"BraveSoftware\Brave-Browser\User Data"),
+        new("opera", "Opera", ["opera://startpage"]),
+        new("vivaldi", "Vivaldi", ["vivaldi://newtab"]),
     ];
 
-    /// <summary>Opens a new tab in the named browser, or in the default browser when none is named.</summary>
-    public static string NewTab(string? spokenBrowser)
-    {
-        Kind? kind;
-        if (spokenBrowser is null)
-        {
-            kind = DefaultBrowser();
-            if (kind is null) return "I couldn't tell which browser is your default. Say which one, like “new tab in Chrome”.";
-        }
-        else
-        {
-            var b = spokenBrowser.Trim().ToLowerInvariant();
-            kind = Known.FirstOrDefault(k => k.Aliases.Contains(b) || k.Aliases.Any(a => b.Contains(a)));
-            if (kind is null) return $"I don't know a browser called {spokenBrowser}.";
-        }
+    private static Kind? Named(string spoken) => Browsers.Find(spoken) is { } name ? Known.FirstOrDefault(k => k.Name == name) : null;
 
+    /// <summary>The browser to use when none was named: the one the user has open in front, else the default.</summary>
+    private static Kind? InUse() => TopBrowserWindow()?.Kind ?? DefaultBrowser();
+
+    /// <summary>Opens a new tab in the named browser, or in the browser in use when none is named.</summary>
+    public static (bool Ok, string Message) NewTab(string? spokenBrowser)
+    {
+        var kind = spokenBrowser is null ? InUse() : Named(spokenBrowser);
+        if (kind is null)
+            return (false, spokenBrowser is null
+                ? "I couldn't tell which browser you use. Say which one, like “new tab in Chrome”."
+                : $"I don't know a browser called {spokenBrowser}.");
+        return Start(kind, kind.NewTabArgs) is { } error ? (false, error) : (true, $"New tab in {kind.Name}.");
+    }
+
+    /// <summary>
+    /// Opens a web address as a new tab in the named browser, or else in the browser in use. Returns the browser's
+    /// name, or an error message.
+    /// </summary>
+    public static (bool Ok, string Message) Open(Uri uri, string? spokenBrowser)
+    {
+        if (uri.Scheme is not ("https" or "http")) return (false, "That isn't a web address.");
+        var kind = spokenBrowser is null ? InUse() : Named(spokenBrowser);
+        if (spokenBrowser is not null && kind is null) return (false, $"I don't know a browser called {spokenBrowser}.");
+        if (kind is not null && ExePath(kind.Process) is not null)
+            return Start(kind, [.. kind.UrlArgs ?? [], uri.AbsoluteUri]) is { } error ? (false, error) : (true, kind.Name);
+
+        try // a browser VoiceDash doesn't know: Windows opens the address in the default one
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+            return (true, "your browser");
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            AppPaths.LogError("Opening " + uri, ex);
+            return (false, "I couldn't open your browser.");
+        }
+    }
+
+    /// <summary>Starts the browser with arguments (a running browser takes them as a new tab). Null when it worked.</summary>
+    private static string? Start(Kind kind, IEnumerable<string> args)
+    {
         var exe = ExePath(kind.Process);
         if (exe is null) return $"{kind.Name} doesn't seem to be installed.";
         try
@@ -44,38 +75,22 @@ public static class Browser
             var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
             // With several profiles and no window open, Chrome would ask "Who's using Chrome?": use the last one.
             if (LastProfile(kind) is { } profile) psi.ArgumentList.Add("--profile-directory=" + profile);
-            foreach (var a in kind.NewTabArgs) psi.ArgumentList.Add(a);
-            Process.Start(psi)?.Dispose(); // goes to the running browser as a new tab, or starts it
-            return $"New tab in {kind.Name}.";
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            Process.Start(psi)?.Dispose();
+            return null;
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            AppPaths.LogError("Opening a new tab", ex);
+            AppPaths.LogError("Starting " + kind.Name, ex);
             return $"I couldn't open {kind.Name}.";
         }
     }
 
-    /// <summary>Opens a web address in the default browser (a new tab if it's already open).</summary>
-    public static bool Open(Uri uri)
-    {
-        if (uri.Scheme is not ("https" or "http")) return false;
-        try
-        {
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
-            return true;
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            AppPaths.LogError("Opening " + uri, ex);
-            return false;
-        }
-    }
-
     /// <summary>Closes the current tab of the browser window the user used last (Ctrl+W, which Ctrl+Shift+T undoes).</summary>
-    public static string CloseTab()
+    public static (bool Ok, string Message) CloseTab()
     {
         var window = TopBrowserWindow();
-        if (window is null) return "I don't see a browser window open.";
+        if (window is null) return (false, "I don't see a browser window open.");
         var (hwnd, kind) = window.Value;
 
         if (IsIconic(hwnd)) ShowWindow(hwnd, SwRestore);
@@ -84,13 +99,13 @@ public static class Browser
         keybd_event(VkMenu, 0, KeyUp, UIntPtr.Zero);
         SetForegroundWindow(hwnd);
         Thread.Sleep(150);
-        if (GetForegroundWindow() != hwnd) return $"I couldn't switch to {kind.Name}. Click on it and try again.";
+        if (GetForegroundWindow() != hwnd) return (false, $"I couldn't switch to {kind.Name}. Click on it and try again.");
 
         keybd_event(VkControl, 0, 0, UIntPtr.Zero);
         keybd_event(VkW, 0, 0, UIntPtr.Zero);
         keybd_event(VkW, 0, KeyUp, UIntPtr.Zero);
         keybd_event(VkControl, 0, KeyUp, UIntPtr.Zero);
-        return "Closed the tab. Press Ctrl + Shift + T to bring it back.";
+        return (true, "Closed the tab. Press Ctrl + Shift + T to bring it back.");
     }
 
     private static string? LastProfile(Kind kind)

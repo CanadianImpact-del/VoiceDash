@@ -28,15 +28,31 @@ public class ActionTagsTests
         Assert.Equal(new ActionTag(action, target), Assert.Single(ActionTags.Extract(reply).Actions));
 
     [Fact]
-    public void Several_tags_in_order_but_at_most_three()
+    public void Several_tags_in_order_but_at_most_four()
     {
-        var (_, actions) = ActionTags.Extract("[[open: A]] [[open: B]] [[close: C]] [[open: D]]");
-        Assert.Equal(["A", "B", "C"], actions.Select(a => a.Target));
+        var (_, actions) = ActionTags.Extract("[[open: A]] [[open: B]] [[close: C]] [[open: D]] [[open: E]]");
+        Assert.Equal(["A", "B", "C", "D"], actions.Select(a => a.Target));
     }
 
     [Theory]
-    [InlineData("[[delete: everything]]")]  // only open and close exist
+    [InlineData("[[delete: everything]]")]  // not an action VoiceDash has
+    [InlineData("[[search: ]]")]
     [InlineData("[open: Paint]")]           // single brackets
     [InlineData("[[open: ]]")]
     public void Anything_else_is_not_an_action(string reply) => Assert.Empty(ActionTags.Extract(reply).Actions);
+
+    [Theory]
+    [InlineData("[[search: google earth]]", "search", "google earth", null)]
+    [InlineData("[[search: google earth | Edge]]", "search", "google earth", "Edge")]
+    [InlineData("[[website: youtube.com | google chrome]]", "open_website", "youtube.com", "Chrome")]
+    [InlineData("[[go to: reddit]]", "open_website", "reddit", null)]
+    [InlineData("[[new tab]]", "new_tab", "", null)]
+    [InlineData("[[New Tab: Firefox]]", "new_tab", "", "Firefox")]
+    [InlineData("[[close tab]]", "close_tab", "", null)]
+    public void Web_tags(string reply, string action, string target, string? browser) =>
+        Assert.Equal(new ActionTag(action, target, browser), Assert.Single(ActionTags.Extract("Okay. " + reply).Actions));
+
+    [Fact]
+    public void Close_tab_isnt_mistaken_for_closing_an_app() =>
+        Assert.Equal("close_tab", Assert.Single(ActionTags.Extract("[[close tab]]").Actions).Action);
 }

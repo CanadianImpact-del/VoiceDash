@@ -45,7 +45,8 @@ public enum CommandKind
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>
-public sealed record VoiceCommand(CommandKind Kind, string? Target = null, string? Text = null)
+/// <param name="Browser">For web commands: the browser named ("search for X in Chrome"), or null for the one in use.</param>
+public sealed record VoiceCommand(CommandKind Kind, string? Target = null, string? Text = null, string? Browser = null)
 {
     public static readonly VoiceCommand Nothing = new(CommandKind.None);
 }

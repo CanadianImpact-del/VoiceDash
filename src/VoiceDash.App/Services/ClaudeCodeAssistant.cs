@@ -45,7 +45,7 @@ public sealed class ClaudeCodeAssistant
     public async Task AskAsync(
         string question,
         IReadOnlyCollection<AppEntry> apps,
-        Func<string, string, ToolOutcome> runTool,
+        Func<ActionTag, ToolOutcome> runTool,
         Action<string> onText,
         Action<string> onSentence,
         CancellationToken ct)
@@ -126,7 +126,7 @@ public sealed class ClaudeCodeAssistant
         if (spoken.Length > 0) { onText(spoken); onSentence(spoken); }
         foreach (var action in actions)
         {
-            var outcome = runTool(action.Action, action.Target);
+            var outcome = runTool(action);
             if (outcome.IsError) { onText((spoken.Length > 0 ? " " : "") + outcome.Result); onSentence(outcome.Result); }
         }
     }

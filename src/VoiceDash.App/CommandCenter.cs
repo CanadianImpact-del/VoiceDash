@@ -439,8 +439,9 @@ public sealed class CommandCenter : Observable, IDisposable
 
     private void Handle(string text, bool fromVoice)
     {
-        var command = _parser.Parse(text);
-        if (command.Kind == CommandKind.None)
+        var commands = _parser.ParseAll(text); // "open Edge and search for..." is several, run in order
+        var command = commands[0];
+        if (commands.Count == 1 && command.Kind == CommandKind.None)
         {
             if (!fromVoice && !string.IsNullOrWhiteSpace(text)) Reply("I didn't catch a command there.");
             ResetStateSoon();
@@ -461,6 +462,11 @@ public sealed class CommandCenter : Observable, IDisposable
             }
         }
 
+        foreach (var c in commands) Execute(c, text);
+    }
+
+    private void Execute(VoiceCommand command, string text)
+    {
         switch (command.Kind)
         {
             case CommandKind.Launch: Launch(command.Target!, text); break;
@@ -477,10 +483,10 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.AskClaude: _ = AskClaudeAsync(command.Text ?? text); break;
             case CommandKind.Time: Reply($"It's {DateTime.Now:h:mm tt}."); break;
             case CommandKind.Date: Reply($"Today is {DateTime.Now:dddd, MMMM d, yyyy}."); break;
-            case CommandKind.Search: Search(command.Target); break;
-            case CommandKind.NewTab: Reply(Browser.NewTab(command.Target)); break;
-            case CommandKind.CloseTab: Reply(Browser.CloseTab()); break;
-            case CommandKind.OpenWebsite: OpenWebsite(command.Target!); break;
+            case CommandKind.Search: Reply(Search(command.Target, command.Browser).Message); break;
+            case CommandKind.NewTab: Reply(Browser.NewTab(command.Target).Message); break;
+            case CommandKind.CloseTab: Reply(Browser.CloseTab().Message); break;
+            case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
             case CommandKind.Weather: _ = WeatherAsync(command.Target); break;
         }
     }
@@ -499,7 +505,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 break;
             default:
                 // "open youtube": not an app, but a well-known website.
-                if (WebSites.IsKnown(target)) { OpenWebsite(target); break; }
+                if (WebSites.IsKnown(target)) { Reply(OpenWebsite(target, null).Message); break; }
                 // "open whatever I use for music" isn't an app name; Claude may know what was meant.
                 if (ClaudeReady) _ = AskClaudeAsync(originalText);
                 else Reply($"I couldn't find {target} on your dashboard. You can add it with the Add app button.");
@@ -584,7 +590,7 @@ public sealed class CommandCenter : Observable, IDisposable
 
     // ---------- built-in skills ----------
 
-    private void Search(string? query)
+    private static (bool Ok, string Message) Search(string? query, string? browser)
     {
         bool fromClipboard = false;
         if (query is null)
@@ -602,22 +608,23 @@ public sealed class CommandCenter : Observable, IDisposable
         }
 
         if (query is null)
-        {
-            Reply("What should I search for? Copy some text and say “search this”, or say “search for” and the words.");
-            return;
-        }
+            return (false, "What should I search for? Copy some text and say “search this”, or say “search for” and the words.");
 
-        if (!OpenUrl("https://duckduckgo.com/?q=" + Uri.EscapeDataString(query))) { Reply("I couldn't open your browser."); return; }
-        Reply(fromClipboard ? "Searching DuckDuckGo for what you copied." : $"Searching DuckDuckGo for {query}.");
+        var (ok, used) = Browser.Open(new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString(query)), browser);
+        if (!ok) return (false, used);
+        var where = browser is null ? "" : $" in {used}";
+        return (true, fromClipboard ? $"Searching for what you copied{where}." : $"Searching for {query}{where}.");
     }
 
-    private void OpenWebsite(string spoken)
+    private static (bool Ok, string Message) OpenWebsite(string spoken, string? browser)
     {
         var uri = WebSites.Resolve(spoken);
         // A name that isn't an address ("my bank"): DuckDuckGo's "\" goes straight to the first result.
         var address = uri ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + spoken));
-        if (!Browser.Open(address)) { Reply("I couldn't open your browser."); return; }
-        Reply(uri is null ? $"Opening the top result for {spoken}." : $"Opening {uri.Host.Replace("www.", "")}.");
+        var (ok, used) = Browser.Open(address, browser);
+        if (!ok) return (false, used);
+        var where = browser is null ? "" : $" in {used}";
+        return (true, uri is null ? $"Opening the top result for {spoken}{where}." : $"Opening {uri.Host.Replace("www.", "")}{where}.");
     }
 
     private async Task WeatherAsync(string? place)
@@ -626,7 +633,7 @@ public sealed class CommandCenter : Observable, IDisposable
         if (string.IsNullOrWhiteSpace(city))
         {
             Reply("Add your city in Settings and I'll read you the weather. Here's a weather search for now.");
-            OpenUrl("https://duckduckgo.com/?q=weather");
+            Browser.Open(new Uri("https://duckduckgo.com/?q=weather"), null);
             return;
         }
 
@@ -639,20 +646,6 @@ public sealed class CommandCenter : Observable, IDisposable
         {
             AppPaths.LogError("Weather", ex);
             Reply("I couldn't get the weather right now. Check your internet connection.");
-        }
-    }
-
-    private static bool OpenUrl(string url)
-    {
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
-            return true;
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            AppPaths.LogError("Opening " + url, ex);
-            return false;
         }
     }
 
@@ -682,7 +675,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 await _claudeCode.AskAsync(
                     question,
                     Apps,
-                    (tool, name) => _ui.Invoke(() => RunClaudeTool(tool, name)),
+                    action => _ui.Invoke(() => RunClaudeTool(action)),
                     text => OnUi(() => entry.Text += text),
                     sentence => OnUi(() => _speaker.Say(sentence)),
                     cts.Token);
@@ -690,7 +683,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 await _claude.AskAsync(
                     question,
                     Apps,
-                    (tool, name) => _ui.Invoke(() => RunClaudeTool(tool, name)),
+                    (tool, name) => _ui.Invoke(() => RunClaudeTool(new ActionTag(tool == "web_search" ? "search" : tool, name))),
                     text => OnUi(() => entry.Text += text),
                     sentence => OnUi(() => _speaker.Say(sentence)),
                     cts.Token);
@@ -726,8 +719,20 @@ public sealed class CommandCenter : Observable, IDisposable
         Reply(message);
     }
 
-    private ToolOutcome RunClaudeTool(string tool, string name)
+    private ToolOutcome RunClaudeTool(ActionTag action)
     {
+        // Web actions: Claude's own words already say what's happening, so only failures are spoken.
+        (bool Ok, string Message)? web = action.Action switch
+        {
+            "search" => Search(action.Target, action.Browser),
+            "open_website" => OpenWebsite(action.Target, action.Browser),
+            "new_tab" => Browser.NewTab(action.Browser),
+            "close_tab" => Browser.CloseTab(),
+            _ => null,
+        };
+        if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok);
+
+        var (tool, name) = (action.Action, action.Target);
         var match = _matcher.Match(name);
         if (match.Status == MatchStatus.Ambiguous)
             return new ToolOutcome($"Several apps match: {string.Join(", ", match.Candidates.Select(a => a.Name))}. Ask the user which one.");
