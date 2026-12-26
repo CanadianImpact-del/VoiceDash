@@ -67,6 +67,22 @@ public static class WavAudio
         return output; // the padding is already zeros (silence)
     }
 
+    /// <summary>Scales a 16-bit PCM WAV's loudness in place (volume 0 to 100). Other formats are left alone.</summary>
+    public static void ScaleVolume(byte[] wav, int volume)
+    {
+        volume = Math.Clamp(volume, 0, 100);
+        if (volume == 100) return;
+        var (_, _, bits, offset, length) = Parse(wav);
+        if (bits != 16) return;
+        double factor = volume / 100.0;
+        var span = wav.AsSpan(offset, length - length % 2);
+        for (int i = 0; i < span.Length; i += 2)
+        {
+            short s = BinaryPrimitives.ReadInt16LittleEndian(span[i..]);
+            BinaryPrimitives.WriteInt16LittleEndian(span[i..], (short)Math.Round(s * factor));
+        }
+    }
+
     private static (int Channels, int Rate, int Bits, int Offset, int Length) Parse(byte[] wav)
     {
         var span = wav.AsSpan();

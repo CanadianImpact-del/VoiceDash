@@ -57,6 +57,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _speaker = new Speaker();
         _speaker.Started += () => _ui.BeginInvoke(OnSpeakingStarted);
         _speaker.Finished += () => _ui.BeginInvoke(OnSpeakingFinished);
+        _speaker.Notice += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
 
         try
         {
@@ -776,7 +777,15 @@ public sealed class CommandCenter : Observable, IDisposable
             State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
     }
 
-    public void TestVoice() => _speaker.Say("This is how VoiceDash sounds.");
+    public async void TestVoice()
+    {
+        if (_speaker.NaturalVoiceLoading)
+        {
+            Log.Add(new LogEntry(Who.VoiceDash, "Getting that voice ready. The sample plays as soon as it's downloaded.", spoken: false));
+            await _speaker.WaitUntilReadyAsync();
+        }
+        _speaker.Say("Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?");
+    }
 
     /// <summary>Applies only the voice settings (used by Test voice before saving).</summary>
     public void ApplyVoice()

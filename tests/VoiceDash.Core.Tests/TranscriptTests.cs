@@ -136,6 +136,27 @@ public class WavAudioTests
     public void Garbage_is_rejected(byte[] notWav) => Assert.Throws<FormatException>(() => WavAudio.ToWhisperFormat(notWav));
 
     [Fact]
+    public void Volume_scales_samples_and_leaves_the_header()
+    {
+        var wav = MakeWav(22050, 1, 16, 100, (_, _) => 0.5);
+        var header = wav[..44];
+        WavAudio.ScaleVolume(wav, 50);
+        Assert.Equal(header, wav[..44]);
+        Assert.InRange(BinaryPrimitives.ReadInt16LittleEndian(wav.AsSpan(44)), 8190, 8193); // half of 16383
+    }
+
+    [Fact]
+    public void Full_volume_changes_nothing_and_zero_is_silence()
+    {
+        var wav = MakeWav(22050, 1, 16, 100, (_, _) => 0.5);
+        var copy = wav.ToArray();
+        WavAudio.ScaleVolume(wav, 100);
+        Assert.Equal(copy, wav);
+        WavAudio.ScaleVolume(wav, 0);
+        Assert.All(Enumerable.Range(0, 100), i => Assert.Equal(0, BinaryPrimitives.ReadInt16LittleEndian(wav.AsSpan(44 + i * 2))));
+    }
+
+    [Fact]
     public void Compressed_audio_is_rejected()
     {
         var wav = MakeWav(16000, 1, 16, 100, (_, _) => 0);

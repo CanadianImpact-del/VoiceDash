@@ -36,6 +36,8 @@ public partial class SettingsWindow : Window
         StartMinimized.IsChecked = settings.StartMinimized;
         CityBox.Text = settings.HomeCity;
         UpdateKeyStatus();
+        // A voice previewed with Test voice goes back to the saved one if the window closes without saving.
+        Closed += (_, _) => { if (DialogResult != true) _center.ApplyVoice(); };
 
         AutoStartNote.Text = autoStart.State == AutoStartState.NeedsRepair
             ? "VoiceDash moved since auto-start was turned on. Saving will point it at this copy."
