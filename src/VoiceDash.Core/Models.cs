@@ -80,6 +80,8 @@ public enum CommandKind
     PressKey,
     /// <summary>Say how many Claude tokens VoiceDash, and all Claude Code sessions, have used today and in all.</summary>
     TokenUsage,
+    /// <summary>Control Spotify: Target is "play", "pause", "next", "previous" or "playlist" (Text is its name, or null for the last one played).</summary>
+    Spotify,
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>

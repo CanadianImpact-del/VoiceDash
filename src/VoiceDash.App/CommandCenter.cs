@@ -634,6 +634,7 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
             case CommandKind.Weather: _ = WeatherAsync(command.Target, command.Text); break;
             case CommandKind.TokenUsage: _ = TokenUsageAsync(); break;
+            case CommandKind.Spotify: InBrowser(() => Spotify.Do(command.Target!, command.Text)); break;
         }
     }
 
@@ -1069,6 +1070,14 @@ public sealed class CommandCenter : Observable, IDisposable
 
     private ToolOutcome RunClaudeTool(ActionTag action)
     {
+        if (action.Action == "spotify")
+        {
+            // Opening Spotify can take a while, so it runs in the background and says the result itself.
+            var (does, playlist) = SpotifyLibrary.FromTag(action.Target);
+            InBrowser(() => Spotify.Do(does, playlist));
+            return new ToolOutcome("VoiceDash is doing that in Spotify and will say how it went.");
+        }
+
         // Web actions: Claude's own words already say what's happening, so only failures are spoken.
         (bool Ok, string Message)? web = action.Action switch
         {

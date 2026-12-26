@@ -26,6 +26,8 @@ public static partial class ActionTags
         "[[front: app name]] brings an open app's window to the front; [[fullscreen]], [[exit fullscreen]], [[maximize]] and [[minimize]] act on the window in front, " +
         "or on a named one like [[maximize: Blender]]. [[folder: downloads]] opens a folder (downloads, documents, desktop, pictures, music or videos), " +
         "and [[store: words]] searches the Microsoft Store. " +
+        "[[spotify: play]] controls the Spotify app (or pause, next, previous, latest playlist, or the name of a playlist in the user's library); " +
+        "it can't find songs or artists by name. " +
         "If the user asks VoiceDash to do something on the PC that none of these tags or its own commands can do (a timer, the volume, email...), " +
         "say in one short sentence that it can't do that yet and add [[feature: a short description of the feature]]; VoiceDash then offers to have it built. " +
         "Don't use it for questions you can answer yourself. " +
@@ -33,7 +35,7 @@ public static partial class ActionTags
         "You can't click links or buttons, type into other forms, or open, read or change files; if asked, say so briefly. " +
         "The user can click in a box and say \"type ...\" to fill it in themselves.";
 
-    [GeneratedRegex(@"\[\[\s*(close\s*tab|new\s*tab|switch\s*tab|site\s*search|feature|scroll|exit\s*full\s*screen|full\s*screen|maximi[sz]e|minimi[sz]e|front|folder|store|here|find|open|launch|close|search|website|go\s*to)\s*(?::\s*([^\]\r\n]{0,120}?))?\s*\]\]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\[\[\s*(close\s*tab|new\s*tab|switch\s*tab|site\s*search|feature|scroll|exit\s*full\s*screen|full\s*screen|maximi[sz]e|minimi[sz]e|front|folder|store|spotify|here|find|open|launch|close|search|website|go\s*to)\s*(?::\s*([^\]\r\n]{0,120}?))?\s*\]\]", RegexOptions.IgnoreCase)]
     private static partial Regex Tag();
 
     public static (string Spoken, IReadOnlyList<ActionTag> Actions) Extract(string reply)
@@ -67,10 +69,11 @@ public static partial class ActionTags
                 "minimize" or "minimise" => "minimize",
                 "folder" => "open_folder",
                 "store" => "store_search",
+                "spotify" => "spotify",
                 _ => "close_tab",
             };
             bool needsTarget = action is "launch_app" or "close_app" or "search" or "open_website" or "switch_tab" or "scroll"
-                or "navigate_tab" or "find_in_page" or "site_search" or "offer_feature" or "focus_app" or "open_folder" or "store_search";
+                or "navigate_tab" or "find_in_page" or "site_search" or "offer_feature" or "focus_app" or "open_folder" or "store_search" or "spotify";
             if (action == "scroll")
             {
                 target = target.ToLowerInvariant() switch { "down" or "up" or "top" or "bottom" => target.ToLowerInvariant(), "end" => "bottom", _ => "" };

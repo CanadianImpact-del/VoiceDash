@@ -70,6 +70,22 @@ public sealed class CommandParser
         @"^how\s+(?:many|much)\s+(?:" + ClaudeWord + @"\s+)?tokens?(?:\s+(?:have|did|has|do)\s+(?:i|we|you|voicedash)\s+(?:used|use|spent|spend|burned|gone\s+through))?(?:\s+(?:so\s+far|today|in\s+total|altogether|all\s+together))?$" +
         @"|^(?:(?:what's|what\s+is|whats|show\s+me|tell\s+me|give\s+me|read)\s+)?(?:my\s+|the\s+)?(?:" + ClaudeWord + @"\s+)?token\s+(?:count|counter|usage|total|totals)(?:\s+(?:so\s+far|today))?$" +
         @"|^count\s+(?:my\s+|the\s+)?(?:" + ClaudeWord + @"\s+)?tokens$", RegexOptions.CultureInvariant);
+    private const string OnSpotify = @"(?:\s+(?:on|in|from)\s+(?:my\s+)?spotify)?$";
+    private const string Song = @"(?:song|track)";
+    private const string Music = @"(?:(?:the|my|some|this)\s+)?(?:music|song|track|spotify|playback|playlist)";
+    private static readonly Regex SpotifyControl = new(
+        @"^(?:(?<pause>pause(?:\s+" + Music + @")?|stop\s+(?:playing(?:\s+" + Music + @")?|(?:(?:the|my|this)\s+)?(?:music|song|track|playback)))" +
+        @"|(?<play>play|resume|unpause|(?:play|resume|unpause|continue)\s+(?:(?:the|my|some)\s+)?(?:music|song|spotify|playback)|(?:keep|continue|resume)\s+playing)" +
+        @"|(?<next>skip|(?:(?:play|go\s+to|skip\s+to)\s+)?(?:the\s+)?next\s+" + Song + @"|skip\s+(?:(?:this|the|that)\s+)?" + Song + ")" +
+        @"|(?<previous>(?:(?:play|go\s+(?:back\s+)?to|skip\s+to)\s+)?(?:the\s+)?(?:previous|last)\s+" + Song + @"|(?:go\s+)?back\s+(?:a|one)\s+" + Song + "))" + OnSpotify, RegexOptions.CultureInvariant);
+    private const string PlayVerb = @"^(?:play|start|put\s+on|listen\s+to)\s+";
+    private static readonly Regex LatestPlaylist = new(
+        PlayVerb + @"(?:(?:my|the)\s+)?(?:(?:latest|last|newest|recent|most\s+recent|(?:last|recently|most\s+recently)\s+played)\s+)?(?:spotify\s+)?playlist" +
+        @"(?:\s+(?:that\s+)?i\s+(?:last\s+)?(?:played|listened\s+to|was\s+(?:playing|listening\s+to))(?:\s+last)?)?" + OnSpotify, RegexOptions.CultureInvariant);
+    // The word "playlist" is needed: "play cats on youtube" isn't for Spotify.
+    private static readonly Regex NamedPlaylist = new(
+        PlayVerb + @"(?:(?:my|the)\s+)?(?:spotify\s+)?(?:playlist\s+(?:called\s+|named\s+)(?<name>.+?)|(?<name>.+?)\s+playlist)" + OnSpotify, RegexOptions.CultureInvariant);
+    private static readonly Regex SecondCommand = new(@"\b(?:and|then)\s+(?:play|start|put\s+on|listen\s+to|open)\b", RegexOptions.CultureInvariant);
     private static readonly Regex AboutPage = new(
         @"\b(?:this|the|current|that|my)\s+(?:web\s*page|page|website|site|article|tab|story|post|recipe|video\s+page)\b", RegexOptions.CultureInvariant);
     private static readonly Regex ScrollMove = new(
@@ -259,6 +275,7 @@ public sealed class CommandParser
         }
         if (FeatureAsk.Match(text) is { Success: true } ask)
             return new VoiceCommand(CommandKind.FeatureRequest, ask.Groups["x"].Value.Trim());
+        if (TrySpotify(text) is { } music) return music;
         if (TryEverydayExtras(text) is { } extra) return extra;
         if (TypePhrase.Match(original) is { Success: true } typed)
         {
@@ -308,6 +325,17 @@ public sealed class CommandParser
             return closeTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Close, closeTarget);
 
         return new VoiceCommand(CommandKind.AskClaude, Text: original.Trim());
+    }
+
+    /// <summary>"pause", "next song", "play my latest playlist", "play my workout playlist".</summary>
+    private static VoiceCommand? TrySpotify(string text)
+    {
+        if (SpotifyControl.Match(text) is { Success: true } control)
+            return new VoiceCommand(CommandKind.Spotify, new[] { "play", "pause", "next", "previous" }.First(a => control.Groups[a].Success));
+        if (LatestPlaylist.IsMatch(text)) return new VoiceCommand(CommandKind.Spotify, "playlist");
+        if (NamedPlaylist.Match(text) is { Success: true } named && !SecondCommand.IsMatch(named.Groups["name"].Value))
+            return new VoiceCommand(CommandKind.Spotify, "playlist", Text: named.Groups["name"].Value.Trim());
+        return null;
     }
 
     /// <summary>Changing the tab you're on, finding on a page, windows, folders and the Store.</summary>
@@ -403,7 +431,7 @@ public sealed class CommandParser
         var whole = Parse(transcript);
         if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText
             or CommandKind.FeatureCheck or CommandKind.FeatureRequest or CommandKind.CodeWindow or CommandKind.StoreSearch or CommandKind.WindowSize
-            or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads) return [whole];
+            or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads or CommandKind.Spotify) return [whole];
 
         var clauses = new List<string>();
         string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back
@@ -416,7 +444,11 @@ public sealed class CommandParser
             start = m is null ? text.Length : m.Index + m.Length;
             if (TextNormalizer.Normalize(piece).Length == 0) { gap += joined; continue; }
 
-            if (IsLocal(Parse(lead + piece))) { clauses.Add(lead + piece); lead = ""; }
+            var parsed = Parse(lead + piece);
+            // "search for plug and play" is one search; the last word isn't a command to Spotify.
+            bool searchWord = parsed.Kind == CommandKind.Spotify && clauses.Count > 0
+                && !TextNormalizer.Normalize(piece).Contains(' ') && Parse(clauses[^1]).Kind == CommandKind.Search;
+            if (IsLocal(parsed) && !searchWord) { clauses.Add(lead + piece); lead = ""; }
             else if (clauses.Count > 0) clauses[^1] += gap + piece;   // part of the previous command
             else lead += piece + joined;                               // "can you, open Edge"
             gap = joined;
@@ -446,6 +478,8 @@ public sealed class CommandParser
                 browser = opened; // "open Edge, (and) search...": the search opens Edge
                 continue;
             }
+            if (c is { Kind: CommandKind.Launch, Target: "spotify" } && next is { Kind: CommandKind.Spotify, Target: "play" or "playlist" })
+                continue; // playing opens Spotify anyway
             if (c.Kind == CommandKind.NewTab && next is { Kind: CommandKind.Search or CommandKind.OpenWebsite })
             {
                 browser = Browsers.Find(c.Target) ?? browser; // searches and websites get a new tab anyway
