@@ -4,6 +4,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using VoiceDash.App.Services;
 using VoiceDash.Core;
 
 namespace VoiceDash.App;
@@ -14,12 +18,25 @@ public partial class MainWindow : Window
     private readonly Func<SettingsWindow> _openSettings;
     private readonly Services.AppSettings _settings;
 
+    private readonly SystemStats _stats = new();
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private int _ticks;
+
     public bool AllowClose { get; set; }
+
+    /// <summary>A line in the core panel's readouts.</summary>
+    public sealed record Readout(Geometry Icon, string Label, string Note, string Value);
+
     public event Action? HiddenToTray;
 
     public MainWindow(CommandCenter center, Services.AppSettings settings, Func<SettingsWindow> openSettings)
     {
         InitializeComponent();
+        // Fit the screen (with Windows scaling, 1600 x 940 can be taller than it).
+        var area = SystemParameters.WorkArea;
+        Width = Math.Min(Width, area.Width - 16);
+        Height = Math.Min(Height, area.Height - 16);
+        if (settings.FullScreen) SetFullScreen(true, remember: false);
         _center = center;
         _settings = settings;
         _openSettings = openSettings;
@@ -27,7 +44,134 @@ public partial class MainWindow : Window
 
         ((INotifyCollectionChanged)center.Log).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
         center.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CommandCenter.Draft)) ShowDraft(center.Draft); };
+
+        SystemPanel.DataContext = _stats;
+        NetText.SetBinding(TextBlock.TextProperty, new Binding(nameof(SystemStats.Network)) { Source = _stats });
+        VersionText.Text = "v" + (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0");
+        _clock.Tick += (_, _) => Tick();
+        // Animate and read the PC only while the window is showing: hidden in the tray, VoiceDash stays idle.
+        IsVisibleChanged += (_, _) =>
+        {
+            bool on = IsVisible && WindowState != WindowState.Minimized;
+            _stats.Running = on;
+            if (on) { _clock.Start(); Tick(); StartRings(); } else { _clock.Stop(); StopRings(); }
+        };
+        StateChanged += (_, _) =>
+        {
+            bool on = WindowState != WindowState.Minimized;
+            _stats.Running = on;
+            if (on) { _clock.Start(); StartRings(); } else { _clock.Stop(); StopRings(); }
+        };
         RefreshHints();
+    }
+
+    private void Tick()
+    {
+        var now = DateTime.Now;
+        DateText.Text = now.ToString("dddd, MMMM d, yyyy").ToUpperInvariant();
+        ClockText.Text = now.ToString("h:mm:ss tt");
+        if (_ticks++ % 3 == 0) RefreshReadouts();
+    }
+
+    private static readonly Geometry BrainIcon = Geometry.Parse("M9,4 a3,3 0 0 0 -3,3 a3,3 0 0 0 -2,5 a3,3 0 0 0 2,5 a3,3 0 0 0 6,1 V4 a3,3 0 0 0 -3,0 M15,4 a3,3 0 0 1 3,3 a3,3 0 0 1 2,5 a3,3 0 0 1 -2,5 a3,3 0 0 1 -6,1");
+    private static readonly Geometry WaveIcon = Geometry.Parse("M2,12 h3 l2,-6 l4,12 l4,-14 l3,8 h4");
+    private static readonly Geometry SpeakerIcon = Geometry.Parse("M4,9 h4 l5,-4 v14 l-5,-4 h-4 z M16,9 a4,4 0 0 1 0,6 M18,6 a8,8 0 0 1 0,12");
+    private static readonly Geometry WakeIcon = Geometry.Parse("M12,3 l2.5,5 5.5,.8 -4,3.9 1,5.5 -5,-2.6 -5,2.6 1,-5.5 -4,-3.9 5.5,-.8 z");
+    private static readonly Geometry GridIcon = Geometry.Parse("M4,4 h6 v6 h-6 z M14,4 h6 v6 h-6 z M4,14 h6 v6 h-6 z M14,14 h6 v6 h-6 z");
+    private static readonly Geometry ClockIcon = Geometry.Parse("M12,3 a9,9 0 1 1 -0.01,0 M12,7 v5 l3,2");
+
+    private void RefreshReadouts()
+    {
+        _center.RefreshReadouts();
+        Readouts.ItemsSource = new[]
+        {
+            new Readout(BrainIcon, "AI MODEL", _center.AiModelState, _center.AiModelText),
+            new Readout(WaveIcon, "SPEECH", "Recognition", _center.SpeechText),
+            new Readout(SpeakerIcon, "VOICE", "Replies", _center.VoiceText),
+            new Readout(WakeIcon, "WAKE WORD", _settings.WakeWordEnabled ? "Listening" : "Hotkey only", _center.WakeWordText),
+            new Readout(GridIcon, "APPS", "On the dashboard", $"{_center.RunningCount} of {_center.AppCount}"),
+            new Readout(ClockIcon, "RUNNING FOR", "Since start", _center.RunningFor),
+        };
+    }
+
+    // ---------- the core's rings ----------
+
+    private bool _spinning;
+
+    private void StartRings()
+    {
+        if (_spinning) return;
+        _spinning = true;
+        Spin(RingA, 0, 360, 90);
+        Spin(RingB, 360, 0, 40);
+        Spin(RingC, 0, 360, 24);
+        Spin(Orbit, -18, 342, 60);
+        var breathe = new DoubleAnimation(0.75, 1, TimeSpan.FromSeconds(2.5)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(breathe, 20);
+        CoreSphere.BeginAnimation(OpacityProperty, breathe);
+    }
+
+    private static void Spin(RotateTransform ring, double from, double to, double seconds)
+    {
+        var a = new DoubleAnimation(from, to, TimeSpan.FromSeconds(seconds)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(a, 24); // smooth enough for a slow spin, light on the processor
+        ring.BeginAnimation(RotateTransform.AngleProperty, a);
+    }
+
+    private void StopRings()
+    {
+        _spinning = false;
+        foreach (var ring in new[] { RingA, RingB, RingC, Orbit }) ring.BeginAnimation(RotateTransform.AngleProperty, null);
+        CoreSphere.BeginAnimation(OpacityProperty, null);
+    }
+
+    // ---------- tabs and quick actions ----------
+
+    private void Tab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (CommandView is null || AppsView is null) return; // still loading
+        if (sender == SettingsTab)
+        {
+            Settings_Click(sender, e);
+            CommandTab.IsChecked = true;
+            return;
+        }
+        CommandView.Visibility = sender == CommandTab ? Visibility.Visible : Visibility.Collapsed;
+        AppsView.Visibility = sender == AppsTab ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ManageApps_Click(object sender, MouseButtonEventArgs e) => AppsTab.IsChecked = true;
+
+    // ---------- full screen ----------
+
+    /// <summary>Covers the whole screen, taskbar included (a borderless maximized window), or goes back to a normal window.</summary>
+    public void SetFullScreen(bool on, bool remember = true)
+    {
+        if (remember && _settings.FullScreen != on) { _settings.FullScreen = on; _settings.Save(); }
+        // A borderless window covers the taskbar only if it's maximized after losing its border.
+        if (on) { WindowState = WindowState.Normal; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; WindowState = WindowState.Maximized; }
+        else { WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize; WindowState = WindowState.Normal; }
+        FullScreenButton.Content = on ? "EXIT FULL SCREEN" : "FULL SCREEN";
+    }
+
+    private bool IsFullScreen => WindowStyle == WindowStyle.None;
+
+    private void FullScreen_Click(object sender, RoutedEventArgs e) => SetFullScreen(!IsFullScreen);
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.F11) { SetFullScreen(!IsFullScreen); e.Handled = true; }
+        else if (e.Key == Key.Escape && IsFullScreen && !CommandBox.IsKeyboardFocused) { SetFullScreen(false); e.Handled = true; }
+        base.OnPreviewKeyDown(e);
+    }
+    private void Talk_Click(object sender, RoutedEventArgs e) => _center.PushToTalk();
+    private void Downloads_Click(object sender, RoutedEventArgs e) => _center.HandleTyped("open my downloads");
+    private void Stop_Click(object sender, RoutedEventArgs e) { _center.EmergencyStop(); UpdateMuteIcon(); }
+
+    private void Resume_Click(object sender, RoutedEventArgs e)
+    {
+        if (_center.Muted) _center.ToggleMute();
+        UpdateMuteIcon();
     }
 
     public void RefreshHints()
@@ -40,6 +184,11 @@ public partial class MainWindow : Window
                        "“on this tab, go to Wikipedia”   “bring Edge to the front”   “make it fullscreen”   “open my downloads”   " +
                        "“hey Claude, …” for anything else";
         HotkeyHint.Visibility = _center.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;
+        TalkText.Text = $"TALK TO {w.ToUpperInvariant()}";
+        WakeSwitch.Content = $"Hands-free (“{w}”)";
+        ExampleList.ItemsSource = new[] { $"{w}, open Spotify", $"{w}, what's the weather tomorrow", $"{w}, search YouTube for cats",
+            $"{w}, scroll down", "Hey Claude, …" };
+        RefreshReadouts();
         ClaudeBadgeText.Text = _center.ClaudeReady ? "Claude connected" : _settings.ClaudeEnabled ? "Claude not set up" : "Claude off";
     }
 
@@ -117,6 +266,11 @@ public partial class MainWindow : Window
     private void Mute_Click(object sender, RoutedEventArgs e)
     {
         _center.ToggleMute();
+        UpdateMuteIcon();
+    }
+
+    private void UpdateMuteIcon()
+    {
         MicIcon.Opacity = _center.Muted ? 0.4 : 1;
         MuteButton.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, _center.Muted ? "Unmute microphone" : "Mute microphone");
     }

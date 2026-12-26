@@ -118,5 +118,160 @@
             <Setter Property="CornerRadius" Value="14"/>
             <Setter Property="Padding" Value="18"/>
         </Style>
+
+        <!-- ===== HUD dashboard: shades of green on black ===== -->
+        <Color x:Key="GlowColor">#39FF14</Color>
+        <SolidColorBrush x:Key="MintBrush" Color="#8DFF7A"/>
+        <SolidColorBrush x:Key="EmeraldBrush" Color="#1FD655"/>
+        <SolidColorBrush x:Key="ForestBrush" Color="#0E7A2E"/>
+        <SolidColorBrush x:Key="DeepGreenBrush" Color="#0A2A12"/>
+        <SolidColorBrush x:Key="HudLineBrush" Color="#1B5E2A"/>
+        <SolidColorBrush x:Key="HudLineBrightBrush" Color="#2FA84A"/>
+        <SolidColorBrush x:Key="HudLabelBrush" Color="#6FD884"/>
+
+        <LinearGradientBrush x:Key="HudPanelBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#E6061A0C" Offset="0"/>
+            <GradientStop Color="#E6020A05" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="HudHeaderBrush" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#33259E45" Offset="0"/>
+            <GradientStop Color="#00259E45" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="HudButtonBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#0F3A1A" Offset="0"/>
+            <GradientStop Color="#061A0C" Offset="1"/>
+        </LinearGradientBrush>
+        <RadialGradientBrush x:Key="WindowGlowBrush" Center="0.5,0.45" GradientOrigin="0.5,0.45" RadiusX="0.75" RadiusY="0.8">
+            <GradientStop Color="#061F0D" Offset="0"/>
+            <GradientStop Color="#020803" Offset="0.6"/>
+            <GradientStop Color="#000000" Offset="1"/>
+        </RadialGradientBrush>
+        <!-- A faint grid behind everything. -->
+        <DrawingBrush x:Key="GridBrush" TileMode="Tile" Viewport="0,0,44,44" ViewportUnits="Absolute" Opacity="0.35">
+            <DrawingBrush.Drawing>
+                <GeometryDrawing Geometry="M0,0 L44,0 M0,0 L0,44">
+                    <GeometryDrawing.Pen><Pen Brush="#0D2B15" Thickness="1"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <DropShadowEffect x:Key="Glow" Color="#39FF14" BlurRadius="14" ShadowDepth="0" Opacity="0.55"/>
+        <DropShadowEffect x:Key="SoftGlow" Color="#39FF14" BlurRadius="22" ShadowDepth="0" Opacity="0.25"/>
+
+        <Style x:Key="HudPanel" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource HudPanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource HudLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="Effect" Value="{StaticResource SoftGlow}"/>
+        </Style>
+        <Style x:Key="HudTitle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontFamily" Value="Bahnschrift SemiBold, Segoe UI Semibold"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Foreground" Value="{StaticResource PaleGreenBrush}"/>
+        </Style>
+        <Style x:Key="HudLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{StaticResource HudLabelBrush}"/>
+        </Style>
+        <Style x:Key="HudValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontFamily" Value="Bahnschrift SemiBold, Segoe UI Semibold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{StaticResource NeonBrush}"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+        </Style>
+        <Style x:Key="HudLink" TargetType="TextBlock" BasedOn="{StaticResource HudLabel}">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource EmeraldBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <!-- Big glowing action buttons. -->
+        <Style x:Key="HudButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource HudButtonBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource HudLineBrightBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource PaleGreenBrush}"/>
+            <Setter Property="FontFamily" Value="Bahnschrift SemiBold, Segoe UI Semibold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Margin" Value="0,0,0,7"/>
+        </Style>
+
+        <!-- The top bar's tabs. -->
+        <Style x:Key="HudTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource HudLabelBrush}"/>
+            <Setter Property="FontFamily" Value="Bahnschrift SemiBold, Segoe UI Semibold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="#0A1A0E" BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1"
+                                CornerRadius="4" Padding="26,9" Margin="0,0,8,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource ForestBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
+                                <Setter TargetName="Bd" Property="Effect" Value="{StaticResource Glow}"/>
+                                <Setter Property="Foreground" Value="#E8FFE4"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- On/off switch for the bottom bar. -->
+        <Style x:Key="HudSwitch" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource PaleGreenBrush}"/>
+            <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" Background="#08180C"
+                                    BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1">
+                                <Grid>
+                                    <Ellipse x:Name="Knob" Width="14" Height="14" Fill="{StaticResource DimGreenBrush}" HorizontalAlignment="Left" Margin="2,0"/>
+                                    <TextBlock x:Name="Word" Text="OFF" FontSize="8" FontFamily="Bahnschrift SemiBold" Foreground="{StaticResource DimGreenBrush}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{StaticResource ForestBrush}"/>
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
+                                <Setter TargetName="Knob" Property="Fill" Value="{StaticResource NeonBrush}"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Word" Property="Text" Value="ON"/>
+                                <Setter TargetName="Word" Property="Foreground" Value="#E8FFE4"/>
+                                <Setter TargetName="Word" Property="HorizontalAlignment" Value="Left"/>
+                                <Setter TargetName="Word" Property="Margin" Value="5,0,0,0"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Track" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Application.Resources>
 </Application>

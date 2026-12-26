@@ -14,6 +14,8 @@ public sealed class AppSettings
     /// <summary>"code": Claude Code on this PC, with the user's Claude plan. "api": an API key from the Claude Console.</summary>
     public string ClaudeVia { get; set; } = "code";
     public bool StartMinimized { get; set; } = true;
+    /// <summary>Open covering the whole screen, taskbar included. F11 or Esc switches back.</summary>
+    public bool FullScreen { get; set; } = true;
     /// <summary>Where "what's the weather" means. Empty until the user sets it.</summary>
     public string HomeCity { get; set; } = "";
 

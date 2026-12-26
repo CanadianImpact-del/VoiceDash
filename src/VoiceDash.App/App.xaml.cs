@@ -96,7 +96,7 @@ public partial class App : Application
     {
         if (_window is null) return;
         _window.Show();
-        if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
+        if (_window.WindowState == WindowState.Minimized) _window.SetFullScreen(_settings.FullScreen, remember: false);
         _window.Activate();
     }
 
