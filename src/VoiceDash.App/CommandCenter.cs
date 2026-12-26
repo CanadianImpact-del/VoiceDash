@@ -64,7 +64,7 @@ public sealed class CommandCenter : Observable, IDisposable
             _listener = new MicListener();
             _listener.PhraseStarted += () => _ui.BeginInvoke(OnPhraseStarted);
             _listener.PhraseEnded += wav => _ui.BeginInvoke(() => OnPhraseEnded(wav));
-            _listener.Level += l => _ui.BeginInvoke(() => Level = l);
+            _listener.Level += l => _ui.BeginInvoke(() => Level = _muted ? 0 : l); // muted: nothing is being heard, so no wave
             _listener.Failed += msg => _ui.BeginInvoke(() => { State = MicState.Unavailable; Reply(msg, speak: false); });
         }
         catch (Exception ex)
@@ -508,6 +508,7 @@ public sealed class CommandCenter : Observable, IDisposable
             if (_pendingSend is null) Draft = "";
         }
         State = _muted ? MicState.Muted : (_listener is null ? MicState.Unavailable : MicState.Listening);
+        if (_muted) Level = 0; // the wave goes flat: no sound is being heard
         Raise(nameof(Muted));
     }
 

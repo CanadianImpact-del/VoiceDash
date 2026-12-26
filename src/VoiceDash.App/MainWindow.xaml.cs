@@ -43,7 +43,11 @@ public partial class MainWindow : Window
         DataContext = center;
 
         ((INotifyCollectionChanged)center.Log).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
-        center.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CommandCenter.Draft)) ShowDraft(center.Draft); };
+        center.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CommandCenter.Draft)) ShowDraft(center.Draft);
+            if (e.PropertyName == nameof(CommandCenter.State)) UpdateCore();
+        };
 
         SystemPanel.DataContext = _stats;
         NetText.SetBinding(TextBlock.TextProperty, new Binding(nameof(SystemStats.Network)) { Source = _stats });
@@ -54,13 +58,15 @@ public partial class MainWindow : Window
         {
             bool on = IsVisible && WindowState != WindowState.Minimized;
             _stats.Running = on;
-            if (on) { _clock.Start(); Tick(); StartRings(); } else { _clock.Stop(); StopRings(); }
+            if (on) { _clock.Start(); Tick(); } else _clock.Stop();
+            UpdateCore();
         };
         StateChanged += (_, _) =>
         {
             bool on = WindowState != WindowState.Minimized;
             _stats.Running = on;
-            if (on) { _clock.Start(); StartRings(); } else { _clock.Stop(); StopRings(); }
+            if (on) _clock.Start(); else _clock.Stop();
+            UpdateCore();
         };
         RefreshHints();
     }
@@ -95,6 +101,14 @@ public partial class MainWindow : Window
     }
 
     // ---------- the core's rings ----------
+
+    /// <summary>The core moves only while VoiceDash is listening and on screen; with the mic off it stops and dims.</summary>
+    private void UpdateCore()
+    {
+        bool micOn = !_center.IsMutedState;
+        CoreView.Opacity = micOn ? 1 : 0.3;
+        if (micOn && IsVisible && WindowState != WindowState.Minimized) StartRings(); else StopRings();
+    }
 
     private bool _spinning;
 
