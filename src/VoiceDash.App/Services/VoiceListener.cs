@@ -7,7 +7,7 @@ namespace VoiceDash.App.Services;
 /// <summary>A finished phrase. Grammar says which set of phrases it matched.</summary>
 public sealed record Heard(string Text, float Confidence, string Grammar)
 {
-    /// <summary>Just "computer" or "hey Claude" with a pause after: open a few seconds of free listening.</summary>
+    /// <summary>Just the wake word or "hey Claude" with a pause after: open a few seconds of free listening.</summary>
     public bool IsTrigger => Grammar == VoiceListener.TriggerGrammar;
     public bool IsDictation => Grammar == VoiceListener.DictationGrammar;
 }
@@ -22,8 +22,8 @@ public sealed class VoiceListener : IDisposable
     public const string WakeGrammar = "wake", DirectGrammar = "direct", TriggerGrammar = "trigger",
         DictationGrammar = "dictation", YesNoGrammar = "yesno", WakeFreeGrammar = "wake-free", ClaudeFreeGrammar = "claude-free";
 
-    // "computer <anything>" is only accepted when the wake word itself was heard clearly; background chatter
-    // matched as "claude something" or "computer something" scores far lower on that first word.
+    // "<wake word> <anything>" is only accepted when the wake word itself was heard clearly; background chatter
+    // matched as "claude something" or "dwayne something" scores far lower on that first word.
     private const float TriggerWordThreshold = 0.5f;
 
     // Commands must be an exact phrase from the list, so a lower score is still safe to act on.
@@ -116,7 +116,7 @@ public sealed class VoiceListener : IDisposable
         _wakeCommands = Make(WakeGrammar, culture, gb => { gb.Append(wake); gb.Append(commands); });
         _wakeCommands.Enabled = wakeWordEnabled;
 
-        // "computer, tell me the date": the wake word, then anything.
+        // "dwayne, tell me the date": the wake word, then anything.
         _wakeFree = Make(WakeFreeGrammar, culture, gb => { gb.Append(wake); gb.AppendDictation(); });
         _wakeFree.Enabled = wakeWordEnabled;
         _wakeFree.Weight = 0.5f; // an exact command wins when both fit

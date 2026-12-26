@@ -4,7 +4,7 @@ namespace VoiceDash.App.Services;
 
 public sealed class AppSettings
 {
-    public string WakeWord { get; set; } = "computer";
+    public string WakeWord { get; set; } = "dwayne";
     public bool WakeWordEnabled { get; set; } = true;
     public bool SpeakReplies { get; set; } = true;
     public string? Voice { get; set; }

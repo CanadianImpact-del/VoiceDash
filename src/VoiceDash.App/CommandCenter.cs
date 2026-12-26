@@ -227,7 +227,7 @@ public sealed class CommandCenter : Observable, IDisposable
     }
 
     /// <summary>
-    /// "Computer" or "hey Claude" on its own: the next few seconds of speech are the command or question,
+    /// The wake word or "hey Claude" on its own: the next few seconds of speech are the command or question,
     /// shown after the prefix ("Hey Claude, …").
     /// </summary>
     private void StartListeningWindow(string prefix)
