@@ -27,6 +27,9 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly Speaker _speaker;
     private readonly VoiceListener? _listener;
     private readonly ClaudeAssistant _claude = new();
+    private readonly ClaudeCodeAssistant _claudeCode = new();
+    private bool ViaClaudeCode => _settings.ClaudeVia != "api";
+    private bool ClaudeConfigured => ViaClaudeCode ? _claudeCode.IsConfigured : _claude.IsConfigured;
     private readonly WhisperTranscriber _whisper = new();
     private bool _transcribing;
     private readonly AppConfigStore _store = new(AppPaths.Apps);
@@ -96,7 +99,7 @@ public sealed class CommandCenter : Observable, IDisposable
     public event Action? HideRequested;
 
     public IReadOnlyList<string> Voices => _speaker.Voices;
-    public bool ClaudeReady => _settings.ClaudeEnabled && _claude.IsConfigured;
+    public bool ClaudeReady => _settings.ClaudeEnabled && ClaudeConfigured;
     public bool HotkeyAvailable { get; set; } = true;
 
     public MicState State
@@ -150,6 +153,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _speaker.Enabled = _settings.SpeakReplies;
         _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
         _claude.Configure(_settings.ClaudeEnabled ? KeyStore.Load() : null);
+        _claudeCode.Refresh();
         LoadApps();
         Raise(nameof(StatusText));
         Raise(nameof(StatusHint));
@@ -476,6 +480,7 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.NewConversation:
                 _claudeCts?.Cancel();
                 _claude.Reset();
+                _claudeCode.Reset();
                 Reply("Started a new conversation.");
                 break;
             case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
@@ -501,7 +506,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 break;
             default:
                 // "open whatever I use for music" isn't an app name; Claude may know what was meant.
-                if (_claude.IsConfigured && _settings.ClaudeEnabled) _ = AskClaudeAsync(originalText);
+                if (ClaudeReady) _ = AskClaudeAsync(originalText);
                 else Reply($"I couldn't find {target} on your dashboard. You can add it with the Add app button.");
                 break;
         }
@@ -654,10 +659,12 @@ public sealed class CommandCenter : Observable, IDisposable
     private async Task AskClaudeAsync(string question)
     {
         if (!_settings.ClaudeEnabled) { Reply("Asking Claude is turned off in Settings."); return; }
-        if (!_claude.IsConfigured)
+        if (!ClaudeConfigured)
         {
             Reply("I can open and close apps, tell you the time, date and weather, and search the web. " +
-                  "To answer anything else, add a Claude API key in Settings.");
+                  (ViaClaudeCode
+                      ? "To answer anything else, install Claude Code, or add a Claude API key in Settings."
+                      : "To answer anything else, add a Claude API key in Settings."));
             return;
         }
 
@@ -669,14 +676,24 @@ public sealed class CommandCenter : Observable, IDisposable
 
         try
         {
-            await _claude.AskAsync(
-                question,
-                Apps,
-                (tool, name) => _ui.Invoke(() => RunClaudeTool(tool, name)),
-                text => OnUi(() => entry.Text += text),
-                sentence => OnUi(() => _speaker.Say(sentence)),
-                cts.Token);
+            if (ViaClaudeCode)
+                await _claudeCode.AskAsync(
+                    question,
+                    Apps,
+                    (tool, name) => _ui.Invoke(() => RunClaudeTool(tool, name)),
+                    text => OnUi(() => entry.Text += text),
+                    sentence => OnUi(() => _speaker.Say(sentence)),
+                    cts.Token);
+            else
+                await _claude.AskAsync(
+                    question,
+                    Apps,
+                    (tool, name) => _ui.Invoke(() => RunClaudeTool(tool, name)),
+                    text => OnUi(() => entry.Text += text),
+                    sentence => OnUi(() => _speaker.Say(sentence)),
+                    cts.Token);
         }
+        catch (ClaudeCodeException ex) { ClaudeFailed(entry, ex.Message); }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             entry.Text += entry.Text.Length > 0 ? " (stopped)" : "(stopped)";

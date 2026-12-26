@@ -46,6 +46,12 @@
                             <TextBlock x:Name="KeyStatus" Margin="12,0,0,0" FontSize="12" Foreground="{StaticResource PaleGreenBrush}" VerticalAlignment="Center"/>
                         </StackPanel>
                         <CheckBox x:Name="ClaudeEnabled" Content="Send anything that isn't a known command to Claude"/>
+                        <TextBlock Text="Connect through" Margin="0,12,0,6"/>
+                        <RadioButton x:Name="ViaCode" GroupName="ClaudeVia" Foreground="{StaticResource NeonBrush}" Margin="0,0,0,2"
+                                     Content="Claude Code on this PC: uses your Claude plan (Pro, Max), no API key or extra bill"/>
+                        <TextBlock x:Name="CodeStatus" Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,8"/>
+                        <RadioButton x:Name="ViaApi" GroupName="ClaudeVia" Foreground="{StaticResource NeonBrush}"
+                                     Content="API key: billed separately, pay as you go, in the Claude Console"/>
                         <Label Content="API key" Target="{Binding ElementName=KeyBox}" Margin="0,8,0,0"/>
                         <DockPanel>
                             <Button x:Name="RemoveKeyButton" DockPanel.Dock="Right" Content="Remove key" Margin="8,0,0,0" Click="RemoveKey_Click"/>
@@ -53,7 +59,7 @@
                         </DockPanel>
                         <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
                                    Text="Create a key in the Claude Console (platform.claude.com). It's stored encrypted for your Windows account only, never in the settings file. API use is billed to your Console account; a claude.ai subscription doesn't cover it."/>
-                        <TextBlock Text="Model: Claude Opus 5.5" FontSize="13" Margin="0,10,0,0"/>
+                        <TextBlock Text="With an API key the model is Claude Opus 5.5; with Claude Code it's your Claude Code default." FontSize="13" TextWrapping="Wrap" Margin="0,10,0,0"/>
                     </StackPanel>
                 </Border>
 

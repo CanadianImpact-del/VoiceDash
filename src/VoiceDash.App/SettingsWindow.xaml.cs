@@ -26,6 +26,12 @@ public partial class SettingsWindow : Window
         RateSlider.Value = settings.Rate;
         VolumeSlider.Value = settings.Volume;
         ClaudeEnabled.IsChecked = settings.ClaudeEnabled;
+        ViaCode.IsChecked = settings.ClaudeVia != "api";
+        ViaApi.IsChecked = settings.ClaudeVia == "api";
+        var exe = ClaudeCodeAssistant.Find();
+        CodeStatus.Text = exe is null
+            ? "Claude Code isn't installed. Install it from claude.com/claude-code and sign in with /login, or use an API key."
+            : "Found Claude Code. It must be signed in (run claude, then /login). Questions count toward your plan's usage limits.";
         StartWithWindows.IsChecked = autoStart.State != AutoStartState.Off;
         StartMinimized.IsChecked = settings.StartMinimized;
         CityBox.Text = settings.HomeCity;
@@ -97,6 +103,7 @@ public partial class SettingsWindow : Window
         _settings.Rate = (int)RateSlider.Value;
         _settings.Volume = (int)VolumeSlider.Value;
         _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;
+        _settings.ClaudeVia = ViaApi.IsChecked == true ? "api" : "code";
         _settings.StartMinimized = StartMinimized.IsChecked == true;
         _settings.HomeCity = CityBox.Text.Trim();
 

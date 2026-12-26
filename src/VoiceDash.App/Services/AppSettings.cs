@@ -11,6 +11,8 @@ public sealed class AppSettings
     public int Rate { get; set; }            // -10 (slow) to 10 (fast)
     public int Volume { get; set; } = 100;   // 0 to 100
     public bool ClaudeEnabled { get; set; } = true;
+    /// <summary>"code": Claude Code on this PC, with the user's Claude plan. "api": an API key from the Claude Console.</summary>
+    public string ClaudeVia { get; set; } = "code";
     public bool StartMinimized { get; set; } = true;
     /// <summary>Where "what's the weather" means. Empty until the user sets it.</summary>
     public string HomeCity { get; set; } = "";
