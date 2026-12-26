@@ -107,7 +107,82 @@ public sealed class CommandCenter : Observable, IDisposable
     public MicState State
     {
         get => _state;
-        private set { if (Set(ref _state, value)) { Raise(nameof(StatusText)); Raise(nameof(StatusHint)); Raise(nameof(StatusBrush)); } }
+        private set
+        {
+            if (!Set(ref _state, value)) return;
+            foreach (var name in new[] { nameof(StatusText), nameof(StatusHint), nameof(StatusBrush), nameof(CoreState), nameof(IsListeningState),
+                         nameof(IsThinkingState), nameof(IsSpeakingState), nameof(IsMutedState), nameof(SystemStatus) })
+                Raise(name);
+        }
+    }
+
+    // ---------- readouts for the dashboard ----------
+
+    /// <summary>One word for the core: LISTENING, THINKING, SPEAKING, MUTED or OFFLINE.</summary>
+    public string CoreState => State switch
+    {
+        MicState.Thinking => "THINKING",
+        MicState.Speaking => "SPEAKING",
+        MicState.Muted => "MUTED",
+        MicState.Unavailable => "NO MICROPHONE",
+        MicState.Heard => "HEARD YOU",
+        _ => "LISTENING",
+    };
+    public bool IsListeningState => State is MicState.Listening or MicState.PushToTalk or MicState.AskingClaude or MicState.Heard;
+    public bool IsThinkingState => State == MicState.Thinking;
+    public bool IsSpeakingState => State == MicState.Speaking;
+    public bool IsMutedState => State is MicState.Muted or MicState.Unavailable;
+    public string SystemStatus => State switch
+    {
+        MicState.Muted => "MICROPHONE OFF",
+        MicState.Unavailable => "NO MICROPHONE",
+        _ => ClaudeReady ? "ALL SYSTEMS ONLINE" : "ONLINE · CLAUDE OFF",
+    };
+
+    public string AiModelText => !_settings.ClaudeEnabled ? "Off" : !ClaudeConfigured ? "Not set up" : ViaClaudeCode ? "Claude · Code" : "Claude · API";
+    public string AiModelState => ClaudeReady ? "Connected" : "Offline";
+    public string SpeechText => !_whisper.Ready ? "Loading" : _whisper.AccurateReady ? (_whisper.OnGpu ? "Whisper · GPU" : "Whisper · CPU") : "Whisper · fast";
+    public string VoiceText => !_settings.SpeakReplies ? "Muted" : _settings.Voice is { } v ? (v.IndexOf(" (") is > 0 and var cut ? v[..cut] : v) : "Default";
+    public string WakeWordText => _settings.WakeWordEnabled ? Capitalize(_settings.WakeWord) : "Off";
+    public int AppCount => Apps.Count;
+    public int RunningCount => Tiles.Count(t => t.IsRunning);
+    public string RunningFor
+    {
+        get
+        {
+            var up = DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime;
+            return up.TotalDays >= 1 ? $"{(int)up.TotalDays}d {up.Hours}h" : up.TotalHours >= 1 ? $"{(int)up.TotalHours}h {up.Minutes}m" : $"{up.Minutes}m";
+        }
+    }
+
+    /// <summary>Raised every few seconds so the readouts stay current.</summary>
+    public void RefreshReadouts()
+    {
+        foreach (var name in new[] { nameof(AiModelText), nameof(AiModelState), nameof(SpeechText), nameof(VoiceText), nameof(WakeWordText),
+                     nameof(AppCount), nameof(RunningCount), nameof(RunningFor), nameof(SystemStatus), nameof(SpeakReplies), nameof(WakeWordOn) })
+            Raise(name);
+    }
+
+    /// <summary>Speak replies out loud (the bottom bar's switch).</summary>
+    public bool SpeakReplies
+    {
+        get => _settings.SpeakReplies;
+        set { if (_settings.SpeakReplies == value) return; _settings.SpeakReplies = value; _settings.Save(); ApplySettings(); RefreshReadouts(); }
+    }
+
+    /// <summary>Listen for the wake word (the bottom bar's switch).</summary>
+    public bool WakeWordOn
+    {
+        get => _settings.WakeWordEnabled;
+        set { if (_settings.WakeWordEnabled == value) return; _settings.WakeWordEnabled = value; _settings.Save(); ApplySettings(); RefreshReadouts(); }
+    }
+
+    /// <summary>Emergency stop: stops talking at once and turns the microphone off. Unmute to resume.</summary>
+    public void EmergencyStop()
+    {
+        _speaker.StopAll();
+        if (!_muted) ToggleMute();
+        Reply("Stopped. The microphone is off. Press Resume or the mic button to turn it back on.", speak: false);
     }
 
     public int Level { get => _level; private set => Set(ref _level, value); }
