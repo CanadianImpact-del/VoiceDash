@@ -1,4 +1,4 @@
-using VoiceDash.Core;
+﻿using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
@@ -21,6 +21,15 @@ public static class InstalledApps
     public static AppEntry? Find(string spoken)
     {
         Refresh();
+        if (Match(spoken) is { } app) return app;
+        // Not found: maybe it was installed since the list was read ("I just downloaded Blender").
+        lock (Lock) if (DateTime.UtcNow - _loaded < TimeSpan.FromSeconds(20)) return null;
+        Refresh(force: true);
+        return Match(spoken);
+    }
+
+    private static AppEntry? Match(string spoken)
+    {
         lock (Lock)
         {
             var match = _matcher.Match(spoken);
@@ -35,11 +44,11 @@ public static class InstalledApps
     }
 
     /// <summary>Loads the list in the background at startup so the first "open" doesn't wait.</summary>
-    public static void Preload() => _ = Task.Run(Refresh);
+    public static void Preload() => _ = Task.Run(() => Refresh());
 
-    private static void Refresh()
+    private static void Refresh(bool force = false)
     {
-        lock (Lock) if (DateTime.UtcNow - _loaded < MaxAge) return;
+        if (!force) lock (Lock) if (DateTime.UtcNow - _loaded < MaxAge) return;
         var apps = Load();
         if (apps.Count == 0) return; // keep the old list if Windows didn't answer
         lock (Lock)
@@ -70,7 +79,9 @@ public static class InstalledApps
                     if (id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue; // web links pinned to Start
                     var lower = name.ToLowerInvariant();
                     if (Skip.Any(lower.Contains)) continue;
-                    apps.Add(new AppEntry(name, "explorer.exe", Arguments: "shell:AppsFolder\\" + id));
+                    // "Blender 5.3.1.0" is said "Blender"; the full name still matches too.
+                    var spoken = AppNames.Spoken(name);
+                    apps.Add(new AppEntry(spoken, "explorer.exe", spoken == name ? null : [name], "shell:AppsFolder\\" + id));
                 }
             }
             catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException)
