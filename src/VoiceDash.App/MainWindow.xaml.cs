@@ -1,0 +1,115 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using VoiceDash.Core;
+
+namespace VoiceDash.App;
+
+public partial class MainWindow : Window
+{
+    private readonly CommandCenter _center;
+    private readonly Func<SettingsWindow> _openSettings;
+    private readonly Services.AppSettings _settings;
+
+    public bool AllowClose { get; set; }
+    public event Action? HiddenToTray;
+
+    public MainWindow(CommandCenter center, Services.AppSettings settings, Func<SettingsWindow> openSettings)
+    {
+        InitializeComponent();
+        _center = center;
+        _settings = settings;
+        _openSettings = openSettings;
+        DataContext = center;
+
+        ((INotifyCollectionChanged)center.Log).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
+        RefreshHints();
+    }
+
+    public void RefreshHints()
+    {
+        var wake = _settings.WakeWordEnabled ? $"“{_settings.WakeWord}, open …”   “{_settings.WakeWord}, close …”   " : "Press Ctrl + Alt + Space, then: “open …”   “close …”   ";
+        TryHint.Text = $"{wake}“hide dashboard”   “new conversation”   “hey Claude, …” for anything else";
+        HotkeyHint.Visibility = _center.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;
+        ClaudeBadgeText.Text = _center.ClaudeReady ? "Claude connected" : _settings.ClaudeEnabled ? "Claude not set up" : "Claude off";
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!AllowClose)
+        {
+            // The X hides to the tray: VoiceDash keeps listening.
+            e.Cancel = true;
+            Hide();
+            HiddenToTray?.Invoke();
+        }
+        base.OnClosing(e);
+    }
+
+    private void Tile_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AppTile tile) _center.HandleTyped($"open {tile.Name}");
+    }
+
+    private void TileOpen_Click(object sender, RoutedEventArgs e) => Tile_Click(sender, e);
+
+    private void TileRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not AppTile tile) return;
+        var answer = MessageBox.Show(this, $"Remove {tile.Name} from the dashboard? The app itself stays installed.", "VoiceDash",
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Yes) _center.RemoveApp(tile.Entry);
+    }
+
+    private void AddApp_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new AddAppWindow { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Result is AppEntry app) _center.AddApp(app);
+    }
+
+    private void Search_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var view = CollectionViewSource.GetDefaultView(_center.Tiles);
+        var query = TextNormalizer.Normalize(SearchBox.Text);
+        view.Filter = query.Length == 0
+            ? null
+            : o => o is AppTile t && t.Entry.SpokenNames().Any(n => TextNormalizer.Normalize(n).Contains(query));
+    }
+
+    private void Send_Click(object sender, RoutedEventArgs e) => SendTyped();
+
+    private void CommandBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { SendTyped(); e.Handled = true; }
+    }
+
+    private void SendTyped()
+    {
+        var text = CommandBox.Text;
+        CommandBox.Clear();
+        if (!string.IsNullOrWhiteSpace(text)) _center.HandleTyped(text);
+    }
+
+    private void NewConversation_Click(object sender, RoutedEventArgs e) => _center.HandleTyped("new conversation");
+
+    private void Mute_Click(object sender, RoutedEventArgs e)
+    {
+        _center.ToggleMute();
+        MicIcon.Opacity = _center.Muted ? 0.4 : 1;
+        MuteButton.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, _center.Muted ? "Unmute microphone" : "Mute microphone");
+    }
+
+    private void ConfirmYes_Click(object sender, RoutedEventArgs e) => _center.AnswerConfirmation(true);
+    private void ConfirmNo_Click(object sender, RoutedEventArgs e) => _center.AnswerConfirmation(false);
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var window = _openSettings();
+        window.Owner = this;
+        window.ShowDialog();
+        RefreshHints();
+    }
+}

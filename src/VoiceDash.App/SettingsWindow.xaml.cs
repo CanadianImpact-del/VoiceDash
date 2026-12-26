@@ -1,0 +1,121 @@
+using System.Windows;
+using VoiceDash.App.Services;
+using VoiceDash.Core;
+
+namespace VoiceDash.App;
+
+public partial class SettingsWindow : Window
+{
+    private readonly AppSettings _settings;
+    private readonly CommandCenter _center;
+    private readonly AutoStartManager _autoStart;
+    private bool _removeKey;
+
+    public SettingsWindow(AppSettings settings, CommandCenter center, AutoStartManager autoStart)
+    {
+        InitializeComponent();
+        _settings = settings;
+        _center = center;
+        _autoStart = autoStart;
+
+        WakeEnabled.IsChecked = settings.WakeWordEnabled;
+        WakeWord.Text = settings.WakeWord;
+        SpeakReplies.IsChecked = settings.SpeakReplies;
+        VoiceBox.ItemsSource = center.Voices;
+        VoiceBox.SelectedItem = settings.Voice is not null && center.Voices.Contains(settings.Voice) ? settings.Voice : center.Voices.FirstOrDefault();
+        RateSlider.Value = settings.Rate;
+        VolumeSlider.Value = settings.Volume;
+        ClaudeEnabled.IsChecked = settings.ClaudeEnabled;
+        StartWithWindows.IsChecked = autoStart.State != AutoStartState.Off;
+        StartMinimized.IsChecked = settings.StartMinimized;
+        UpdateKeyStatus();
+
+        AutoStartNote.Text = autoStart.State == AutoStartState.NeedsRepair
+            ? "VoiceDash moved since auto-start was turned on. Saving will point it at this copy."
+            : "Starts after you sign in (not before), from this copy of VoiceDash.";
+    }
+
+    private void UpdateKeyStatus()
+    {
+        var hasKey = !_removeKey && KeyStore.Load() is not null;
+        KeyStatus.Text = hasKey ? "Key saved" : "No key saved";
+        RemoveKeyButton.IsEnabled = hasKey;
+    }
+
+    private void RemoveKey_Click(object sender, RoutedEventArgs e)
+    {
+        _removeKey = true;
+        KeyBox.Clear();
+        UpdateKeyStatus();
+    }
+
+    private void TestVoice_Click(object sender, RoutedEventArgs e)
+    {
+        // Preview with what's on screen, without saving.
+        var saved = (_settings.Voice, _settings.Rate, _settings.Volume, _settings.SpeakReplies);
+        _settings.Voice = VoiceBox.SelectedItem as string;
+        _settings.Rate = (int)RateSlider.Value;
+        _settings.Volume = (int)VolumeSlider.Value;
+        _settings.SpeakReplies = true;
+        _center.ApplyVoice();
+        _center.TestVoice();
+        (_settings.Voice, _settings.Rate, _settings.Volume, _settings.SpeakReplies) = saved;
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        var wake = TextNormalizer.Normalize(WakeWord.Text);
+        try
+        {
+            _ = new CommandParser(wake);
+        }
+        catch (ArgumentException ex)
+        {
+            MessageBox.Show(this, ex.Message, "Wake word", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (wake.Length < 3)
+        {
+            MessageBox.Show(this, "Use a wake word of at least three letters so it isn't triggered by accident.", "Wake word",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var newKey = KeyBox.Password.Trim();
+        if (newKey.Length > 0 && !newKey.StartsWith("sk-ant-", StringComparison.Ordinal))
+        {
+            var go = MessageBox.Show(this, "That doesn't look like a Claude API key (they start with sk-ant-). Save it anyway?",
+                "API key", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (go != MessageBoxResult.Yes) return;
+        }
+
+        _settings.WakeWord = wake;
+        _settings.WakeWordEnabled = WakeEnabled.IsChecked == true;
+        _settings.SpeakReplies = SpeakReplies.IsChecked == true;
+        _settings.Voice = VoiceBox.SelectedItem as string;
+        _settings.Rate = (int)RateSlider.Value;
+        _settings.Volume = (int)VolumeSlider.Value;
+        _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;
+        _settings.StartMinimized = StartMinimized.IsChecked == true;
+
+        try
+        {
+            if (newKey.Length > 0) KeyStore.Save(newKey);
+            else if (_removeKey) KeyStore.Delete();
+
+            if (StartWithWindows.IsChecked == true) _autoStart.Enable();
+            else _autoStart.Disable();
+
+            _settings.Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            AppPaths.LogError("Saving settings", ex);
+            MessageBox.Show(this, "Couldn't save settings: " + ex.Message, "VoiceDash", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        _center.ApplySettings();
+        DialogResult = true;
+    }
+}

@@ -1,0 +1,515 @@
+using System.Collections.ObjectModel;
+using System.Net.Http;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Anthropic.Exceptions;
+using VoiceDash.App.Services;
+using VoiceDash.Core;
+
+namespace VoiceDash.App;
+
+public enum MicState { Listening, PushToTalk, Heard, Thinking, Speaking, Muted, Unavailable }
+
+/// <summary>
+/// The app's brain: takes what was heard or typed, decides what it means, acts, and answers out loud and in text.
+/// Runs on the UI thread; events from the recognizer and speaker are marshalled onto it.
+/// </summary>
+public sealed class CommandCenter : Observable, IDisposable
+{
+    private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan PushToTalkWindow = TimeSpan.FromSeconds(7);
+
+    private readonly Dispatcher _ui;
+    private readonly AppSettings _settings;
+    private readonly Speaker _speaker;
+    private readonly VoiceListener? _listener;
+    private readonly ClaudeAssistant _claude = new();
+    private readonly AppConfigStore _store = new(AppPaths.Apps);
+    private readonly ConfirmationGate _gate = new(ConfirmTimeout);
+    private readonly DispatcherTimer _pttTimer, _confirmTimer, _runningTimer, _resumeTimer;
+
+    private CommandParser _parser;
+    private AppMatcher _matcher = new([]);
+    private LogEntry? _confirmCard;
+    private CancellationTokenSource? _claudeCts;
+    private MicState _state = MicState.Listening;
+    private string _heardText = "";
+    private bool _muted;
+    private int _level;
+
+    public CommandCenter(Dispatcher ui, AppSettings settings)
+    {
+        _ui = ui;
+        _settings = settings;
+        _parser = new CommandParser(settings.WakeWord);
+
+        _speaker = new Speaker();
+        _speaker.Started += () => _ui.BeginInvoke(OnSpeakingStarted);
+        _speaker.Finished += () => _ui.BeginInvoke(OnSpeakingFinished);
+
+        try
+        {
+            _listener = new VoiceListener();
+            _listener.HeardPhrase += h => _ui.BeginInvoke(() => OnHeard(h));
+            _listener.Level += l => _ui.BeginInvoke(() => Level = l);
+            _listener.Failed += msg => _ui.BeginInvoke(() => { State = MicState.Unavailable; Reply(msg, speak: false); });
+        }
+        catch (Exception ex)
+        {
+            AppPaths.LogError("Starting speech recognition", ex);
+            _state = MicState.Unavailable;
+            Log.Add(new LogEntry(Who.VoiceDash, ex.Message + " You can still type commands below.", spoken: false));
+        }
+
+        _pttTimer = new DispatcherTimer { Interval = PushToTalkWindow };
+        _pttTimer.Tick += (_, _) => EndPushToTalk();
+        _confirmTimer = new DispatcherTimer { Interval = ConfirmTimeout + TimeSpan.FromMilliseconds(200) };
+        _confirmTimer.Tick += (_, _) => ExpireConfirmation();
+        _runningTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _runningTimer.Tick += (_, _) => RefreshRunning();
+        _resumeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _resumeTimer.Tick += (_, _) => { _resumeTimer.Stop(); ResumeListening(); };
+
+        ApplySettings();
+    }
+
+    public ObservableCollection<LogEntry> Log { get; } = [];
+    public ObservableCollection<AppTile> Tiles { get; } = [];
+    public List<AppEntry> Apps { get; private set; } = [];
+
+    public event Action? ShowRequested;
+    public event Action? HideRequested;
+
+    public IReadOnlyList<string> Voices => _speaker.Voices;
+    public bool ClaudeReady => _settings.ClaudeEnabled && _claude.IsConfigured;
+    public bool HotkeyAvailable { get; set; } = true;
+
+    public MicState State
+    {
+        get => _state;
+        private set { if (Set(ref _state, value)) { Raise(nameof(StatusText)); Raise(nameof(StatusHint)); Raise(nameof(StatusBrush)); } }
+    }
+
+    public int Level { get => _level; private set => Set(ref _level, value); }
+    public bool Muted => _muted;
+
+    public string StatusText => State switch
+    {
+        MicState.Listening => _settings.WakeWordEnabled ? $"Listening for “{Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
+        MicState.PushToTalk => "Listening… say a command",
+        MicState.Heard => $"Heard: “{_heardText}”",
+        MicState.Thinking => "Asking Claude…",
+        MicState.Speaking => "Speaking",
+        MicState.Muted => "Mic off",
+        _ => "Microphone unavailable",
+    };
+
+    public string StatusHint => State switch
+    {
+        MicState.Listening => HotkeyAvailable ? "Or press Ctrl + Alt + Space and talk" : "Say the wake word, or type below",
+        MicState.PushToTalk => "No wake word needed for the next few seconds",
+        MicState.Speaking => "Mic paused so it doesn’t hear itself",
+        MicState.Thinking => "The reply will be spoken as it arrives",
+        MicState.Muted => "Unmute to use your voice; typing still works",
+        MicState.Unavailable => "Type commands below instead",
+        _ => "",
+    };
+
+    public Brush StatusBrush => (Brush)System.Windows.Application.Current.Resources[State switch
+    {
+        MicState.Muted or MicState.Unavailable => "DimGreenBrush",
+        MicState.Heard => "PaleGreenBrush",
+        _ => "NeonBrush",
+    }];
+
+    // ---------- setup ----------
+
+    public void ApplySettings()
+    {
+        _parser = new CommandParser(_settings.WakeWord);
+        _speaker.Enabled = _settings.SpeakReplies;
+        _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
+        _claude.Configure(_settings.ClaudeEnabled ? KeyStore.Load() : null);
+        LoadApps();
+        Raise(nameof(StatusText));
+        Raise(nameof(StatusHint));
+    }
+
+    private void LoadApps()
+    {
+        var result = _store.Load();
+        var apps = result.Apps.ToList();
+        if (result.Status == LoadStatus.Missing)
+        {
+            apps = DefaultApps.Create();
+            _store.Save(apps);
+        }
+        else if (result.Status == LoadStatus.Corrupt)
+        {
+            Reply($"Your app list was damaged, so I started a fresh one. The old file is saved as {Path.GetFileName(result.BackupPath)}.", speak: false);
+            apps = DefaultApps.Create();
+            _store.Save(apps);
+        }
+        SetApps(apps);
+    }
+
+    private void SetApps(List<AppEntry> apps)
+    {
+        Apps = apps;
+        _matcher = new AppMatcher(apps);
+        Tiles.Clear();
+        foreach (var app in apps) Tiles.Add(new AppTile(app));
+        RefreshRunning();
+        _runningTimer.Start();
+
+        try { _listener?.Configure(apps, _settings.WakeWord, _settings.WakeWordEnabled && !_muted); }
+        catch (Exception ex) { AppPaths.LogError("Building voice commands", ex); }
+    }
+
+    public void AddApp(AppEntry app)
+    {
+        var apps = Apps.Append(app).ToList();
+        _store.Save(apps);
+        SetApps(apps);
+        var conflicts = AppConfigStore.FindConflicts(apps).Where(c => c.Apps.Contains(app)).ToList();
+        if (conflicts.Count > 0)
+            Reply($"Added {app.Name}. Heads up: “{conflicts[0].Phrase}” now matches more than one app, so I'll ask which you mean.", speak: false);
+    }
+
+    public void RemoveApp(AppEntry app)
+    {
+        var apps = Apps.Where(a => a != app).ToList();
+        _store.Save(apps);
+        SetApps(apps);
+    }
+
+    private void RefreshRunning()
+    {
+        foreach (var tile in Tiles)
+        {
+            try { tile.IsRunning = Launcher.IsRunning(tile.Entry); }
+            catch (InvalidOperationException) { tile.IsRunning = false; }
+        }
+    }
+
+    // ---------- input ----------
+
+    private void OnHeard(Heard heard)
+    {
+        if (_muted) return;
+        _heardText = heard.Text;
+        if (State != MicState.Speaking) State = MicState.Heard;
+        EndPushToTalk(keepState: true);
+        Handle(heard.Text, fromVoice: true);
+    }
+
+    public void HandleTyped(string text) => Handle(text, fromVoice: false);
+
+    public void PushToTalk()
+    {
+        if (_listener is null) return;
+        if (_speaker.IsSpeaking) _speaker.StopAll(); // pressing the hotkey interrupts the voice
+        if (_muted) ToggleMute();
+        _listener.Paused = false;
+        _listener.SetPushToTalk(true);
+        State = MicState.PushToTalk;
+        _pttTimer.Stop();
+        _pttTimer.Start();
+    }
+
+    private void EndPushToTalk(bool keepState = false)
+    {
+        _pttTimer.Stop();
+        if (_listener is null || !_listener.PushToTalkActive) return;
+        _listener.SetPushToTalk(false);
+        if (!keepState && State == MicState.PushToTalk) State = MicState.Listening;
+    }
+
+    public void ToggleMute()
+    {
+        _muted = !_muted;
+        if (_listener is not null)
+        {
+            _listener.Paused = _muted;
+            try { _listener.Configure(Apps, _settings.WakeWord, _settings.WakeWordEnabled && !_muted); }
+            catch (Exception ex) { AppPaths.LogError("Muting", ex); }
+        }
+        State = _muted ? MicState.Muted : (_listener is null ? MicState.Unavailable : MicState.Listening);
+        Raise(nameof(Muted));
+    }
+
+    // ---------- deciding ----------
+
+    private void Handle(string text, bool fromVoice)
+    {
+        var command = _parser.Parse(text);
+        if (command.Kind == CommandKind.None)
+        {
+            if (!fromVoice && !string.IsNullOrWhiteSpace(text)) Reply("I didn't catch a command there.");
+            ResetStateSoon();
+            return;
+        }
+
+        Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
+
+        if (_gate.Pending is not null)
+        {
+            var result = _gate.Resolve(command, DateTimeOffset.Now);
+            switch (result.Outcome)
+            {
+                case GateOutcome.Approved: FinishConfirmation("Yes"); DoClose(_confirmCard?.ConfirmFor); return;
+                case GateOutcome.Cancelled: FinishConfirmation("No"); Reply("Okay, leaving it open."); return;
+                case GateOutcome.Expired: FinishConfirmation("Timed out"); break;
+                case GateOutcome.Superseded: FinishConfirmation("Skipped"); break;
+            }
+        }
+
+        switch (command.Kind)
+        {
+            case CommandKind.Launch: Launch(command.Target!, text); break;
+            case CommandKind.Close: AskToClose(command.Target!); break;
+            case CommandKind.ShowDashboard: ShowRequested?.Invoke(); Reply("Here's your dashboard."); break;
+            case CommandKind.HideDashboard: HideRequested?.Invoke(); Reply("Hiding the dashboard. I'm still listening."); break;
+            case CommandKind.NewConversation:
+                _claudeCts?.Cancel();
+                _claude.Reset();
+                Reply("Started a new conversation.");
+                break;
+            case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
+            case CommandKind.AskClaude: _ = AskClaudeAsync(command.Text ?? text); break;
+        }
+    }
+
+    private void Launch(string target, string originalText)
+    {
+        var match = _matcher.Match(target);
+        switch (match.Status)
+        {
+            case MatchStatus.Found:
+                TryLaunch(match.App!, out var reply);
+                Reply(reply);
+                break;
+            case MatchStatus.Ambiguous:
+                Reply($"Did you mean {JoinOr(match.Candidates.Select(a => a.Name))}?");
+                break;
+            default:
+                // "open whatever I use for music" isn't an app name; Claude may know what was meant.
+                if (_claude.IsConfigured && _settings.ClaudeEnabled) _ = AskClaudeAsync(originalText);
+                else Reply($"I couldn't find {target} on your dashboard. You can add it with the Add app button.");
+                break;
+        }
+    }
+
+    private static bool TryLaunch(AppEntry app, out string reply)
+    {
+        try
+        {
+            Launcher.Launch(app);
+            reply = $"Opening {app.Name}.";
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
+        {
+            AppPaths.LogError($"Launching {app.Name}", ex);
+            reply = $"I couldn't open {app.Name}. It may have been moved or uninstalled.";
+            return false;
+        }
+    }
+
+    private void AskToClose(string target)
+    {
+        var match = _matcher.Match(target);
+        if (match.Status == MatchStatus.Ambiguous) { Reply($"Which one: {JoinOr(match.Candidates.Select(a => a.Name))}?"); return; }
+        if (match.Status == MatchStatus.NotFound) { Reply($"I couldn't find {target} on your dashboard."); return; }
+        RequestClose(match.App!);
+    }
+
+    private void RequestClose(AppEntry app)
+    {
+        if (!Launcher.IsRunning(app) && Launcher.ProcessName(app) is not null)
+        {
+            Reply($"{app.Name} isn't running.");
+            return;
+        }
+        _gate.Request(new VoiceCommand(CommandKind.Close, app.Name), DateTimeOffset.Now);
+        _confirmCard = new LogEntry(Who.VoiceDash, $"Close {app.Name}? Say “yes” or “no”, or click below.", _settings.SpeakReplies)
+        {
+            ConfirmFor = app,
+            AwaitingAnswer = true,
+        };
+        Log.Add(_confirmCard);
+        _speaker.Say($"Close {app.Name}? Say yes or no.");
+        _listener?.SetAwaitingConfirmation(true);
+        _confirmTimer.Stop();
+        _confirmTimer.Start();
+    }
+
+    /// <summary>The Yes/No buttons on the card.</summary>
+    public void AnswerConfirmation(bool yes) => Handle(yes ? "yes" : "no", fromVoice: false);
+
+    private void ExpireConfirmation()
+    {
+        _confirmTimer.Stop();
+        if (_gate.Pending is null) return;
+        _gate.Resolve(new VoiceCommand(CommandKind.Deny), DateTimeOffset.Now); // past the timeout this reports Expired
+        FinishConfirmation("Timed out");
+    }
+
+    private void FinishConfirmation(string answer)
+    {
+        _confirmTimer.Stop();
+        _listener?.SetAwaitingConfirmation(false);
+        if (_confirmCard is null) return;
+        _confirmCard.AwaitingAnswer = false;
+        _confirmCard.Answer = answer;
+    }
+
+    private void DoClose(AppEntry? app)
+    {
+        if (app is null) return;
+        Reply(Launcher.Close(app) switch
+        {
+            CloseOutcome.Closed => $"Closing {app.Name}.",
+            CloseOutcome.NotRunning => $"{app.Name} isn't running.",
+            CloseOutcome.Refused => $"I won't close {app.Name}, because Windows needs it running.",
+            _ => $"I can only close apps added as .exe files, and {app.Name} isn't one.",
+        });
+        RefreshRunning();
+    }
+
+    // ---------- Claude ----------
+
+    private async Task AskClaudeAsync(string question)
+    {
+        if (!_settings.ClaudeEnabled) { Reply("Asking Claude is turned off in Settings."); return; }
+        if (!_claude.IsConfigured) { Reply("Claude isn't set up yet. Add your API key in Settings."); return; }
+
+        _claudeCts?.Cancel();
+        var cts = _claudeCts = new CancellationTokenSource();
+        var entry = new LogEntry(Who.Claude, "", _settings.SpeakReplies) { IsPending = true };
+        Log.Add(entry);
+        State = MicState.Thinking;
+
+        try
+        {
+            await _claude.AskAsync(
+                question,
+                Apps,
+                (tool, name) => _ui.Invoke(() => RunClaudeTool(tool, name)),
+                text => OnUi(() => entry.Text += text),
+                sentence => OnUi(() => _speaker.Say(sentence)),
+                cts.Token);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            entry.Text += entry.Text.Length > 0 ? " (stopped)" : "(stopped)";
+        }
+        catch (AnthropicUnauthorizedException) { ClaudeFailed(entry, "Claude didn't accept the API key. Check it in Settings."); }
+        catch (AnthropicRateLimitException) { ClaudeFailed(entry, "Claude is busy right now. Try again in a minute."); }
+        catch (AnthropicBadRequestException ex) when (ex.Message.Contains("credit balance", StringComparison.OrdinalIgnoreCase))
+        {
+            ClaudeFailed(entry, "Your Claude Console account is out of API credits. Add some under Billing in the Console.");
+        }
+        catch (AnthropicServiceException ex) { AppPaths.LogError("Claude", ex); ClaudeFailed(entry, "Claude had a problem with that request. The details are in errors.log."); }
+        catch (Exception ex) when (ex is AnthropicIOException or HttpRequestException or TaskCanceledException)
+        {
+            AppPaths.LogError("Reaching Claude", ex);
+            ClaudeFailed(entry, "I can't reach Claude. Check your internet connection.");
+        }
+        finally
+        {
+            entry.IsPending = false;
+            if (ReferenceEquals(_claudeCts, cts)) _claudeCts = null;
+            if (State == MicState.Thinking) State = MicState.Listening;
+        }
+    }
+
+    private void ClaudeFailed(LogEntry entry, string message)
+    {
+        if (entry.Text.Length == 0) Log.Remove(entry);
+        Reply(message);
+    }
+
+    private ToolOutcome RunClaudeTool(string tool, string name)
+    {
+        var match = _matcher.Match(name);
+        if (match.Status == MatchStatus.Ambiguous)
+            return new ToolOutcome($"Several apps match: {string.Join(", ", match.Candidates.Select(a => a.Name))}. Ask the user which one.");
+        if (match.Status == MatchStatus.NotFound)
+            return new ToolOutcome($"No app called {name} is on the dashboard.", IsError: true);
+
+        var app = match.App!;
+        switch (tool)
+        {
+            case "launch_app":
+                return TryLaunch(app, out var reply) ? new ToolOutcome($"Opened {app.Name}.") : new ToolOutcome(reply, IsError: true);
+            case "close_app":
+                RequestClose(app);
+                return new ToolOutcome($"VoiceDash is now asking the user out loud whether to close {app.Name}. Don't ask again or add more.");
+            default:
+                return new ToolOutcome($"Unknown tool {tool}.", IsError: true);
+        }
+    }
+
+    // ---------- replies & state ----------
+
+    private void Reply(string text, bool speak = true)
+    {
+        Log.Add(new LogEntry(Who.VoiceDash, text, speak && _settings.SpeakReplies));
+        if (speak) _speaker.Say(text);
+        ResetStateSoon();
+    }
+
+    private void ResetStateSoon()
+    {
+        if (State == MicState.Heard && !_speaker.IsSpeaking) State = _muted ? MicState.Muted : MicState.Listening;
+    }
+
+    private void OnSpeakingStarted()
+    {
+        _resumeTimer.Stop();
+        if (_listener is not null) _listener.Paused = true;
+        if (State != MicState.Thinking) State = MicState.Speaking;
+    }
+
+    private void OnSpeakingFinished() => _resumeTimer.Start(); // a short gap so the tail of our own voice isn't heard
+
+    private void ResumeListening()
+    {
+        if (_speaker.IsSpeaking) return;
+        if (_listener is not null) _listener.Paused = _muted;
+        if (State is MicState.Speaking or MicState.Heard)
+            State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
+    }
+
+    public void TestVoice() => _speaker.Say("This is how VoiceDash sounds.");
+
+    /// <summary>Applies only the voice settings (used by Test voice before saving).</summary>
+    public void ApplyVoice()
+    {
+        _speaker.Enabled = _settings.SpeakReplies;
+        _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
+    }
+
+    private void OnUi(Action action)
+    {
+        if (_ui.CheckAccess()) action();
+        else _ui.Invoke(action);
+    }
+
+    private static string JoinOr(IEnumerable<string> names)
+    {
+        var list = names.ToList();
+        return list.Count <= 1 ? string.Concat(list) : string.Join(", ", list.Take(list.Count - 1)) + " or " + list[^1];
+    }
+
+    private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+    public void Dispose()
+    {
+        _claudeCts?.Cancel();
+        _runningTimer.Stop();
+        _listener?.Dispose();
+        _speaker.Dispose();
+    }
+}

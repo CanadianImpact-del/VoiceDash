@@ -1,0 +1,39 @@
+using System.Text.Json;
+
+namespace VoiceDash.App.Services;
+
+public sealed class AppSettings
+{
+    public string WakeWord { get; set; } = "computer";
+    public bool WakeWordEnabled { get; set; } = true;
+    public bool SpeakReplies { get; set; } = true;
+    public string? Voice { get; set; }
+    public int Rate { get; set; }            // -10 (slow) to 10 (fast)
+    public int Volume { get; set; } = 100;   // 0 to 100
+    public bool ClaudeEnabled { get; set; } = true;
+    public bool StartMinimized { get; set; } = true;
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(AppPaths.Settings))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppPaths.Settings)) ?? new AppSettings();
+        }
+        catch (Exception ex)
+        {
+            AppPaths.LogError("Loading settings", ex);
+        }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(AppPaths.Folder);
+        var temp = AppPaths.Settings + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
+        File.Move(temp, AppPaths.Settings, overwrite: true);
+    }
+}
