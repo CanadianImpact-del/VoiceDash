@@ -143,3 +143,30 @@ public class WavAudioTests
         Assert.Throws<FormatException>(() => WavAudio.ToWhisperFormat(wav));
     }
 }
+
+/// <summary>How Whisper writes short answers to "Close Edge? Say yes or no".</summary>
+public class TranscribedAnswerTests
+{
+    private readonly CommandParser _parser = new("dwayne");
+
+    [Theory]
+    [InlineData("Yes.")]
+    [InlineData(" Yeah.")]
+    [InlineData("Yes, please.")]
+    [InlineData("Yep!")]
+    [InlineData("Dwayne, yes.")]
+    public void Yes(string heard) => Assert.Equal(CommandKind.Confirm, _parser.Parse(heard).Kind);
+
+    [Theory]
+    [InlineData("No.")]
+    [InlineData("Nope.")]
+    [InlineData("No, cancel.")]
+    [InlineData("Never mind.")]
+    public void No(string heard) => Assert.Equal(CommandKind.Deny, _parser.Parse(heard).Kind);
+
+    [Theory]
+    [InlineData("Thank you.")]
+    [InlineData("I don't know")]
+    public void Other_words_are_neither(string heard) =>
+        Assert.DoesNotContain(_parser.Parse(heard).Kind, new[] { CommandKind.Confirm, CommandKind.Deny });
+}

@@ -269,6 +269,12 @@ public sealed class CommandCenter : Observable, IDisposable
         EndQuestion(clearDraft: false);
         EndPushToTalk(keepState: true);
 
+        if (heard.Grammar == VoiceListener.YesNoGrammar)
+        {
+            if (heard.Confidence >= SureYesNo) SendHeard(heard.Text);
+            else if (_whisper.Ready && heard.Wav is { } answer) _ = CheckYesNoAsync(heard, answer);
+            return;
+        }
         if (_whisper.Ready && heard.Wav is { } wav) { _ = TranscribeThenSendAsync(heard, wav, prefix); return; }
         SendHeard(prefix + heard.Text);
     }
@@ -307,6 +313,35 @@ public sealed class CommandCenter : Observable, IDisposable
         SendHeard(text);
     }
 
+    private const float SureYesNo = 0.3f;
+
+    /// <summary>Windows thinks it heard yes or no but isn't sure: act only if Whisper hears a yes or no too.</summary>
+    private async Task CheckYesNoAsync(Heard heard, byte[] wav)
+    {
+        _transcribing = true;
+        Draft = heard.Text + "…";
+        string? raw = null;
+        try
+        {
+            var audio = WavAudio.ToWhisperFormat(wav);
+            raw = await Task.Run(() => _whisper.TranscribeAsync(audio, "", CancellationToken.None));
+        }
+        catch (Exception ex) // native code: treat a failure as not heard
+        {
+            AppPaths.LogError("Checking a yes or no", ex);
+        }
+        finally
+        {
+            _transcribing = false;
+        }
+
+        var answer = raw is null ? CommandKind.None : _parser.Parse(raw).Kind;
+        VoiceListener.TraceLine($"yes/no     windows=\"{heard.Text}\" conf={heard.Confidence:0.00} whisper=\"{raw}\" -> {answer}");
+        Draft = "";
+        if (_muted) return;
+        if (answer is CommandKind.Confirm or CommandKind.Deny) SendHeard(raw!);
+    }
+
     private string WakeDisplay => Capitalize(_settings.WakeWord) + ", ";
 
     /// <summary>Puts Whisper's words in the form the parser expects. Null when there's nothing usable.</summary>
@@ -326,7 +361,7 @@ public sealed class CommandCenter : Observable, IDisposable
             var rest = Transcript.StripLeadingName(raw, [_settings.WakeWord, "claude"]);
             return rest is null || Transcript.IsPhantom(rest) ? null : prefix + rest;
         }
-        return raw; // push-to-talk: exactly what was said
+        return Transcript.IsPhantom(raw) ? null : raw; // push-to-talk: exactly what was said
     }
 
     private string WhisperPrompt() =>

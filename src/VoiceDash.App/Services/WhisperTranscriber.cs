@@ -39,23 +39,22 @@ public sealed class WhisperTranscriber : IDisposable
         return downloaded;
     }
 
-    /// <summary>Transcribes a WAV recording (16 kHz mono). Returns null when nothing was said.</summary>
+    /// <summary>Transcribes a WAV recording (16 kHz mono). Returns null when no words came out.</summary>
     public async Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct)
     {
         if (_factory is null) return null;
         await _gate.WaitAsync(ct);
         try
         {
-            using var processor = _factory.CreateBuilder()
-                .WithLanguage("en")
-                .WithPrompt(prompt) // names it should expect: the wake word and the apps
-                .Build();
+            var builder = _factory.CreateBuilder().WithLanguage("en");
+            if (prompt.Length > 0) builder = builder.WithPrompt(prompt); // names it should expect: the wake word and the apps
+            using var processor = builder.Build();
             using var audio = new MemoryStream(wav);
             var sb = new StringBuilder();
             await foreach (var segment in processor.ProcessAsync(audio, ct)) sb.Append(segment.Text);
 
             var text = Transcript.RemoveTags(sb.ToString());
-            return Transcript.IsPhantom(text) ? null : text;
+            return text.Length == 0 ? null : text; // callers filter phantom phrases ("yeah" is real after a question)
         }
         finally
         {

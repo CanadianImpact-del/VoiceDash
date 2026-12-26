@@ -36,6 +36,8 @@ public sealed class VoiceListener : IDisposable
     // When Windows rejects a phrase but heard a complete command exactly, act on it above this score.
     private const float RescueThreshold = 0.15f;
     private const float DictationThreshold = 0.1f;
+    // "Yes" and "no" are short, so Windows scores them low even when it's right; a low score is double-checked with Whisper.
+    private const float YesNoThreshold = 0.05f;
 
     private static readonly string[] LaunchVerbs = ["open", "launch", "start", "run"];
     private static readonly string[] CloseVerbs = ["close", "quit", "exit"];
@@ -49,7 +51,7 @@ public sealed class VoiceListener : IDisposable
     private Grammar? _wakeCommands, _directCommands, _trigger, _dictation, _yesNo, _wakeFree, _claudeFree;
     private int _wakeWordCount = 1;
     private HashSet<string> _completePhrases = new(StringComparer.OrdinalIgnoreCase);
-    private bool _running;
+    private bool _running, _awaitingYesNo;
 
     public event Action<Heard>? HeardPhrase;
     /// <summary>The recognizer's best guess so far, while the user is still talking.</summary>
@@ -174,6 +176,7 @@ public sealed class VoiceListener : IDisposable
 
     public void SetAwaitingConfirmation(bool on)
     {
+        _awaitingYesNo = on;
         if (_yesNo is not null) _yesNo.Enabled = on;
     }
 
@@ -191,7 +194,9 @@ public sealed class VoiceListener : IDisposable
         {
             // For testing without a microphone: VOICEDASH_TEST_WAV=<file> plays that recording instead.
             var testWav = Environment.GetEnvironmentVariable("VOICEDASH_TEST_WAV");
-            if (testWav is not null && File.Exists(testWav)) _engine.SetInputToWaveFile(testWav);
+            if (testWav is not null && File.Exists(testWav))
+                _engine.SetInputToAudioStream(new RealTimeWav(testWav),
+                    new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, System.Speech.AudioFormat.AudioBitsPerSample.Sixteen, System.Speech.AudioFormat.AudioChannel.Mono));
             else _engine.SetInputToDefaultAudioDevice();
             _engine.RecognizeAsync(RecognizeMode.Multiple);
             _running = true;
@@ -216,7 +221,7 @@ public sealed class VoiceListener : IDisposable
         if (Paused) return; // don't hear our own voice
         var name = e.Result.Grammar?.Name ?? "";
         if (!TriggerHeardClearly(e.Result)) { Rejected?.Invoke(); return; }
-        var threshold = IsFree(name) ? DictationThreshold : CommandThreshold;
+        var threshold = IsFree(name) ? DictationThreshold : name == YesNoGrammar ? YesNoThreshold : CommandThreshold;
         if (e.Result.Confidence >= threshold) Deliver(e.Result, name);
         else Rejected?.Invoke();
     }
@@ -231,10 +236,13 @@ public sealed class VoiceListener : IDisposable
 
         // Rescue: Windows scored it low, but it's word for word a complete command (or a real question).
         bool rescue = result is not null && text.Length > 0 && TriggerHeardClearly(result) && (
+            (name == YesNoGrammar && result.Confidence >= YesNoThreshold) ||
             (!IsFree(name) && result.Confidence >= RescueThreshold && _completePhrases.Contains(text)) ||
             (IsFree(name) && result.Confidence >= DictationThreshold && text.Contains(' ')));
 
         if (rescue) { TraceLine("  -> rescued"); Deliver(result!, name); }
+        // Waiting for yes or no and Windows couldn't tell what was said: let Whisper listen to it.
+        else if (_awaitingYesNo && result?.Audio is not null && name is "" or YesNoGrammar) { TraceLine("  -> yes/no check"); Deliver(result, YesNoGrammar, confidence: 0); }
         else Rejected?.Invoke();
     }
 
@@ -253,10 +261,10 @@ public sealed class VoiceListener : IDisposable
         return true;
     }
 
-    private void Deliver(RecognitionResult result, string grammar)
+    private void Deliver(RecognitionResult result, string grammar, float? confidence = null)
     {
         byte[]? wav = null;
-        if (grammar is not (TriggerGrammar or YesNoGrammar) && result.Audio is { } audio)
+        if (grammar is not TriggerGrammar && result.Audio is { } audio)
         {
             try
             {
@@ -266,7 +274,7 @@ public sealed class VoiceListener : IDisposable
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException) { TraceLine("  no audio: " + ex.Message); }
         }
-        HeardPhrase?.Invoke(new Heard(result.Text, result.Confidence, grammar, wav));
+        HeardPhrase?.Invoke(new Heard(result.Text, confidence ?? result.Confidence, grammar, wav));
     }
 
     private void Trace(string kind, RecognitionResult? result) =>
@@ -289,4 +297,31 @@ public sealed class VoiceListener : IDisposable
         Stop();
         _engine.Dispose();
     }
+}
+
+/// <summary>Testing only: plays a 16 kHz mono WAV at real speed, as a microphone would, then silence.</summary>
+internal sealed class RealTimeWav(string path) : Stream
+{
+    private readonly byte[] _pcm = WavAudio.ToWhisperFormat(File.ReadAllBytes(path), 0)[44..];
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private long _sent;
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        // A short read means "end of recording" to the recognizer, so wait until all of it is due.
+        while (_clock.ElapsedMilliseconds * 32 < _sent + count) Thread.Sleep(10); // 16000 samples/s * 2 bytes
+        int n = count;
+        for (int i = 0; i < n; i++, _sent++) buffer[offset + i] = _sent < _pcm.Length ? _pcm[_sent] : (byte)0;
+        return n;
+    }
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => _pcm.Length + 32_000L * 3600; // the recording, then an hour of silence
+    public override long Position { get => _sent; set { } } // the recognizer only asks where it is
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => _sent;
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

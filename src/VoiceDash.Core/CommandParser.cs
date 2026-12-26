@@ -14,9 +14,11 @@ public sealed class CommandParser
     private static readonly string[] TargetSuffixes = [" app", " application", " program"];
 
     private static readonly HashSet<string> Yes =
-        ["yes", "yeah", "yep", "yup", "sure", "do it", "confirm", "ok", "okay", "yes please", "go ahead"];
+        ["yes", "yeah", "yep", "yup", "sure", "do it", "confirm", "ok", "okay", "yes please", "go ahead",
+         "yes do it", "yes go ahead", "yes close it", "yeah do it", "yeah sure", "yes sure", "yes confirm"];
     private static readonly HashSet<string> No =
-        ["no", "nope", "cancel", "don't", "dont", "stop", "never mind", "nevermind", "no thanks"];
+        ["no", "nope", "cancel", "don't", "dont", "stop", "never mind", "nevermind", "no thanks",
+         "no thank you", "no cancel", "nope cancel", "no don't", "no dont", "no stop", "no never mind", "cancel that"];
     private static readonly HashSet<string> Show =
         ["show dashboard", "show the dashboard", "open dashboard", "open the dashboard", "show voicedash", "open voicedash"];
     private static readonly HashSet<string> Hide =
