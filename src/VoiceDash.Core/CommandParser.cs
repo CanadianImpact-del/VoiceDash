@@ -64,6 +64,12 @@ public sealed class CommandParser
         @"^(?:what|which)\s+tabs\s+(?:are|do\s+i\s+have)\s+open(?:\s+right\s+now)?$|^(?:list|read|name|tell\s+me)\s+(?:all\s+)?(?:my|the|open)\s+tabs$|^(?:what\s+are\s+)?my\s+(?:open\s+)?tabs$", RegexOptions.CultureInvariant);
     private static readonly Regex CountTabsPhrase = new(
         @"^how\s+many\s+tabs(?:\s+(?:are|do\s+i\s+have|have\s+i\s+got|i\s+have))?(?:\s+(?:open|opened|up))?(?:\s+right\s+now)?$|^count\s+(?:all\s+)?(?:my|the|open)\s+tabs$", RegexOptions.CultureInvariant);
+    // "Claude" is often heard as "clogged", "clawed" or "cloud".
+    private const string ClaudeWord = @"(?:claude|clawed|cloud|clogged|claud)";
+    private static readonly Regex TokenUsagePhrase = new(
+        @"^how\s+(?:many|much)\s+(?:" + ClaudeWord + @"\s+)?tokens?(?:\s+(?:have|did|has|do)\s+(?:i|we|you|voicedash)\s+(?:used|use|spent|spend|burned|gone\s+through))?(?:\s+(?:so\s+far|today|in\s+total|altogether|all\s+together))?$" +
+        @"|^(?:(?:what's|what\s+is|whats|show\s+me|tell\s+me|give\s+me|read)\s+)?(?:my\s+|the\s+)?(?:" + ClaudeWord + @"\s+)?token\s+(?:count|counter|usage|total|totals)(?:\s+(?:so\s+far|today))?$" +
+        @"|^count\s+(?:my\s+|the\s+)?(?:" + ClaudeWord + @"\s+)?tokens$", RegexOptions.CultureInvariant);
     private static readonly Regex AboutPage = new(
         @"\b(?:this|the|current|that|my)\s+(?:web\s*page|page|website|site|article|tab|story|post|recipe|video\s+page)\b", RegexOptions.CultureInvariant);
     private static readonly Regex ScrollMove = new(
@@ -221,6 +227,7 @@ public sealed class CommandParser
         if (Reset.Contains(text)) return new VoiceCommand(CommandKind.NewConversation);
         if (Time.Contains(text)) return new VoiceCommand(CommandKind.Time);
         if (Date.Contains(text)) return new VoiceCommand(CommandKind.Date);
+        if (TokenUsagePhrase.IsMatch(text)) return new VoiceCommand(CommandKind.TokenUsage);
         // "... in Chrome": the same web commands, in that browser.
         var (core, inBrowser) = Browsers.SplitTrailing(text);
         // "on the current tab" alone says where, not what: nothing by itself ("on the current tab, scroll down").

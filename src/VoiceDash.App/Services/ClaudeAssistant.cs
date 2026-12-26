@@ -36,7 +36,8 @@ public sealed class ClaudeAssistant
         Func<string, string, ToolOutcome> runTool,
         Action<string> onText,
         Action<string> onSentence,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<long>? onTokens = null)
     {
         if (_client is null) throw new InvalidOperationException("Claude isn't configured.");
 
@@ -72,6 +73,8 @@ public sealed class ClaudeAssistant
                 if (chunker.Flush() is { } rest) onSentence(rest);
 
                 BetaMessage message = aggregator.Message();
+                if (message.Usage is { } usage)
+                    onTokens?.Invoke(usage.InputTokens + usage.OutputTokens + (usage.CacheCreationInputTokens ?? 0) + (usage.CacheReadInputTokens ?? 0));
                 _history.Add(new BetaAssistantMessageParam
                 {
                     Content = message.Content.Select(b => new BetaContentBlockParam(b.Json)).ToList(),

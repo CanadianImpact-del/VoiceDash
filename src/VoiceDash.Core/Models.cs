@@ -78,6 +78,8 @@ public enum CommandKind
     UpdateSelf,
     /// <summary>Press a key: Target is "enter", "tab", "escape", "backspace", "space", "delete", "up", "down", "left" or "right".</summary>
     PressKey,
+    /// <summary>Say how many Claude tokens VoiceDash, and all Claude Code sessions, have used today and in all.</summary>
+    TokenUsage,
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>

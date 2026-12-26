@@ -48,7 +48,8 @@ public sealed class ClaudeCodeAssistant
         Func<ActionTag, ToolOutcome> runTool,
         Action<string> onText,
         Action<string> onSentence,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<long>? onTokens = null)
     {
         if (ExePath is null) throw new ClaudeCodeException("Claude Code isn't installed on this PC.");
 
@@ -111,6 +112,7 @@ public sealed class ClaudeCodeAssistant
             if (root.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String) result = r.GetString();
             if (root.TryGetProperty("session_id", out var s) && s.ValueKind == JsonValueKind.String) session = s.GetString();
             if (root.TryGetProperty("is_error", out var e) && e.ValueKind == JsonValueKind.True) isError = true;
+            if (root.TryGetProperty("usage", out var u)) onTokens?.Invoke(TokenUsage.FromUsageJson(u));
         }
         catch (JsonException) { isError = true; }
 

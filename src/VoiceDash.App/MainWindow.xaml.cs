@@ -84,6 +84,7 @@ public partial class MainWindow : Window
     private static readonly Geometry SpeakerIcon = Geometry.Parse("M4,9 h4 l5,-4 v14 l-5,-4 h-4 z M16,9 a4,4 0 0 1 0,6 M18,6 a8,8 0 0 1 0,12");
     private static readonly Geometry WakeIcon = Geometry.Parse("M12,3 l2.5,5 5.5,.8 -4,3.9 1,5.5 -5,-2.6 -5,2.6 1,-5.5 -4,-3.9 5.5,-.8 z");
     private static readonly Geometry GridIcon = Geometry.Parse("M4,4 h6 v6 h-6 z M14,4 h6 v6 h-6 z M4,14 h6 v6 h-6 z M14,14 h6 v6 h-6 z");
+    private static readonly Geometry TokenIcon = Geometry.Parse("M12,3 a9,9 0 1 1 -0.01,0 M12,7 a5,5 0 1 1 -0.01,0 M12,10 v4");
     private static readonly Geometry ClockIcon = Geometry.Parse("M12,3 a9,9 0 1 1 -0.01,0 M12,7 v5 l3,2");
 
     private void RefreshReadouts()
@@ -97,6 +98,10 @@ public partial class MainWindow : Window
             new Readout(WakeIcon, "WAKE WORD", _settings.WakeWordEnabled ? "Listening" : "Hotkey only", _center.WakeWordText),
             new Readout(GridIcon, "APPS", "On the dashboard", $"{_center.RunningCount} of {_center.AppCount}"),
             new Readout(ClockIcon, "RUNNING FOR", "Since start", _center.RunningFor),
+            new Readout(TokenIcon, "VOICEDASH TOKENS", $"Today · {TokenText.Short(_center.OwnTokens.AllTime)} in all",
+                TokenText.Short(_center.OwnTokens.Today)),
+            new Readout(TokenIcon, "ALL CLAUDE TOKENS", _center.AllSessionTokens is { } all ? $"Today · {TokenText.Short(all.AllTime)} in all" : "Counting…",
+                _center.AllSessionTokens is { } a ? TokenText.Short(a.Today) : "—"),
         };
     }
 
@@ -194,7 +199,7 @@ public partial class MainWindow : Window
         var start = _settings.WakeWordEnabled ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
         TryHint.Text = $"{start}“open Spotify”   “close Notepad”   “what's the date”   “what's the weather in Toronto”   " +
                        "“search for pancake recipes”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
-                       "“next tab”   “go to the YouTube tab”   “how many tabs are open”“scroll down”   “summarize this page”   “find pirates on this page”   “search Wikipedia for pirates”   “in the search bar type black holes”   “type hello and press enter”   “do you support setting timers?”   “add a feature to set timers”   “approve”   “show me the changes”   “update yourself”   " +
+                       "“next tab”   “go to the YouTube tab”   “how many tabs are open”   “how many tokens have I used”   “scroll down”   “summarize this page”   “find pirates on this page”   “search Wikipedia for pirates”   “in the search bar type black holes”   “type hello and press enter”   “do you support setting timers?”   “add a feature to set timers”   “approve”   “show me the changes”   “update yourself”   " +
                        "“on this tab, go to Wikipedia”   “bring Edge to the front”   “make it fullscreen”   “open my downloads”   " +
                        "“hey Claude, …” for anything else";
         HotkeyHint.Visibility = _center.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;

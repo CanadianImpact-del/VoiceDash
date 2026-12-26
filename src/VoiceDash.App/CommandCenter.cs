@@ -28,6 +28,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly MicListener? _listener;
     private readonly ClaudeAssistant _claude = new();
     private readonly ClaudeCodeAssistant _claudeCode = new();
+    private readonly TokenCounter _tokens = new();
     private bool ViaClaudeCode => _settings.ClaudeVia != "api";
     private bool ClaudeConfigured => ViaClaudeCode ? _claudeCode.IsConfigured : _claude.IsConfigured;
     private readonly WhisperTranscriber _whisper = new();
@@ -155,9 +156,14 @@ public sealed class CommandCenter : Observable, IDisposable
         }
     }
 
+    /// <summary>Claude tokens VoiceDash has used, and all Claude Code sessions on the PC (null until counted).</summary>
+    public TokenTotals OwnTokens => _tokens.Own;
+    public TokenTotals? AllSessionTokens => _tokens.AllSessions;
+
     /// <summary>Raised every few seconds so the readouts stay current.</summary>
     public void RefreshReadouts()
     {
+        _ = _tokens.ScanAsync();
         foreach (var name in new[] { nameof(AiModelText), nameof(AiModelState), nameof(SpeechText), nameof(VoiceText), nameof(WakeWordText),
                      nameof(AppCount), nameof(RunningCount), nameof(RunningFor), nameof(SystemStatus), nameof(SpeakReplies), nameof(WakeWordOn) })
             Raise(name);
@@ -627,6 +633,7 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.CloseTab: Reply(Browser.CloseTab().Message); break;
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
             case CommandKind.Weather: _ = WeatherAsync(command.Target, command.Text); break;
+            case CommandKind.TokenUsage: _ = TokenUsageAsync(); break;
         }
     }
 
@@ -798,6 +805,19 @@ public sealed class CommandCenter : Observable, IDisposable
         }
     }
 
+    // ---------- token counts ----------
+
+    private async Task TokenUsageAsync()
+    {
+        var own = _tokens.Own;
+        string Pair(TokenTotals t) => $"{TokenText.Spoken(t.Today)} tokens today and {TokenText.Spoken(t.AllTime)} in all";
+        try { await _tokens.ScanAsync(force: true); }
+        catch (Exception ex) { AppPaths.LogError("Counting tokens", ex); }
+        var all = _tokens.AllSessions;
+        Reply($"VoiceDash has used {Pair(own)}. " +
+              (all is null ? "I couldn't read your Claude Code sessions." : $"All your Claude Code sessions have used {Pair(all)}."));
+    }
+
     // ---------- Claude ----------
 
     /// <param name="allowActions">False while Claude reads a web page, so text written in a page can't make it act.</param>
@@ -830,7 +850,8 @@ public sealed class CommandCenter : Observable, IDisposable
                     action => allowActions ? _ui.Invoke(() => RunClaudeTool(action)) : ActionsOff,
                     text => OnUi(() => entry.Text += text),
                     sentence => OnUi(() => _speaker.Say(sentence)),
-                    cts.Token);
+                    cts.Token,
+                    _tokens.Add);
             else
                 await _claude.AskAsync(
                     question,
@@ -838,7 +859,8 @@ public sealed class CommandCenter : Observable, IDisposable
                     (tool, name) => allowActions ? _ui.Invoke(() => RunClaudeTool(new ActionTag(tool == "web_search" ? "search" : tool, name))) : ActionsOff,
                     text => OnUi(() => entry.Text += text),
                     sentence => OnUi(() => _speaker.Say(sentence)),
-                    cts.Token);
+                    cts.Token,
+                    _tokens.Add);
         }
         catch (ClaudeCodeException ex) { ClaudeFailed(entry, ex.Message); }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
