@@ -52,13 +52,13 @@ public sealed partial class CommandCenter
         Raise(nameof(RunningNow));
     }
 
-    /// <summary>A build or pull request in the brief. The address came from GitHub, so only a page there is opened.</summary>
+    /// <summary>A build, pull request or headline in the brief. The addresses came from GitHub and CBC, so only pages there are opened.</summary>
     public void OpenLink(string link)
     {
-        if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri is { Scheme: "https", Host: "github.com" }) _desktop.Open(uri, null);
+        if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri is { Scheme: "https", Host: "github.com" } || NewsFeed.IsArticle(uri))) _desktop.Open(uri, null);
     }
 
-    private const string ToWeather = "your city, to the weather service", ToBrowser = "what you asked for, to a website in your browser", ToGitHub = "your projects' names, to GitHub", ToCalendar = "your calendar link, to its own server";
+    private const string ToWeather = "your city, to the weather service", ToBrowser = "what you asked for, to a website in your browser", ToGitHub = "your projects' names, to GitHub", ToCalendar = "your calendar link, to its own server", ToNews = "a request for the headlines, to CBC";
 
     /// <summary>What a command or tool sends out by itself. Both go by their names in the log.</summary>
     private static IEnumerable<string> SentBy(string name) => name.Split([' ', '+'])[0] switch
@@ -95,6 +95,7 @@ public sealed partial class CommandCenter
         var sent = new List<string>();
         if (KeyStore.Calendar.Load() is { Length: > 0 } && MayRead(PolicyAction.ReadCalendar)) sent.Add(ToCalendar);
         if (!string.IsNullOrWhiteSpace(_settings.HomeCity) && MayRead(PolicyAction.ReadWeather)) sent.Add(ToWeather);
+        if (_settings.BriefNews && MayRead(PolicyAction.ReadNews)) sent.Add(ToNews);
         if (_settings.ProjectFolders.Count > 0 && MayRead(PolicyAction.ReadGitHub) && !brief.NotChecked.Contains(GitHubSource.Missing)) sent.Add(ToGitHub);
         Handled("morning brief, without a model", sent);
     }

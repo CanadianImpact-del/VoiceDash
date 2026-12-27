@@ -325,6 +325,7 @@ internal sealed class Rig : IDisposable
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
     public Func<Uri, Task<string>> Calendar = _ => throw new HttpRequestException("offline");
+    public Func<Task<string>> News = () => Task.FromResult("<rss><channel></channel></rss>");
     public FakeCommands Commands { get; } = new();
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20);
     public string? HelloProblem;
@@ -389,6 +390,7 @@ internal sealed class Rig : IDisposable
         SendDelay = TimeSpan.FromMilliseconds(20),
         AfterSpeaking = AfterSpeaking,
         Weather = (city, _, _) => Weather(city),
+        News = _ => News(),
         Commands = Commands,
         Calendar = (link, _) => Calendar(link),
         Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },

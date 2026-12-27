@@ -37,7 +37,7 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 - **The PC:** "volume to 40 percent", "mute", "dim the screen", "how much battery is left", "lock my computer"
 - **Timers and reminders:** "set a pasta timer for 12 minutes", "how long is left", "remind me at 4 to call Sam"
 - **Facts:** "what time is it", "what's the weather tomorrow", "summarize this page"
-- **Morning brief:** "give me my brief", "skip", "tell me more about the failed builds", "turn on the morning brief at 7:30 AM", "turn off the morning brief", "what's scheduled"
+- **Morning brief:** "what's today's brief", "skip", "tell me more about the news", "tell me more about the failed builds", "turn on the morning brief at 7:30 AM", "turn off the morning brief", "what's scheduled"
 - **History**, once you turn it on: "have I asked this before", "what did you say about Peru last week", "forget that answer", "ask again"
 - **Memory:** "remember that my dentist is on Queen Street", "what do you know about my dentist", "forget that...", "tidy my notes", "undo that"
 - **Skills:** "run my standup", "how is VoiceDash going", "wrap up my day", "learn my week", and routines of your own: "make a skill for...", "what skills do you have". See [docs/skills.md](docs/skills.md).

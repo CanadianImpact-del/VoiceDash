@@ -57,6 +57,8 @@ public enum PolicyAction
     ReadGitHub,
     ReadCalendar,
     ReadWeather,
+    /// <summary>CBC's headlines, for the brief.</summary>
+    ReadNews,
     /// <summary>Counts of what VoiceDash did.</summary>
     ReadHistory,
     ReadMemory,

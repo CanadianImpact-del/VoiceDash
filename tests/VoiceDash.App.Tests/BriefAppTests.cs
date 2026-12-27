@@ -123,15 +123,33 @@ public class BriefAppTests
     });
 
     [Fact]
+    public void Todays_brief_has_the_news_unless_its_turned_off() => Run(async rig =>
+    {
+        int asked = 0;
+        rig.News = () => { asked++; return Task.FromResult("<rss><channel><item><title>Big snow</title></item></channel></rss>"); };
+        rig.Settings.BriefNews = false;
+        await rig.Say("Dwayne, what's today's brief?");
+        await rig.Until(() => rig.Last.StartsWith("Good afternoon."), "a brief without news");
+        Assert.DoesNotContain("news", rig.Last);
+        Assert.Equal(0, asked);
+        rig.Settings.BriefNews = true;
+        rig.Clock.Time += TimeSpan.FromMinutes(31); // the last one is too old to read again
+        await rig.Say("Dwayne, what's today's brief?");
+        await rig.Until(() => rig.Last.Contains("In the news from CBC: Big snow."), "the news");
+        Assert.Empty(rig.Code.Asked);
+    });
+
+    [Fact]
     public void Everything_offline() => Run(async rig =>
     {
         rig.Weather = _ => throw new HttpRequestException("offline");
+        rig.News = () => throw new HttpRequestException("offline");
         KeyStore.Calendar.Save("https://example.test/cal.ics");
         try
         {
             await rig.Say("Dwayne, give me my brief");
             await rig.Until(() => rig.Last.StartsWith("Good afternoon."), "a brief all the same");
-            Assert.Contains("2 things couldn't be checked", rig.Last);
+            Assert.Contains("3 things couldn't be checked", rig.Last);
         }
         finally { KeyStore.Calendar.Save(""); }
     });

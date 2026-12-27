@@ -28,7 +28,7 @@ public class PanelTests
         await rig.Until(() => rig.Center.LastHandled == "Last request: standup, with Claude. Left this PC: what it found, to Claude.", "a skill");
         Assert.Equal("Nothing is running", rig.Center.RunningNow);
         await rig.Say("Dwayne, give me my brief");
-        await rig.Until(() => rig.Center.LastHandled == "Last request: morning brief, without a model. Left this PC: your city, to the weather service.", "the brief");
+        await rig.Until(() => rig.Center.LastHandled == "Last request: morning brief, without a model. Left this PC: your city, to the weather service; a request for the headlines, to CBC.", "the brief");
     });
 
     [Fact]
@@ -58,12 +58,14 @@ public class PanelTests
     });
 
     [Fact]
-    public void Opens_only_pages_on_GitHub() => Rig.Run(rig =>
+    public void Opens_only_pages_on_GitHub_and_CBC() => Rig.Run(rig =>
     {
-        foreach (var link in new[] { "http://github.com/a", "https://github.com.evil.test/a", "file:///c:/x.exe", "calc", "" }) rig.Center.OpenLink(link);
+        foreach (var link in new[] { "http://github.com/a", "https://github.com.evil.test/a", "https://cbc.ca.evil.test/a", "file:///c:/x.exe", "calc", "" }) rig.Center.OpenLink(link);
         Assert.Empty(rig.Actions);
         rig.Center.OpenLink("https://github.com/a/b/pull/1");
         Assert.Single(rig.Actions);
+        rig.Center.OpenLink("https://www.cbc.ca/news/a");
+        Assert.Equal(2, rig.Actions.Count());
         return Task.CompletedTask;
     });
 }
