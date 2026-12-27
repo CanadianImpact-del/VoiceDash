@@ -316,10 +316,13 @@ internal sealed class Rig : IDisposable
         Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },
     });
 
+    // GitHub's machines are slower, and busy with other tests at the same time.
+    private static readonly int Patience = Environment.GetEnvironmentVariable("CI") is null ? 1 : 4;
+
     /// <summary>Lets everything that's under way finish.</summary>
     public async Task Idle(int ms = 60)
     {
-        await Task.Delay(ms);
+        await Task.Delay(ms * Patience);
         await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
     }
 

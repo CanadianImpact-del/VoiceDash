@@ -199,8 +199,8 @@ public class CommandTests
         rig.Updates.Fault = null;
         await rig.Say("Dwayne, update yourself");
         await rig.Click(approve: true);
+        await rig.Until(() => exits == 1, "quitting"); // after the history is written
         Assert.Equal(["download 9.1.0", "install 9.1.0"], rig.Updates.Did);
-        Assert.Equal(1, exits);
         Assert.Empty(rig.Features.Did); // nothing built from source
 
         await rig.Say("Dwayne, go back to the previous version");

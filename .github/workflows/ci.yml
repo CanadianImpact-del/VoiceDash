@@ -45,6 +45,17 @@ jobs:
           --results-directory TestResults
           --collect:"XPlat Code Coverage"
 
+      - name: Name the failing tests
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem TestResults -Recurse -Filter *.trx) {
+              foreach ($test in ([xml](Get-Content -Raw $file.FullName)).TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed') {
+                  $why = "$($test.Output.ErrorInfo.Message)`n$($test.Output.ErrorInfo.StackTrace)" -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+                  Write-Host "::error title=$($test.testName -replace '[,:%\r\n]', ' ')::$why"
+              }
+          }
+
       - name: Coverage is high enough
         run: python scripts/check-coverage.py TestResults
 
