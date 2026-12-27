@@ -331,6 +331,7 @@ public static partial class ActionPolicy
         CommandKind.None or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.NewConversation or CommandKind.Confirm
             or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.Weather or CommandKind.RecentDownloads
             or CommandKind.FeatureCheck or CommandKind.TokenUsage or CommandKind.Battery => PolicyAction.Inform,
+        CommandKind.Brief => c.Target is "on" or "off" ? PolicyAction.Timers : PolicyAction.Inform,
         CommandKind.Earlier => c.Target switch { "again" => PolicyAction.AskClaude, "asked" or "said" or "pause" => PolicyAction.Inform, _ => PolicyAction.Timers },
         CommandKind.Memory => c.Target is "recall" or "search" ? PolicyAction.ReadMemory : PolicyAction.ChangeMemory,
         CommandKind.Skill => c.Target switch

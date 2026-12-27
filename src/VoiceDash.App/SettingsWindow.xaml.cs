@@ -29,6 +29,8 @@ public partial class SettingsWindow : Window
         VoiceBox.SelectedItem = settings.Voice is not null && center.Voices.Contains(settings.Voice) ? settings.Voice : center.Voices.FirstOrDefault();
         RateSlider.Value = settings.Rate;
         VolumeSlider.Value = settings.Volume;
+        BriefOn.IsChecked = settings.BriefOn;
+        BriefWhen.Text = settings.BriefSchedule;
         ProjectFolders.Text = string.Join(Environment.NewLine, settings.ProjectFolders);
         UpdateCalendarStatus();
         Pronunciations.Text = string.Join(Environment.NewLine, settings.Pronunciations);
@@ -275,6 +277,11 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (SkillSchedule.Parse(BriefWhen.Text) is not { } briefWhen)
+        {
+            MessageBox.Show(this, "Write when the brief should be ready like: weekdays 07:00", "Morning brief", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         var folders = Lines(ProjectFolders).Select(f => Path.TrimEndingDirectorySeparator(f.Trim('"'))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (folders.Find(f => !Path.IsPathFullyQualified(f) || !Path.Exists(Path.Combine(f, ".git"))) is { } wrong)
         {
@@ -305,6 +312,8 @@ public partial class SettingsWindow : Window
         _settings.Rate = (int)RateSlider.Value;
         _settings.Volume = (int)VolumeSlider.Value;
         _settings.ProjectFolders = folders;
+        _settings.BriefOn = BriefOn.IsChecked == true;
+        _settings.BriefSchedule = briefWhen.ToString();
         _settings.Pronunciations = [.. Lines(Pronunciations)];
         if (ClaudeEnabled.IsEnabled) _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;
         _settings.ClaudeVia = ViaApi.IsChecked == true ? "api" : "code";

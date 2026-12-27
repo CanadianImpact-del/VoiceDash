@@ -27,7 +27,7 @@ public sealed class DatabaseLockedException(string message, Exception? inner = n
 public sealed class Database : IDisposable
 {
     // Each entry moves the database one version on. Only ever add to the end.
-    private static readonly string[] Migrations = [History.Tables1, Alarms.Tables2, History.Tables3, Memory.Tables4, Conversations.Tables5];
+    private static readonly string[] Migrations = [History.Tables1, Alarms.Tables2, History.Tables3, Memory.Tables4, Conversations.Tables5, Schedules.Tables6];
 
     private static readonly string[] Extras = ["-journal", "-wal", "-shm"];
 

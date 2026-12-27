@@ -404,7 +404,7 @@ public static class WikiTidy
 
     private static string Line(MemoryNote n) => $"{Escape(n.Said)} [[{Path.GetFileNameWithoutExtension(n.File)}|{n.At.ToString("d MMM yyyy", CultureInfo.InvariantCulture)}]]";
     /// <summary>Words from elsewhere must not become links, pictures or tags in Obsidian.</summary>
-    private static string Escape(string s) => Regex.Replace(s, @"[\[\]<>`!#%|\\]", m => "\\" + m.Value);
+    public static string Escape(string s) => Regex.Replace(s, @"[\[\]<>`!#%|\\]", m => "\\" + m.Value);
 
     private static string Add(string text, IEnumerable<string> lines)
     {

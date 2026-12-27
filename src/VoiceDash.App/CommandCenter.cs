@@ -77,6 +77,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _history.ImportRoutingLog(AppPaths.RoutingLog);
         _alarms = new Alarms(_database);
         _conversations = new Conversations(_database);
+        _schedules = new Schedules(_database);
         _memory = new Memory(_database, new MemoryFolder(MemoryPath));
         _git = new GitSource(_services.Commands);
         _gitHub = new GitHubSource(_services.Commands, _git);
@@ -394,6 +395,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _ = RefreshConversationsAsync();
         _keptLast = null;
         _askedLast = null;
+        _brief = null;
+        _briefWaiting = null;
+        Raise(nameof(TodaysBrief));
         Log.Clear();
         _heardText = "";
         bool history = _database.Locked ? await _database.StartFreshAsync() && Privacy.DeleteSetAside() : await _history.ClearAsync();
@@ -731,6 +735,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private void Handle(string text, bool fromVoice, bool followUp = false)
     {
         if (!fromVoice) EndFollowUpQuietly();
+        if (SkipBrief(text)) return;
         if (_gate.Pending is null && TryAnswer(text, fromVoice)) { _answering = fromVoice; return; }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var commands = _parser.ParseAll(text); // "open Edge and search for..." is several, run in order
@@ -998,6 +1003,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
+            case CommandKind.Brief: return await BriefCommandAsync(command, text);
             case CommandKind.Earlier: return await EarlierAsync(command);
             case CommandKind.Memory: return await MemoryCommandAsync(command, text);
             case CommandKind.UpdateSelf: return await UpdateSelfAsync(command.Target == "previous", source);
@@ -1816,7 +1822,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (State != MicState.Thinking) State = MicState.Speaking;
     }
 
-    private void OnSpeakingFinished() => _resumeTimer.Start(); // a short gap so the tail of our own voice isn't heard
+    private void OnSpeakingFinished() { _readingBrief = false; _resumeTimer.Start(); } // a short gap so the tail of our own voice isn't heard
 
     private void ResumeListening()
     {

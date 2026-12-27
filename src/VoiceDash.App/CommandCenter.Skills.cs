@@ -45,7 +45,7 @@ public sealed partial class CommandCenter
 
     public ObservableCollection<SkillRow> SkillRows { get; } = [];
     public ObservableCollection<SkillProblem> SkillProblems { get; } = [];
-    public string? RunningSkill => _skillRun?.Skill.SpokenName;
+    public string? RunningSkill => _skillRun?.Skill.SpokenName ?? (_preparing ? "morning brief" : null);
 
     /// <summary>The skills, read again when a file has changed.</summary>
     private SkillLibrary Skills()
@@ -124,6 +124,7 @@ public sealed partial class CommandCenter
         var trust = new SkillTrust(skill.BuiltIn, skill.Hash, _settings.ApprovedSkills.GetValueOrDefault(skill.Name) == skill.Hash);
         var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, source, Rules: Rules, Skill: trust, FollowUp: InFollowUp.Value));
         if (allowed.Decision == PolicyDecision.Block) { if (!planned) Reply(allowed.Reason); return false; }
+        if (skill is { BuiltIn: true, Name: BriefName }) return await ReadBriefAsync(); // put together by code
         if (allowed.Decision != PolicyDecision.Allow)
         {
             if (planned) return false; // nobody is there to look at it
@@ -131,7 +132,7 @@ public sealed partial class CommandCenter
             ApproveSkill(skill);
         }
 
-        var models = SkillModels(skill, out var missing);
+        var models = SkillModels(skill, out var missing, planned);
         if (models.Count == 0) { if (!planned) Reply(missing); return false; }
         _skillRun?.Stop.Cancel();
         if (!planned) _claudeCts?.Cancel();
@@ -159,10 +160,22 @@ public sealed partial class CommandCenter
 
     private void SkillEnded(SkillRun run, SkillResult result)
     {
-        Reply(result.Text);
+        if (run.Planned) _ = KeepOutputAsync(run.Skill, result);
+        else Reply(result.Text);
         if (result.Model is not null)
             Log.Add(new LogEntry(Who.VoiceDash, $"{Capitalize(run.Skill.SpokenName)}, worded by {result.Model}" +
                 (run.Used.Count > 0 ? $", with {string.Join(", ", run.Used.Distinct())}." : ".") + (result.Model == "Claude" ? " What it found went to Claude." : " Nothing went to Claude."), spoken: false));
+    }
+
+    /// <summary>What a skill found while nobody was there: shown and saved, not spoken.</summary>
+    private async Task KeepOutputAsync(Skill skill, SkillResult result)
+    {
+        Log.Add(new LogEntry(Who.VoiceDash, $"{Capitalize(skill.SpokenName)}: {result.Text}", spoken: false));
+        if (result.Outcome != SkillOutcome.Done) return;
+        NotificationRequested?.Invoke(Capitalize(skill.SpokenName), "It ran as scheduled. The result is in VoiceDash.");
+        var (folder, name) = (_memory.Folder, $"{Today:yyyy-MM-dd} {skill.SpokenName}");
+        try { await Task.Run(() => folder.SaveOutput(name, $"# {Capitalize(skill.SpokenName)}\n\n{WikiTidy.Escape(result.Text)}")); }
+        catch (MemoryException ex) { AppPaths.LogError("Saving a result", ex); }
     }
 
     private void ApproveSkill(Skill skill)
@@ -171,11 +184,13 @@ public sealed partial class CommandCenter
         _settings.Save();
     }
 
-    private List<Func<ISkillTalk>> SkillModels(Skill skill, out string missing)
+    private List<Func<ISkillTalk>> SkillModels(Skill skill, out string missing, bool planned = false)
     {
         var models = new List<Func<ISkillTalk>>();
         bool local = _local.Enabled && Rules.LocalModel, claude = Rules.Claude && ClaudeConfigured;
-        if (local && !_local.Ready) _local.BeginLoading();
+        // By itself it loads no model, and on battery it only uses one on this PC that's loaded already.
+        if (planned && _services.Windows.Battery() is { PluggedIn: false }) claude = false;
+        if (local && !_local.Ready && !planned) _local.BeginLoading();
         if (local && _local.Ready && (skill.Model == SkillModel.Local || skill.Model == SkillModel.Auto && (SkillRunner.IsSimple(skill) || !claude))) models.Add(() => new LocalSkillTalk(_local));
         if (claude && skill.Model != SkillModel.Local) models.Add(BeginClaude);
         missing = skill.Model == SkillModel.Local ? local ? "The local model is still loading. Try again in a moment." : "That skill needs the local model, which is turned off in Settings."
@@ -231,6 +246,7 @@ public sealed partial class CommandCenter
     {
         "ask_owner" => await AskOwnerAsync(run, action.Target, ct),
         "offer_skill" => await OfferSkillAsync(action.Target, ct),
+        "battery" => new(BatteryText()), // for the skill to say, not out loud by itself
         "git_activity" => Given(await GitAsync(action.Target, ct)),
         "github_status" => Given(await _gitHub.StatusAsync(_settings.ProjectFolders, action.Target, ct)),
         "calendar_today" => Given(await CalendarAsync(action.Target == "tomorrow" ? 1 : 0, ct)),

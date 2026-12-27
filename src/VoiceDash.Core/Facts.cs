@@ -40,7 +40,7 @@ public sealed record PullRequest(string Project, int Number, string Title, strin
 public sealed record GitHubStatus(IReadOnlyList<WorkflowRun> FailedRuns, IReadOnlyList<WorkflowRun> LastRuns, IReadOnlyList<PullRequest> OpenPullRequests, IReadOnlyList<PullRequest> ReviewsWaitingForOwner);
 public sealed record CalendarDay(DateOnly Day, IReadOnlyList<CalendarItem> Events, int NotUnderstood);
 /// <param name="Time">"all day", or like "9:00 AM to 9:30 AM".</param>
-public sealed record CalendarItem(string Title, string Time, [property: JsonIgnore] DateTimeOffset Start, [property: JsonIgnore] bool AllDay, string? Location = null);
+public sealed record CalendarItem(string Title, string Time, [property: JsonIgnore] DateTimeOffset Start, [property: JsonIgnore] DateTimeOffset End, [property: JsonIgnore] bool AllDay, string? Location = null);
 public sealed record WeatherFact(string Report);
 public sealed record HistoryCounts(string Period, int Requests, int ByVoice, IReadOnlyDictionary<string, int> AnsweredBy, IReadOnlyDictionary<string, int> ToolsUsed, int ToolsFailed, int Approved, int NotApproved);
 
@@ -332,7 +332,7 @@ public sealed class CalendarSource(Func<Uri, CancellationToken, Task<string>> ge
             _last = (address, now, text);
             string Time(DateTimeOffset t) => t.ToString("h:mm tt", CultureInfo.InvariantCulture);
             var items = found.Entries.Select(e => new CalendarItem(e.Title, e.AllDay ? "all day" : e.Start < from ? $"until {Time(e.End)}" : e.End == e.Start ? Time(e.Start) : $"{Time(e.Start)} to {Time(e.End)}",
-                e.Start, e.AllDay, e.Location.Length > 0 ? e.Location : null)).ToList();
+                e.Start, e.End, e.AllDay, e.Location.Length > 0 ? e.Location : null)).ToList();
             return new(items.Count > 0 ? FactStatus.Found : found.NotRead > 0 ? FactStatus.CouldNotCheck : FactStatus.NothingFound, new CalendarDay(day, items, found.NotRead),
                 found.NotRead > 0 ? $"{found.NotRead} {(found.NotRead == 1 ? "event" : "events")} in your calendar couldn't be read." : null);
         }

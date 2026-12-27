@@ -388,6 +388,10 @@ public sealed class CommandParser
         if (LeadingPlace.IsMatch(text + " ") && LeadingPlace.Match(text + " ").Length >= text.Length) return VoiceCommand.Nothing;
         if (KeyPhrase.Match(text) is { Success: true } key)
             return new VoiceCommand(CommandKind.PressKey, key.Groups["k"].Value switch { "return" => "enter", "esc" => "escape", "spacebar" => "space", var k => k });
+        if (BriefPhrase.Match(text) is { Success: true } brief)
+            foreach (var does in new[] { "more", "on", "off", "list" })
+                if (brief.Groups[does].Success)
+                    return new VoiceCommand(CommandKind.Brief, does, Text: brief.Groups["x"] is { Success: true, Length: > 0 } about ? about.Value : null);
         if (EarlierPhrase.Match(text) is { Success: true } earlier)
             foreach (var does in new[] { "again", "asked", "said", "forget", "clear", "pause", "resume" })
                 if (earlier.Groups[does].Success)
@@ -586,7 +590,7 @@ public sealed class CommandParser
         if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText
             or CommandKind.FeatureCheck or CommandKind.FeatureRequest or CommandKind.CodeWindow or CommandKind.StoreSearch or CommandKind.WindowSize
             or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads or CommandKind.Spotify
-            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder or CommandKind.Skill or CommandKind.Memory or CommandKind.Earlier) return [whole];
+            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder or CommandKind.Skill or CommandKind.Memory or CommandKind.Earlier or CommandKind.Brief) return [whole];
 
         var clauses = new List<string>();
         string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back
@@ -648,6 +652,14 @@ public sealed class CommandParser
     }
 
     // Also "add": it isn't a feature request, which would change VoiceDash itself.
+    // "Tell me more about..." falls back to an ordinary question when it isn't in today's brief.
+    private static readonly Regex BriefPhrase = new(
+        @"^(?:(?<more>tell me more about (?:the |my )?(?<x>.+))" +
+        @"|(?<off>(?:turn|switch) off (?:the |my )?(?:morning |daily )?brief|(?:turn|switch) (?:the |my )?(?:morning |daily )?brief off|stop (?:the |my )(?:morning |daily )?brief)" +
+        @"|(?<on>(?:(?:turn|switch) on (?:the |my )?(?:morning |daily )?brief|(?:turn|switch) (?:the |my )?(?:morning |daily )?brief on)(?: (?:at|for) (?<x>.+))?)" +
+        @"|(?<list>(?:what's|what is|whats) scheduled|(?:what|which) (?:skills )?(?:do you |will you )?(?:have scheduled|run by (?:itself|themselves|yourself))|(?:list|show)(?: me)? (?:my |the |your )?schedules?))$",
+        RegexOptions.CultureInvariant);
+
     private static readonly Regex EarlierPhrase = new(
         @"^(?:(?<again>(?:ask|check)(?: that| it| this| claude)? again)(?:,? (?<x>.+))?" +
         @"|(?<asked>have i (?:ever |already )?asked (?:you )?(?:(?:this|that|it)(?: question)?|about (?<x>.+?)|(?<x>.+?))(?: before| already)?)" +

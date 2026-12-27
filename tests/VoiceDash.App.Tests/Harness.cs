@@ -409,7 +409,14 @@ internal sealed class Rig : IDisposable
     public async Task Type(string text) { Center.HandleTyped(text); await Idle(); }
 
     /// <summary>Says something, and waits until it's handled. (The words show for a moment before they count.)</summary>
-    public async Task Say(string text) { Mic.Say(text); await Idle(200); }
+    public async Task Say(string text)
+    {
+        Mic.Say(text);
+        await Idle(200);
+        if (!Center.Handling) return;
+        await Until(() => !Center.Handling, "handling what was said"); // a busy PC takes longer
+        await Idle(200);
+    }
 
     /// <summary>Lets VoiceDash's voice finish, and waits for the pause after it.</summary>
     public async Task Spoken() { Speaker.Speak(); await Idle(120); for (int i = 0; i < 8 && !Center.FollowUpOpen; i++) await Idle(80); }

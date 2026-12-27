@@ -18,6 +18,8 @@ public sealed partial class CommandCenter
     private bool _answering;  // what's being said is an answer the user asked for, so a follow-up may come after it
     private bool _spoke;      // and it has been heard
     private int _deciding;    // phrases being turned into words: the window stays open for them
+    /// <summary>Something was said that isn't carried out yet.</summary>
+    internal bool Handling => _deciding > 0 || _pendingSend is not null;
     private bool _toldName;
 
     public bool FollowUpOn => Rules.MayWakeWord && (_settings.FollowUp ?? Core.FollowUp.IsOn(null, Rules.Profile) && Rules.WakeWord);
@@ -170,6 +172,8 @@ public sealed partial class CommandCenter
     private async Task StartClockAsync()
     {
         await _alarms.LoadAsync();
+        await _schedules.LoadAsync();
+        _schedulesLoaded = true;
         ClockTick();
         _clockTimer.Start();
     }
@@ -177,6 +181,7 @@ public sealed partial class CommandCenter
     internal void ClockTick()
     {
         foreach (var alarm in _alarms.TakeDue(Now)) Announce(alarm);
+        ScheduleTick();
     }
 
     private void Announce(Alarm alarm)

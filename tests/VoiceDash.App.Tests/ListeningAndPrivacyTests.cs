@@ -103,6 +103,7 @@ public class ListeningAndPrivacyTests
     public void Delete_my_data_deletes_it() => Rig.Run(async rig =>
     {
         await rig.Say("Dwayne, open notepad");
+        await rig.Until(() => rig.Actions.Any(), "Notepad"); // on a busy PC it's carried out a little later
         AppPaths.LogError("Test", new InvalidOperationException("x"));
         File.WriteAllText(Path.Combine(AppPaths.Folder, "feature-requests.md"), "x");
         Assert.True(await rig.Center.DeleteDataAsync());
