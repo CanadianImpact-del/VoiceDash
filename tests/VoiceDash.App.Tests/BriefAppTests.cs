@@ -12,7 +12,12 @@ public class BriefAppTests
     // The clock starts at 14:30, on a Sunday.
     private static void Run(Func<Rig, Task> test, Action<Rig>? prepare = null) => Rig.Run(async rig =>
     {
-        try { await test(rig); }
+        try
+        {
+            // Before the clock moves: what is set after its time isn't missed.
+            await rig.Until(() => { rig.Center.ClockTick(); return rig.Center.SchedulesSet; }, "the schedules");
+            await test(rig);
+        }
         finally
         {
             foreach (var folder in new[] { CommandCenter.SkillsFolder, Path.Combine(AppPaths.Folder, "memory") })

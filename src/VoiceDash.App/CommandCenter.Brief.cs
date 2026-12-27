@@ -12,6 +12,8 @@ public sealed partial class CommandCenter
 
     private readonly Schedules _schedules;
     private readonly Queue<string> _planned = new(); // due, and waiting until nothing else goes on
+    /// <summary>Known from the database, and set as the settings want.</summary>
+    internal bool SchedulesSet => _schedulesLoaded && _nextLook != default;
     private bool _schedulesLoaded, _preparing, _runningPlanned;
     private DateTimeOffset _nextLook;
     private Brief? _brief;
