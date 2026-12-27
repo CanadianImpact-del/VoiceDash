@@ -28,6 +28,10 @@ VoiceDash can try a small model on your own PC before Claude, for phrases that a
 - While it's on, speech recognition uses only the quicker `base.en` model, to leave the graphics card's memory to the local model.
 - `%AppData%\VoiceDash\routing.log` gets a line per phrase: time, who handled it, how long it took, and the outcome. The words are left out unless you set `RoutingLogWords` to `true` in `settings.json`.
 
+### Is a big local model any good at coding?
+
+`scripts/test-local-coder.ps1 -LlamaServer <path> -Model <path>` gives a large model three small tasks in `src/VoiceDash.Core`, runs the tests on what it writes, and prints a verdict. Each task has its own temporary worktree and branch; nothing is pushed. It shows every change and asks before running a task's code (`-AutoRun` skips the question). `scripts/test-local-coder.selftest.ps1` checks the script itself without a model.
+
 ## Edge cases covered
 
 - **Commands:** wake word with or without "hey", punctuation and odd spacing, polite filler ("can you … please"), "the … app", curly quotes and apostrophes, the wake word inside an app name ("computer management"), "start over" not read as launching an app called "over", "stop" alone meaning no but "stop spotify" meaning close, "open" with nothing after it, "hey Claude" with no question, the wake word set to "Claude", very long input.
