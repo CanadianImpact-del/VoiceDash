@@ -75,6 +75,7 @@ Only for skills:
 | `ask_owner` | Asks you one question out loud and uses the answer |
 | `offer_skill` | Drafts another skill and shows it to you |
 | `offer_website` | Shows what one-page website it would make. Only a click starts it |
+| `offer_work` | Shows a bigger job for Claude Code, and the file it would copy. Only a click starts it |
 | `offer_note` | Shows your last answer, or all of them, and asks whether to remember it. Only a click saves it |
 
 | Tool | What it looks up |

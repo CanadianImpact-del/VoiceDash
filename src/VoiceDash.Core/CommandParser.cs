@@ -425,6 +425,7 @@ public sealed class CommandParser
             return new VoiceCommand(CommandKind.PlanWebsite, plan.Groups["x"] is { Success: true } about ? about.Value : null, Text: AsSaid(original, text));
         if (WebsitePhrase.Match(text) is { Success: true } website)
             return new VoiceCommand(CommandKind.MakeWebsite, Text: website.Groups["what"].Success || website.Groups["kind"].Success ? AsSaid(original, text) : null);
+        if (WorkPhrase.IsMatch(text)) return new VoiceCommand(CommandKind.StartWork, Text: AsSaid(original, text));
         if (UpdatePhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf);
         if (RollBackPhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf, "previous");
         if (CodeWindowPhrase.Match(text) is { Success: true } code)
@@ -635,7 +636,7 @@ public sealed class CommandParser
             or CommandKind.FeatureCheck or CommandKind.FeatureRequest or CommandKind.CodeWindow or CommandKind.StoreSearch or CommandKind.WindowSize
             or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads or CommandKind.Spotify
             or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder or CommandKind.Skill or CommandKind.Memory or CommandKind.Earlier or CommandKind.Brief
-            or CommandKind.MakeWebsite or CommandKind.PlanWebsite) return [whole];
+            or CommandKind.MakeWebsite or CommandKind.PlanWebsite or CommandKind.StartWork) return [whole];
 
         var clauses = new List<string>();
         string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back
@@ -744,6 +745,13 @@ public sealed class CommandParser
         @"^(?:(?:i (?:want|need|would like) you to|help me(?: to)?) )?(?:make|create|build|design|write|code|generate|develop)(?: me| us)? (?:an? |another |some )?(?:new )?" +
         @"(?<kind>(?:(?!(?:to|for|from|of|on|in|at|about|with|this|that|the|my|your|and|skill|feature|command)\b)\S+ ){1,4}?)?(?:web ?sites?|web ?pages?|home ?page|landing page|site)" +
         @"(?<what> (?:for|about|that|which|where|with|to|on|in|of|called|named|showing|selling|like|and) .+)?$", RegexOptions.CultureInvariant);
+
+    // A question about spreadsheets ("what's a pivot table") stays a question, and so does a plain "explain gravity".
+    private static readonly Regex WorkPhrase = new(
+        @"^(?:(?:i (?:want|need|would like) you to|help me(?: to)?|let's|start) )?(?!.*\b(?:features?|skills?|commands?|web ?sites?|web ?pages?|this page|notes?|reminders?)\b)(?:work(?:ing)? on (?!(?:that|this|it)$).+" +
+        @"|(?:analy[sz]e|make|create|build|draw|add|put|do|give me|turn|clean up|sort out|summari[sz]e|compare|fix|update|fill in|calculate) (?=.*\b(?:(?:spread|work) ?sheets?|excel (?:sheets?|files?|workbooks?|tables?)|(?:in|with|for|from|into) (?:my )?excel|workbooks?|csv|pivot ?tables?)\b).+" +
+        @"|(?:analy[sz]e|explain|research|study|investigate|calculate|work out|compare|design|look into|teach me|do|give me|write)(?: me)? (?=.*\b(?:in (?:more )?depth|deep dive|engineering (?:analysis|report)|full report)\b).+)$",
+        RegexOptions.CultureInvariant);
 
     /// <summary>The last part of the sentence as it was said, with its capitals and marks.</summary>
     private static string AsSaid(string original, string normalized)

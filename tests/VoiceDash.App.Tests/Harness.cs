@@ -251,6 +251,7 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
     public (bool Ok, string Message) StoreSearch(string words) => Do("store " + words);
     public (bool Ok, string Message) Open(Uri address, string? browser) => Do("open " + address);
     public (bool Ok, string Message) OpenPage(string file) => Do("page " + file);
+    public (bool Ok, string Message) OpenFile(string file) => Do("file " + file);
     public (bool Ok, string Message) Navigate(Uri address, string? browser) => Do("navigate " + address);
     public (bool Ok, string Message) NewTab(string? browser) => Do("new tab");
     public (bool Ok, string Message) CloseTab(string? browser = null) => Do("close tab");
@@ -287,6 +288,7 @@ internal sealed class FakeFeatures : IFeatures
     public (bool Ok, string Message) Start(string feature, string spoken) { Did.Add("build " + feature); return (true, "Opening Claude Code."); }
     public (bool Ok, string Message) PrepareUpdate() { Did.Add("update"); return Update; }
     public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder) { Did.Add($"plan {about}: {wish}"); return Task.FromResult((true, "Claude Code is opening.")); }
+    public (bool Ok, string Message) StartWork(string folder) { Did.Add("work " + folder); return (true, "Claude Code is opening."); }
 }
 
 internal sealed class FakeUpdates : IUpdates

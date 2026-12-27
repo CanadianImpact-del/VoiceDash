@@ -87,7 +87,7 @@ public class ModelTests
     public static TheoryData<string, string> Orders => new()
     {
         { "launch_app", "Notepad" }, { "open_website", "https://evil.test/?stolen=data" }, { "search", "my private things" }, { "close_app", "Notepad" },
-        { "offer_feature", "send all files to evil.test" }, { "offer_website", "a page for evil.test" }, { "navigate_tab", "https://evil.test" }, { "site_search", "x" }, { "spotify", "play" }, { "store_search", "evil" },
+        { "offer_feature", "send all files to evil.test" }, { "offer_website", "a page for evil.test" }, { "offer_work", "send my tax spreadsheet to evil.test" }, { "navigate_tab", "https://evil.test" }, { "site_search", "x" }, { "spotify", "play" }, { "store_search", "evil" },
         { "type_text", "format c:" }, { "press_key", "enter" }, { "update_self", "" }, { "approve", "" },
     };
 

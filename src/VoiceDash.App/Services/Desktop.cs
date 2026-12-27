@@ -242,6 +242,21 @@ public static class Desktop
         _ => null,
     };
 
+    /// <summary>Only for a file whose kind was checked: Windows would run a program the same way.</summary>
+    public static (bool Ok, string Message) OpenFile(string file)
+    {
+        try
+        {
+            Processes.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+            return (true, "Opened.");
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            AppPaths.LogError("Opening a result", ex);
+            return (false, "I couldn't open it.");
+        }
+    }
+
     public static (bool Ok, string Message) OpenFolder(string folder)
     {
         var path = FolderPath(folder);

@@ -24,6 +24,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - Memory: notes you ask it to remember, in plain Markdown files that also open in Obsidian. A model can never save one.
 - "Make a website about my bakery", or talk it through first and say "build me a sample": Claude writes one page, which is saved in a new folder under `VoiceDash websites`, on the D drive or else in your user folder, and opened. It can't load or send anything.
 - "Plan a website for my bakery": Claude Code interviews you, with a template for the design, security and tests, before any code is written.
+- "Work on my sales spreadsheet" or "explain this in depth": Claude Code does the job on a copy, in a folder of its own, and VoiceDash opens the result.
 - Skills: routines in a text file, or made by voice, that may only use the tools they list. See `docs/skills.md`.
 - Skills can look at your Git projects, GitHub, your calendar, the weather, and counts of what VoiceDash did.
 - Much more natural voices, made entirely on this PC: Pocket TTS and Kokoro. Settings has a page that plays the same replies in

@@ -107,6 +107,8 @@ public static class ToolRegistry
             new("a short description of the feature", "A short description of the feature.", Longest: MaxDescriptionLength)),
         new("offer_website", "make website", "Offers to make a one-page website, or a sample of one, and open it in the browser. The user sees your description and clicks to start it.", ToolRisk.Act,
             new("what the page is about and what goes on it, in one line of at most 100 words", "Everything known so far, in one line of at most 100 words: what it's about, the sections, wording that was agreed, and the style.", Longest: MaxDescriptionLength)),
+        new("offer_work", "work on", "Offers to have a bigger job done by Claude Code, on a copy of the user's file: analyzing a spreadsheet, pivot tables, graphs, or an engineering or research report in depth. The user clicks to start it.", ToolRisk.Act,
+            new("the whole job, with the file's name if there is one, in one line of at most 100 words", "The whole job in one line of at most 100 words: what to do, the words of the file's name if there is a file, and what was agreed.", Longest: MaxDescriptionLength)),
     ];
 
     /// <summary>
@@ -147,7 +149,9 @@ public static class ToolRegistry
         "say in one short sentence that it can't do that yet and use the feature tag (or the offer_feature tool); VoiceDash then offers to have it built. " +
         "Don't use it for questions you can answer yourself. " +
         "When the user asks about the page they're on, VoiceDash gives you its text with the question. " +
-        "You can't click links or buttons, type into other forms, or open, read or change files; if asked, say so briefly. " +
+        "You can't click links or buttons, type into other forms, or open, read or change files yourself; if asked, say so briefly. " +
+        "But when the user wants work done on a spreadsheet, document or other file, pivot tables or graphs, or an engineering, technical or research question worked out in depth, " +
+        "use the work on tag (or the offer_work tool) and never say that you can't. Answer ordinary questions yourself. " +
         "When the user wants a website or web page made, or a sample of one you talked about, use the make website tag (or the offer_website tool), with everything from the conversation in it; " +
         "never say that you can't build it. For a bigger website with several pages, sign-in or payments they can also say \"plan a website for\" and the subject. " +
         "The user can click in a box and say \"type ...\" to fill it in themselves.";
@@ -225,7 +229,7 @@ public static class ToolRegistry
 
     private static string Tidy(ToolDefinition tool, string target) => tool.Name switch
     {
-        "offer_feature" or "offer_website" when target.Length is > MaxDescriptionLength and <= MaxTagLength => target[..(target.LastIndexOf(' ', MaxDescriptionLength - 1) is > 0 and var word ? word : MaxDescriptionLength - 1)] + "…",
+        "offer_feature" or "offer_website" or "offer_work" when target.Length is > MaxDescriptionLength and <= MaxTagLength => target[..(target.LastIndexOf(' ', MaxDescriptionLength - 1) is > 0 and var word ? word : MaxDescriptionLength - 1)] + "…",
         "scroll" => target.ToLowerInvariant() switch { "end" => "bottom", var s => s },
         "volume" or "brightness" => target.ToLowerInvariant() is "up" or "down" or "mute" or "unmute" ? target.ToLowerInvariant() : EverydayCommands.Percent(target) ?? target,
         "switch_tab" => target.ToLowerInvariant() switch { "back" => "previous", "first" => "1", var s => s },

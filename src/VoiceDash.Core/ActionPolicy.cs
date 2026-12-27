@@ -68,6 +68,8 @@ public enum PolicyAction
     MakeWebsite,
     /// <summary>Making a project folder for a website and starting Claude Code there.</summary>
     PlanWebsite,
+    /// <summary>Copying a file the owner named into a new folder and starting Claude Code there.</summary>
+    StartWork,
 }
 
 /// <summary>What's known about a skill that is to run.</summary>
@@ -237,6 +239,7 @@ public static partial class ActionPolicy
         PolicyAction.ChangeMemory when r.Source == CommandSource.Skill => Click("This saves something to your memory."),
         PolicyAction.ChangeMemory when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can change what I remember."),
         PolicyAction.PlanWebsite => r.Source is CommandSource.Voice or CommandSource.Typed ? Click("This starts Claude Code in a new folder.") : Block("Only you can start a website."),
+        PolicyAction.StartWork => Click("This starts Claude Code in a new folder, and can give it a copy of a file."),
         PolicyAction.MakeWebsite when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Click("This has Claude write a website and opens it."),
         // A page or a skill could talk a model into it.
         PolicyAction.ClickPage when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can have me click on a page."),
@@ -353,6 +356,7 @@ public static partial class ActionPolicy
         CommandKind.UpdateSelf => PolicyAction.UpdateSelf,
         CommandKind.MakeWebsite => PolicyAction.MakeWebsite,
         CommandKind.PlanWebsite => PolicyAction.PlanWebsite,
+        CommandKind.StartWork => PolicyAction.StartWork,
         CommandKind.None or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.NewConversation or CommandKind.Confirm
             or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.Weather or CommandKind.RecentDownloads
             or CommandKind.FeatureCheck or CommandKind.TokenUsage or CommandKind.Battery => PolicyAction.Inform,
@@ -403,6 +407,7 @@ public static partial class ActionPolicy
         "offer_skill" => PolicyAction.MakeSkill,
         "offer_feature" => PolicyAction.StartFeatureBuild,
         "offer_website" => PolicyAction.MakeWebsite,
+        "offer_work" => PolicyAction.StartWork,
         _ => null,
     };
 }

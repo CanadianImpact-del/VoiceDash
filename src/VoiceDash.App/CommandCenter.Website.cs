@@ -11,7 +11,9 @@ public sealed partial class CommandCenter
     // Not in Documents: ransomware protection in Windows keeps VoiceDash and Claude Code out of there, and OneDrive often syncs it.
     public static string WebsitesFolder => AppPaths.Override is { } data
         ? Path.Combine(data, "websites")
-        : Path.Combine(HasDataDrive ? DataDrive : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "VoiceDash websites");
+        : OwnersFolder("VoiceDash websites");
+
+    private static string OwnersFolder(string name) => Path.Combine(HasDataDrive ? DataDrive : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), name);
 
     private const string DataDrive = @"D:\";
 
@@ -26,8 +28,9 @@ public sealed partial class CommandCenter
     }
 
     /// <summary>Where that is, in words.</summary>
-    private static string WebsitesPlace => AppPaths.Override is not null ? "in the websites folder"
-        : $"{(HasDataDrive ? "on your D drive" : "in your user folder")}, under VoiceDash websites";
+    private static string PlaceOf(string name, string test) => AppPaths.Override is not null ? $"in the {test} folder"
+        : $"{(HasDataDrive ? "on your D drive" : "in your user folder")}, under {name}";
+    private static string WebsitesPlace => PlaceOf("VoiceDash websites", "websites");
 
     private CancellationTokenSource? _websiteStop;
 

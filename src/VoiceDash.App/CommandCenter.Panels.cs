@@ -83,7 +83,7 @@ public sealed partial class CommandCenter
                 Handled(held ? "no model" : "Claude", held ? [] : [outcome.StartsWith("page question", StringComparison.Ordinal) ? "your question and the page, to Claude" : "your question, to Claude"]);
                 break;
             // Skills and the brief say it themselves.
-            default: if (!words.Contains(nameof(CommandKind.Skill), StringComparison.Ordinal) && !words.Contains(nameof(CommandKind.Brief), StringComparison.Ordinal) && words is not (nameof(CommandKind.MakeWebsite) or nameof(CommandKind.PlanWebsite))) Handled("a command, without a model", words.Split('+').SelectMany(SentBy)); break;
+            default: if (!words.Contains(nameof(CommandKind.Skill), StringComparison.Ordinal) && !words.Contains(nameof(CommandKind.Brief), StringComparison.Ordinal) && words is not (nameof(CommandKind.MakeWebsite) or nameof(CommandKind.PlanWebsite) or nameof(CommandKind.StartWork))) Handled("a command, without a model", words.Split('+').SelectMany(SentBy)); break;
         }
     }
 

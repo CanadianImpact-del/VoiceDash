@@ -1019,6 +1019,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
             case CommandKind.PlanWebsite: return await PlanWebsiteAsync(command.Text!, command.Target);
             case CommandKind.MakeWebsite: return MakeWebsite(command.Text);
+            case CommandKind.StartWork: return await StartWorkAsync(command.Text!);
             case CommandKind.Brief: return await BriefCommandAsync(command, text);
             case CommandKind.Earlier: return await EarlierAsync(command);
             case CommandKind.Memory: return await MemoryCommandAsync(command, text);
@@ -1742,7 +1743,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private ToolOutcome Decided(ToolDefinition tool, ActionTag action, PolicyResult allowed, bool modelSpeaks)
     {
         if (allowed.Decision == PolicyDecision.Block) return new ToolOutcome(allowed.Reason, IsError: true);
-        if (allowed.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_feature" or "offer_website")) // those bring their own card
+        if (allowed.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_feature" or "offer_website" or "offer_work")) // those bring their own card
             return new ToolOutcome($"VoiceDash can't confirm {action.Action}, so it won't do it.", IsError: true);
         try { return CarryOut(tool, action, modelSpeaks); }
         catch (InputRefusedException ex) { return new ToolOutcome(ex.Message, IsError: true); }
@@ -1790,9 +1791,10 @@ public sealed partial class CommandCenter : Observable, IDisposable
             "site_search" => SearchSite(action.Target, null, action.Browser),
             "offer_feature" => OfferFeature(action.Target, _lastAsked ?? action.Target, alreadyAsked: modelSpeaks),
             "offer_website" => OfferWebsite(action.Target),
+            "offer_work" => OfferWork(action.Target),
             _ => ((bool Ok, string Message)?)null,
         };
-        if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok, Spoken: action.Action is "offer_feature" or "offer_website" ? "" : null); // it asks out loud itself
+        if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok, Spoken: action.Action is "offer_feature" or "offer_website" or "offer_work" ? "" : null); // it asks out loud itself
 
         if (action.Action != "launch_app") return new ToolOutcome($"VoiceDash doesn't know how to do {action.Action}.", IsError: true);
         var name = action.Target;
@@ -1905,6 +1907,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         _claudeCts?.Cancel();
         StopWebsite();
+        _workStop?.Cancel();
         _local.Dispose();
         _wikipedia.Dispose();
         _runningTimer.Stop();

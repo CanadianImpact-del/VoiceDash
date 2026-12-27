@@ -26,6 +26,8 @@ public enum CommandKind
     MakeWebsite,
     /// <summary>Plan a whole website with Claude Code. Text: the wish as said, or null. Target: about what, or null.</summary>
     PlanWebsite,
+    /// <summary>A bigger job for Claude Code, on a copy of a file or in depth. Text: the wish as said.</summary>
+    StartWork,
     /// <summary>The morning brief and what runs by itself. Target: more, on, off or list. Text: about what, or the time.</summary>
     Brief,
     /// <summary>Earlier questions. Target: again, asked, said, forget, clear, pause or resume. Text: the question, or about what.</summary>

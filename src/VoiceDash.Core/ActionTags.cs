@@ -61,7 +61,7 @@ public static class ActionTags
 public sealed class TagStream
 {
     // Only the tags that describe something to build may be long, so that nothing else holds words back.
-    private static readonly Regex Describes = new(@"^\[\[\s*(?:feature|make\s*website)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Describes = new(@"^\[\[\s*(?:feature|make\s*website|work\s*on)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static int Longest(string held) => (Describes.IsMatch(held) ? ToolRegistry.MaxTagLength : ToolRegistry.MaxTargetLength) + 80;
     private readonly List<ActionTag> _actions = [];
     private string _held = "";

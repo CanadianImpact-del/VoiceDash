@@ -97,6 +97,8 @@ public interface IDesktop
     (bool Ok, string Message) Open(Uri address, string? browser);
     /// <summary>A page VoiceDash saved itself.</summary>
     (bool Ok, string Message) OpenPage(string file);
+    /// <summary>The result of a job, in the program that Windows uses for it.</summary>
+    (bool Ok, string Message) OpenFile(string file);
     (bool Ok, string Message) Navigate(Uri address, string? browser);
     (bool Ok, string Message) NewTab(string? browser);
     (bool Ok, string Message) CloseTab(string? browser = null);
@@ -128,6 +130,8 @@ public interface IFeatures
     (bool Ok, string Message) PrepareUpdate();
     /// <summary>Makes a project folder for a website and opens Claude Code there, to interview the owner.</summary>
     Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder);
+    /// <summary>Opens Claude Code in a folder that has the job in it.</summary>
+    (bool Ok, string Message) StartWork(string folder);
 }
 
 /// <summary>Everything CommandCenter uses. The defaults are the real things.</summary>
@@ -184,6 +188,7 @@ public sealed class RealDesktop : IDesktop
     public (bool Ok, string Message) StoreSearch(string words) => Services.Desktop.StoreSearch(words);
     public (bool Ok, string Message) Open(Uri address, string? browser) => Browser.Open(address, browser);
     public (bool Ok, string Message) OpenPage(string file) => Browser.OpenPage(file);
+    public (bool Ok, string Message) OpenFile(string file) => Services.Desktop.OpenFile(file);
     public (bool Ok, string Message) Navigate(Uri address, string? browser) => Browser.Navigate(address, browser);
     public (bool Ok, string Message) NewTab(string? browser) => Browser.NewTab(browser);
     public (bool Ok, string Message) CloseTab(string? browser = null) => Browser.CloseTab(browser);
@@ -212,4 +217,5 @@ public sealed class RealFeatures : IFeatures
     public (bool Ok, string Message) Start(string feature, string spoken) => FeatureBuilder.Start(feature, spoken);
     public (bool Ok, string Message) PrepareUpdate() => FeatureBuilder.PrepareUpdate();
     public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder) => WebsitePlanner.StartAsync(wish, about, folder);
+    public (bool Ok, string Message) StartWork(string folder) => WorkStarter.Start(folder);
 }
