@@ -21,6 +21,9 @@ public sealed class ConfirmationGate
 
     public static bool RequiresConfirmation(VoiceCommand command) => command.Kind == CommandKind.Close;
 
+    /// <summary>The same rule for something a model asks for.</summary>
+    public static bool RequiresConfirmation(ToolDefinition tool) => tool.Risk == ToolRisk.Destructive;
+
     /// <summary>Asks about a new action. Replaces any earlier question.</summary>
     public void Request(VoiceCommand action, DateTimeOffset now)
     {

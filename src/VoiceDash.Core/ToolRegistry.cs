@@ -1,0 +1,184 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace VoiceDash.Core;
+
+/// <summary>What a tool can do to the PC. Destructive ones always wait for the user's yes.</summary>
+public enum ToolRisk
+{
+    /// <summary>Only changes what's on view: scrolling, switching tabs.</summary>
+    Read,
+    /// <summary>Opens or moves something, and is easy to undo.</summary>
+    Act,
+    /// <summary>Could lose work. Goes through <see cref="ConfirmationGate"/>.</summary>
+    Destructive,
+}
+
+/// <summary>The words a tool works on.</summary>
+/// <param name="Hint">Stands in for the value in the tag examples: [[open: app name]].</param>
+/// <param name="Description">What the value means, for a model that gets a schema.</param>
+/// <param name="Allowed">The only values accepted, or null for any words.</param>
+public sealed record ToolTarget(string Hint, string Description, bool Required = true, IReadOnlyList<string>? Allowed = null);
+
+/// <summary>One thing a model can ask VoiceDash to do. Describes it only; the app carries it out.</summary>
+/// <param name="Tag">How it's written as a tag: "switch tab" for [[switch tab: next]].</param>
+/// <param name="TagAliases">Other spellings accepted in a tag.</param>
+/// <param name="Target">What it works on, or null when it takes nothing.</param>
+/// <param name="TakesBrowser">Can be aimed at a particular browser.</param>
+public sealed record ToolDefinition(
+    string Name,
+    string Tag,
+    string Description,
+    ToolRisk Risk,
+    ToolTarget? Target = null,
+    bool TakesBrowser = false,
+    IReadOnlyList<string>? TagAliases = null)
+{
+    public bool NeedsTarget => Target is { Required: true };
+}
+
+/// <summary>A checked request, or why it was refused.</summary>
+public sealed record ToolCheck(ToolDefinition? Tool, ActionTag? Action, string? Error)
+{
+    public bool Ok => Error is null;
+    internal static ToolCheck Refused(string why) => new(null, null, why);
+}
+
+/// <summary>
+/// Everything a model can ask VoiceDash to do, in one place. The tag instructions for Claude Code, the tool list for
+/// the Claude API and the choices of the local model all come from here, so they offer the same abilities.
+/// </summary>
+public static class ToolRegistry
+{
+    public const int MaxTargetLength = 120;
+
+    public static IReadOnlyList<ToolDefinition> All { get; } =
+    [
+        new("launch_app", "open", "Opens any app installed on the PC: the dashboard apps or anything in the Start menu, by its usual name.", ToolRisk.Act,
+            new("app name", "The app's name, as on the dashboard or in the Start menu."), TagAliases: ["launch"]),
+        new("close_app", "close", "Closes a dashboard app. VoiceDash asks the user to confirm out loud, so don't ask yourself.", ToolRisk.Destructive,
+            new("app name", "The app's name, as on the dashboard.")),
+        new("search", "search", "Searches the web in a new tab.", ToolRisk.Act,
+            new("words", "The words to search for."), TakesBrowser: true),
+        new("open_website", "website", "Opens a website in a new tab.", ToolRisk.Act,
+            new("site name or address", "The site's name or address, like youtube or bbc.co.uk."), TakesBrowser: true, TagAliases: ["go to"]),
+        new("navigate_tab", "here", "Loads a website in the current tab instead of a new one.", ToolRisk.Act,
+            new("site", "The site's name or address."), TakesBrowser: true),
+        new("new_tab", "new tab", "Opens an empty browser tab.", ToolRisk.Act, TakesBrowser: true),
+        new("close_tab", "close tab", "Closes the current browser tab.", ToolRisk.Act, TakesBrowser: true),
+        new("switch_tab", "switch tab", "Switches to another open browser tab.", ToolRisk.Read,
+            new("next", "next, previous, last, a tab number like 3, or words from the tab's title."), TakesBrowser: true),
+        new("scroll", "scroll", "Scrolls the page.", ToolRisk.Read,
+            new("down", "down, up, top or bottom.", Allowed: ["down", "up", "top", "bottom"]), TakesBrowser: true),
+        new("find_in_page", "find", "Finds words on the page in the browser.", ToolRisk.Read,
+            new("words", "The words to find."), TakesBrowser: true),
+        new("site_search", "site search", "Uses the search box of the website in the current tab (Wikipedia, YouTube, a shop...).", ToolRisk.Act,
+            new("words", "The words to search that site for."), TakesBrowser: true),
+        new("focus_app", "front", "Brings an open app's window to the front.", ToolRisk.Read,
+            new("app name", "The name of an app that's already open.")),
+        new("fullscreen", "fullscreen", "Makes a window full screen.", ToolRisk.Act, Window, TagAliases: ["full screen"]),
+        new("exit_fullscreen", "exit fullscreen", "Takes a window out of full screen.", ToolRisk.Act, Window, TagAliases: ["exit full screen"]),
+        new("maximize", "maximize", "Maximizes a window.", ToolRisk.Act, Window, TagAliases: ["maximise"]),
+        new("minimize", "minimize", "Minimizes a window.", ToolRisk.Act, Window, TagAliases: ["minimise"]),
+        new("open_folder", "folder", "Opens one of the user's folders.", ToolRisk.Act,
+            new("downloads", "downloads, documents, desktop, pictures, music or videos.")),
+        new("store_search", "store", "Searches the Microsoft Store.", ToolRisk.Act,
+            new("words", "The words to search for.")),
+        new("spotify", "spotify", "Controls the Spotify app. It can't find songs or artists by name.", ToolRisk.Act,
+            new("play", "play, pause, next, previous, latest playlist, or the name of a playlist in the user's library.")),
+        new("offer_feature", "feature", "Offers to have a missing feature built, for something on the PC that VoiceDash can't do yet (a timer, the volume, email...).", ToolRisk.Act,
+            new("a short description of the feature", "A short description of the feature.")),
+    ];
+
+    private static ToolTarget Window => new("app name", "The app whose window to change. Leave it out for the window in front.", Required: false);
+
+    private static readonly Dictionary<string, ToolDefinition> ByName = All.ToDictionary(t => t.Name, StringComparer.Ordinal);
+
+    public static ToolDefinition? Find(string? name) => name is not null && ByName.TryGetValue(name, out var tool) ? tool : null;
+
+    /// <summary>The rules that go with the tools, whichever way a model calls them.</summary>
+    public const string Guidance =
+        "If the user asks VoiceDash to do something on the PC that neither these actions nor its own commands can do, " +
+        "say in one short sentence that it can't do that yet and use the feature tag (or the offer_feature tool); VoiceDash then offers to have it built. " +
+        "Don't use it for questions you can answer yourself. " +
+        "When the user asks about the page they're on, VoiceDash gives you its text with the question. " +
+        "You can't click links or buttons, type into other forms, or open, read or change files; if asked, say so briefly. " +
+        "The user can click in a box and say \"type ...\" to fill it in themselves.";
+
+    /// <summary>For Claude Code, which has no tools here: how to act by writing tags.</summary>
+    public static string TagInstructions { get; } = BuildTagInstructions();
+
+    private static string BuildTagInstructions()
+    {
+        var sb = new StringBuilder("You can act on the user's computer by writing tags on their own lines; VoiceDash carries them out in order.\n");
+        foreach (var tool in All)
+        {
+            sb.Append(tool.NeedsTarget ? $"[[{tool.Tag}: {tool.Target!.Hint}]] " : $"[[{tool.Tag}]] ").Append(tool.Description);
+            // Only when there's more to say than the hint does.
+            if (tool.Target is { Required: false }) sb.Append($" Acts on the window in front, or on a named one: [[{tool.Tag}: {tool.Target.Hint}]].");
+            else if (tool.Target is { } target && target.Description.StartsWith(target.Hint, StringComparison.Ordinal)) sb.Append(" Takes ").Append(target.Description);
+            sb.Append('\n');
+        }
+        return sb.Append("To use a particular browser, add it after a bar, like [[search: google earth | Edge]]. ").Append(Guidance).ToString();
+    }
+
+    /// <summary>The JSON schema of a tool's arguments: "target" and "browser", where it takes them.</summary>
+    public static JsonObject ArgumentSchema(ToolDefinition tool)
+    {
+        var properties = new JsonObject();
+        if (tool.Target is { } target)
+        {
+            var schema = new JsonObject { ["type"] = "string", ["description"] = target.Description };
+            if (target.Allowed is { } allowed) schema["enum"] = new JsonArray([.. allowed.Select(a => JsonValue.Create(a))]);
+            properties["target"] = schema;
+        }
+        if (tool.TakesBrowser)
+            properties["browser"] = new JsonObject { ["type"] = "string", ["description"] = "The browser to use, only if the user named one." };
+        return new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = properties,
+            ["required"] = tool.NeedsTarget ? new JsonArray("target") : new JsonArray(),
+            ["additionalProperties"] = false,
+        };
+    }
+
+    /// <summary>Checks a call that arrived as JSON. Nothing may run unless this says it's fine.</summary>
+    public static ToolCheck Check(string? name, IEnumerable<KeyValuePair<string, JsonElement>> arguments)
+    {
+        if (Find(name) is not { } tool) return ToolCheck.Refused($"There is no tool called {name}.");
+        string target = "", browser = "";
+        foreach (var (key, value) in arguments)
+        {
+            bool known = key == "target" ? tool.Target is not null : key == "browser" && tool.TakesBrowser;
+            if (!known) return ToolCheck.Refused($"{tool.Name} takes no argument called {key}.");
+            // Some models send null for an argument they leave out.
+            if (value.ValueKind == JsonValueKind.Null) continue;
+            if (value.ValueKind != JsonValueKind.String) return ToolCheck.Refused($"{key} must be text.");
+            if (key == "target") target = value.GetString()!; else browser = value.GetString()!;
+        }
+        if (browser.Length > MaxTargetLength) return ToolCheck.Refused("browser is too long.");
+        return Check(new ActionTag(tool.Name, target, Browsers.Find(browser)));
+    }
+
+    /// <summary>Checks a call, and puts its target in the form the app expects ("back" becomes "previous").</summary>
+    public static ToolCheck Check(ActionTag action)
+    {
+        if (Find(action.Action) is not { } tool) return ToolCheck.Refused($"There is no tool called {action.Action}.");
+        var target = tool.Target is null ? "" : Tidy(tool, action.Target.Trim());
+        if (tool.NeedsTarget && target.Length == 0) return ToolCheck.Refused($"{tool.Name} needs a target: {tool.Target!.Description}");
+        if (target.Length > MaxTargetLength) return ToolCheck.Refused($"The target is too long: at most {MaxTargetLength} characters.");
+        if (target.Any(char.IsControl)) return ToolCheck.Refused("The target must be a single line of text.");
+        if (target.Length > 0 && tool.Target!.Allowed is { } allowed && !allowed.Contains(target))
+            return ToolCheck.Refused($"The target must be one of: {string.Join(", ", allowed)}.");
+        return new ToolCheck(tool, new ActionTag(tool.Name, target, tool.TakesBrowser ? action.Browser : null), null);
+    }
+
+    private static string Tidy(ToolDefinition tool, string target) => tool.Name switch
+    {
+        "scroll" => target.ToLowerInvariant() switch { "end" => "bottom", var s => s },
+        "switch_tab" => target.ToLowerInvariant() switch { "back" => "previous", "first" => "1", var s => s },
+        _ => target,
+    };
+}

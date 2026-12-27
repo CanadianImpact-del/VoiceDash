@@ -13,7 +13,7 @@ public sealed record ToolOutcome(string Result, bool IsError = false);
 
 /// <summary>
 /// Talks to Claude for anything that isn't a built-in command. Streams the reply so speech starts early,
-/// and gives Claude two tools: open and close an app from the dashboard (closing still asks the user).
+/// and gives Claude the tools in <see cref="ToolRegistry"/> (closing an app still asks the user).
 /// </summary>
 public sealed class ClaudeAssistant
 {
@@ -35,7 +35,7 @@ public sealed class ClaudeAssistant
     public async Task AskAsync(
         string question,
         IReadOnlyList<AppEntry> apps,
-        Func<string, string, ToolOutcome> runTool,
+        Func<ActionTag, ToolOutcome> runTool,
         Action<string> onText,
         Action<string> onSentence,
         CancellationToken ct,
@@ -121,17 +121,14 @@ public sealed class ClaudeAssistant
         }
     }
 
-    private static ToolOutcome RunTool(BetaToolUseBlock use, Func<string, string, ToolOutcome> runTool)
+    private static ToolOutcome RunTool(BetaToolUseBlock use, Func<ActionTag, ToolOutcome> runTool)
     {
         // Validate before acting: inputs can arrive incomplete if the stream was cut off.
-        if (!use.Input.TryGetValue("name", out var nameEl) || nameEl.ValueKind != JsonValueKind.String ||
-            string.IsNullOrWhiteSpace(nameEl.GetString()))
-        {
-            return new ToolOutcome("INVALID_INPUT: 'name' must be the app's name as a string.", IsError: true);
-        }
+        var check = ToolRegistry.Check(use.Name, use.Input);
+        if (!check.Ok) return new ToolOutcome("INVALID_INPUT: " + check.Error, IsError: true);
         try
         {
-            return runTool(use.Name, nameEl.GetString()!);
+            return runTool(check.Action!);
         }
         catch (Exception ex)
         {
@@ -167,12 +164,7 @@ public sealed class ClaudeAssistant
         sb.AppendLine("Your replies are read aloud by a text-to-speech voice and also shown as text.");
         sb.AppendLine("Answer in one to three short spoken sentences. Plain text only: no markdown, lists, headings or emoji.");
         sb.AppendLine("The user speaks to you, so their words may contain speech-recognition mistakes; go with the most likely meaning.");
-        sb.AppendLine("To search the web call web_search with the words; to open a website call open_website with its name or address. " +
-                      "Both open a new tab in the browser the user has open.");
-        sb.AppendLine("launch_app opens any app installed on the PC (the dashboard apps below, or anything in the Start menu by its usual name). " +
-                      "close_app closes a dashboard app; the user confirms out loud afterwards, so don't ask first yourself. " +
-                      "switch_tab and scroll work in the browser the user has open. When the user asks about the page they're on, its text comes with the question. " +
-                      "You can't type into pages, click links or buttons, fill in forms, or open or change files; if asked, say so briefly.");
+        sb.AppendLine("You can act on the user's computer with your tools. " + ToolRegistry.Guidance);
         sb.AppendLine();
         sb.AppendLine("Apps on the dashboard:");
         foreach (var app in apps)
@@ -185,29 +177,22 @@ public sealed class ClaudeAssistant
 
     private static List<BetaToolUnion> Tools()
     {
-        BetaTool Make(string name, string description, string nameMeans = "The app's name as it appears on the dashboard list.") => new()
+        var tools = new List<BetaToolUnion>();
+        foreach (var tool in ToolRegistry.All)
         {
-            Name = name,
-            Description = description,
-            EagerInputStreaming = true,
-            InputSchema = new()
+            var schema = ToolRegistry.ArgumentSchema(tool);
+            tools.Add(new BetaTool
             {
-                Properties = new Dictionary<string, JsonElement>
+                Name = tool.Name,
+                Description = tool.Description,
+                EagerInputStreaming = true,
+                InputSchema = new()
                 {
-                    ["name"] = JsonSerializer.SerializeToElement(new { type = "string", description = nameMeans }),
+                    Properties = schema["properties"]!.AsObject().ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value)),
+                    Required = [.. schema["required"]!.AsArray().Select(r => r!.GetValue<string>())],
                 },
-                Required = ["name"],
-            },
-        };
-
-        return
-        [
-            Make("launch_app", "Open an app: one from the dashboard or any app installed on the PC.", "The app's name, as on the dashboard or in the Start menu."),
-            Make("close_app", "Close an app from the user's dashboard. The user is asked to confirm out loud before it closes."),
-            Make("web_search", "Search the web with DuckDuckGo in a new browser tab.", "The words to search for."),
-            Make("open_website", "Open a website in a new browser tab.", "The site's name or address, like youtube or bbc.co.uk."),
-            Make("switch_tab", "Switch tabs in the browser the user has open.", "next, previous, last, a tab number like 3, or words from the tab's title."),
-            Make("scroll", "Scroll the page in the browser the user has open.", "down, up, top or bottom."),
-        ];
+            });
+        }
+        return tools;
     }
 }

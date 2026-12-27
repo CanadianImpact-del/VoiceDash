@@ -849,7 +849,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 await _claudeCode.AskAsync(
                     question,
                     Apps,
-                    action => allowActions ? _ui.Invoke(() => RunClaudeTool(action)) : ActionsOff,
+                    action => allowActions ? _ui.Invoke(() => RunTool(action)) : ActionsOff,
                     text => OnUi(() => entry.Text += text),
                     sentence => OnUi(() => _speaker.Say(sentence)),
                     cts.Token,
@@ -859,7 +859,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 await _claude.AskAsync(
                     question,
                     Apps,
-                    (tool, name) => allowActions ? _ui.Invoke(() => RunClaudeTool(new ActionTag(tool == "web_search" ? "search" : tool, name))) : ActionsOff,
+                    action => allowActions ? _ui.Invoke(() => RunTool(action)) : ActionsOff,
                     text => OnUi(() => entry.Text += text),
                     sentence => OnUi(() => _speaker.Say(sentence)),
                     cts.Token,
@@ -936,7 +936,8 @@ public sealed class CommandCenter : Observable, IDisposable
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                var html = PageReader.HtmlAsync(page, timeout.Token).GetAwaiter().GetResult();
+                // Off this thread: when a model asks for this it's the UI thread, and waiting there for work that needs it would hang.
+                var html = Task.Run(() => PageReader.HtmlAsync(page, timeout.Token)).GetAwaiter().GetResult();
                 target = SiteSearch.FromPageForm(html, page, words);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or NotSupportedException) { }
@@ -1071,8 +1072,14 @@ public sealed class CommandCenter : Observable, IDisposable
 
     private static readonly ToolOutcome ActionsOff = new("Actions are turned off while answering about a web page. Just answer the question.");
 
-    private ToolOutcome RunClaudeTool(ActionTag action)
+    /// <summary>Carries out what a model asked for. The one way in, so every request is checked and every destructive one is confirmed.</summary>
+    private ToolOutcome RunTool(ActionTag requested)
     {
+        var check = ToolRegistry.Check(requested);
+        if (!check.Ok) return new ToolOutcome(check.Error!, IsError: true);
+        var action = check.Action!;
+        if (ConfirmationGate.RequiresConfirmation(check.Tool!)) return AskFirst(action);
+
         if (action.Action == "spotify")
         {
             // Opening Spotify can take a while, so it runs in the background and says the result itself.
@@ -1108,31 +1115,33 @@ public sealed class CommandCenter : Observable, IDisposable
         };
         if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok);
 
-        var (tool, name) = (action.Action, action.Target);
+        if (action.Action != "launch_app") return new ToolOutcome($"VoiceDash doesn't know how to do {action.Action}.", IsError: true);
+        var name = action.Target;
         var match = _matcher.Match(name);
-        if (match.Status == MatchStatus.Ambiguous)
-            return new ToolOutcome($"Several apps match: {string.Join(", ", match.Candidates.Select(a => a.Name))}. Ask the user which one.");
+        if (match.Status == MatchStatus.Ambiguous) return SeveralMatch(match);
         if (match.Status == MatchStatus.NotFound)
         {
-            if (tool == "launch_app" && InstalledApps.Find(name) is { } installed)
+            if (InstalledApps.Find(name) is { } installed)
                 return TryLaunch(installed, out var launched) ? new ToolOutcome($"Opened {installed.Name}.") : new ToolOutcome(launched, IsError: true);
-            return new ToolOutcome(tool == "launch_app"
-                ? $"I couldn't find an app called {name} on this PC."
-                : $"I can only close apps on the dashboard, and {name} isn't one.", IsError: true);
+            return new ToolOutcome($"I couldn't find an app called {name} on this PC.", IsError: true);
         }
-
-        var app = match.App!;
-        switch (tool)
-        {
-            case "launch_app":
-                return TryLaunch(app, out var reply) ? new ToolOutcome($"Opened {app.Name}.") : new ToolOutcome(reply, IsError: true);
-            case "close_app":
-                RequestClose(app);
-                return new ToolOutcome($"VoiceDash is now asking the user out loud whether to close {app.Name}. Don't ask again or add more.");
-            default:
-                return new ToolOutcome($"Unknown tool {tool}.", IsError: true);
-        }
+        return TryLaunch(match.App!, out var reply) ? new ToolOutcome($"Opened {match.App!.Name}.") : new ToolOutcome(reply, IsError: true);
     }
+
+    /// <summary>A destructive request: puts it to the user through the confirmation gate. Anything without a question to ask is refused.</summary>
+    private ToolOutcome AskFirst(ActionTag action)
+    {
+        if (action.Action != "close_app") return new ToolOutcome($"VoiceDash can't confirm {action.Action}, so it won't do it.", IsError: true);
+        var match = _matcher.Match(action.Target);
+        if (match.Status == MatchStatus.Ambiguous) return SeveralMatch(match);
+        if (match.Status == MatchStatus.NotFound)
+            return new ToolOutcome($"I can only close apps on the dashboard, and {action.Target} isn't one.", IsError: true);
+        RequestClose(match.App!);
+        return new ToolOutcome($"VoiceDash is now asking the user out loud whether to close {match.App!.Name}. Don't ask again or add more.");
+    }
+
+    private static ToolOutcome SeveralMatch(MatchResult match) =>
+        new($"Several apps match: {string.Join(", ", match.Candidates.Select(a => a.Name))}. Ask the user which one.");
 
     // ---------- replies & state ----------
 
