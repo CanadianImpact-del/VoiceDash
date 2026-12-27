@@ -1,9 +1,13 @@
 namespace VoiceDash.App.Services;
 
-/// <summary>Everything VoiceDash keeps lives in %AppData%\VoiceDash.</summary>
+/// <summary>Everything VoiceDash keeps lives in %AppData%\VoiceDash, or for a test run in the folder VOICEDASH_DATA names.</summary>
 public static class AppPaths
 {
-    public static string Folder { get; } =
+    /// <summary>The other data folder this copy was started with, or null for the usual one.</summary>
+    public static string? Override { get; } =
+        Environment.GetEnvironmentVariable("VOICEDASH_DATA") is { Length: > 0 } folder && Path.IsPathFullyQualified(folder) ? Path.GetFullPath(folder) : null;
+
+    public static string Folder { get; } = Override ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VoiceDash");
 
     public static string Apps => Path.Combine(Folder, "apps.json");

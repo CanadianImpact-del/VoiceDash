@@ -65,6 +65,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _wikipedia.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
         _local.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
 
+        LocalFiles.Notice += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
         _speaker = new Speaker();
         _speaker.Started += () => _ui.BeginInvoke(OnSpeakingStarted);
         _speaker.Finished += () => _ui.BeginInvoke(OnSpeakingFinished);

@@ -1,7 +1,6 @@
 using System.Text;
 using VoiceDash.Core;
 using Whisper.net;
-using Whisper.net.Ggml;
 using Whisper.net.LibraryLoader;
 
 namespace VoiceDash.App.Services;
@@ -30,13 +29,7 @@ public sealed class WhisperTranscriber : IDisposable
     /// <summary>Loads base.en (downloading it if needed). Returns true when it had to download.</summary>
     public async Task<bool> InitializeAsync(Action downloading, CancellationToken ct)
     {
-        bool downloaded = false;
-        if (!File.Exists(FastPath))
-        {
-            downloading();
-            await DownloadAsync(GgmlType.BaseEn, QuantizationType.NoQuantization, FastPath, ct);
-            downloaded = true;
-        }
+        bool downloaded = await LocalFiles.EnsureAsync(FastPath, Downloads.WhisperBase, downloading, ct);
         _fast = WhisperFactory.FromPath(FastPath);
         OnGpu = RuntimeOptions.LoadedLibrary is RuntimeLibrary.Vulkan or RuntimeLibrary.Cuda;
         VoiceLog.Write($"whisper runtime: {RuntimeOptions.LoadedLibrary}");
@@ -47,13 +40,7 @@ public sealed class WhisperTranscriber : IDisposable
     public async Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct)
     {
         if (!OnGpu) return false;
-        bool downloaded = false;
-        if (!File.Exists(AccuratePath))
-        {
-            downloading();
-            await DownloadAsync(GgmlType.MediumEn, QuantizationType.Q5_0, AccuratePath, ct);
-            downloaded = true;
-        }
+        bool downloaded = await LocalFiles.EnsureAsync(AccuratePath, Downloads.WhisperMedium, downloading, ct);
         _accurate = WhisperFactory.FromPath(AccuratePath);
         return downloaded;
     }
@@ -68,18 +55,6 @@ public sealed class WhisperTranscriber : IDisposable
             _accurate = null;
         }
         finally { _gate.Release(); }
-    }
-
-    private static async Task DownloadAsync(GgmlType type, QuantizationType quantization, string path, CancellationToken ct)
-    {
-        Directory.CreateDirectory(Models);
-        var part = path + ".part";
-        await using (var source = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(type, quantization, ct))
-        await using (var file = File.Create(part))
-        {
-            await source.CopyToAsync(file, ct);
-        }
-        File.Move(part, path, overwrite: true);
     }
 
     /// <summary>The final words of a phrase, with the most accurate model loaded. Null when no words came out.</summary>

@@ -1,34 +1,26 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Media;
-using System.Net.Http;
 using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
 /// <summary>
 /// A natural-sounding Piper voice: free, open source, runs offline once downloaded.
-/// Version pins the voice collection (a release tag or commit), so the files can't change under us.
 /// NewFormat voices (trained with newer Piper, e.g. Mike) need the current Piper, which only ships for Python.
 /// </summary>
-public sealed record NaturalVoice(string Name, string Path, string Version = "v1.0.0", bool NewFormat = false)
+public sealed record NaturalVoice(string Name, string Id, bool NewFormat = false)
 {
-    // Newer voices such as Mike aren't in the v1.0.0 release.
-    public const string Dec2026 = "6992629d6fdfcf57cbf19cae34e747a532a390f6";
-    private string Base => $"https://huggingface.co/rhasspy/piper-voices/resolve/{Version}/";
-    public string Id => System.IO.Path.GetFileName(Path);
-    public string ModelUrl => Base + Path + ".onnx";
-    public string ConfigUrl => Base + Path + ".onnx.json";
+    public Downloads.Voice Files => Downloads.PiperVoices[Id];
 
     public static readonly NaturalVoice[] All =
     [
-        new("Mike (natural voice, American man)", "en/en_US/mike/medium/en_US-mike-medium", Dec2026, NewFormat: true),
-        new("Lessac (natural voice, American woman)", "en/en_US/lessac/medium/en_US-lessac-medium"),
-        new("Amy (natural voice, American woman)", "en/en_US/amy/medium/en_US-amy-medium"),
-        new("Ryan (natural voice, American man)", "en/en_US/ryan/high/en_US-ryan-high"),
-        new("Alba (natural voice, Scottish woman)", "en/en_GB/alba/medium/en_GB-alba-medium"),
-        new("Northern English (natural voice, man)", "en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium"),
+        new("Mike (natural voice, American man)", "en_US-mike-medium", NewFormat: true),
+        new("Lessac (natural voice, American woman)", "en_US-lessac-medium"),
+        new("Amy (natural voice, American woman)", "en_US-amy-medium"),
+        new("Ryan (natural voice, American man)", "en_US-ryan-high"),
+        new("Alba (natural voice, Scottish woman)", "en_GB-alba-medium"),
+        new("Northern English (natural voice, man)", "en_GB-northern_english_male-medium"),
     ];
 
     public static NaturalVoice Default => All[0];
@@ -41,18 +33,27 @@ public sealed record NaturalVoice(string Name, string Path, string Version = "v1
 /// </summary>
 public sealed class PiperVoice : IDisposable
 {
-    private const string PiperUrl = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
     private static readonly string PiperExe = Path.Combine(AppPaths.Folder, "piper", "piper.exe");
     private static readonly string VoicesFolder = Path.Combine(AppPaths.Folder, "voices");
     private static readonly string OutFolder = Path.Combine(Path.GetTempPath(), "VoiceDash-speech");
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
 
-    // The current Piper (piper-tts on PyPI), in a private Python environment of its own.
-    private const string PiperTtsVersion = "1.9.2";
+    // The current Piper (piper-tts on PyPI), in a private Python environment of its own. Every package is pinned by hash.
     private static readonly string PyEnv = Path.Combine(AppPaths.Folder, "piper-py");
     private static readonly string PyExe = Path.Combine(PyEnv, "Scripts", "python.exe");
-    private static readonly string PyReady = Path.Combine(PyEnv, $"voicedash-piper-tts-{PiperTtsVersion}.ok");
+    private static readonly string PyReady = Path.Combine(PyEnv, $"voicedash-{RequirementsHash[..16]}.ok");
     private static readonly string PyScript = Path.Combine(PyEnv, "voicedash_tts.py");
+
+    private static string Requirements
+    {
+        get
+        {
+            using var reader = new StreamReader(typeof(PiperVoice).Assembly.GetManifestResourceStream("piper-requirements.txt")!);
+            return reader.ReadToEnd();
+        }
+    }
+
+    // In the marker's name, so a changed list, or an environment from before packages were checked, is installed again.
+    private static string RequirementsHash => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Requirements)));
 
     // Same protocol as piper.exe --output_dir: one sentence per input line, the WAV file's path per output line.
     private const string Script = """
@@ -94,16 +95,18 @@ public sealed class PiperVoice : IDisposable
     public NaturalVoice? Voice { get; private set; }
     public bool Ready { get; private set; }
 
-    static PiperVoice() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("VoiceDash/1.0");
-
     public PiperVoice()
     {
         _worker = new Thread(Work) { IsBackground = true, Name = "Piper speech" };
         _worker.Start();
     }
 
+    private static string PiperFolder => Path.GetDirectoryName(PiperExe)!;
+
+    /// <summary>Is everything the voice needs here, and the right files?</summary>
     public static bool IsDownloaded(NaturalVoice voice) =>
-        (voice.NewFormat ? File.Exists(PyReady) : File.Exists(PiperExe)) && File.Exists(ModelPath(voice)) && File.Exists(ModelPath(voice) + ".json");
+        (voice.NewFormat ? File.Exists(PyReady) && File.Exists(PyExe) : LocalFiles.Checked.IsGoodFolder(PiperFolder, Downloads.PiperFolderHash))
+        && LocalFiles.IsGood(ModelPath(voice), voice.Files.Model) && LocalFiles.IsGood(ModelPath(voice) + ".json", voice.Files.Config);
 
     private static string ModelPath(NaturalVoice voice) => Path.Combine(VoicesFolder, voice.Id + ".onnx");
 
@@ -130,22 +133,9 @@ public sealed class PiperVoice : IDisposable
         try
         {
             if (voice.NewFormat) await InstallPiperTtsAsync();
-            else if (!File.Exists(PiperExe))
-            {
-                var zip = Path.Combine(Path.GetTempPath(), "voicedash-piper.zip");
-                await DownloadFileAsync(PiperUrl, zip);
-                var staging = Path.Combine(AppPaths.Folder, "piper-new");
-                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-                ZipFile.ExtractToDirectory(zip, staging); // the zip holds a "piper" folder
-                File.Delete(zip);
-                var target = Path.Combine(AppPaths.Folder, "piper");
-                if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
-                Directory.Move(Path.Combine(staging, "piper"), target);
-                Directory.Delete(staging, recursive: true);
-            }
-            Directory.CreateDirectory(VoicesFolder);
-            if (!File.Exists(ModelPath(voice) + ".json")) await DownloadFileAsync(voice.ConfigUrl, ModelPath(voice) + ".json");
-            if (!File.Exists(ModelPath(voice))) await DownloadFileAsync(voice.ModelUrl, ModelPath(voice));
+            else if (!LocalFiles.Checked.IsGoodFolder(PiperFolder, Downloads.PiperFolderHash)) await InstallPiperAsync();
+            await LocalFiles.EnsureAsync(ModelPath(voice) + ".json", voice.Files.Config, null);
+            await LocalFiles.EnsureAsync(ModelPath(voice), voice.Files.Model, null);
         }
         finally
         {
@@ -153,14 +143,42 @@ public sealed class PiperVoice : IDisposable
         }
     }
 
-    /// <summary>Makes a private Python environment with piper-tts in it. Needs Python 3.9 or newer on the PC.</summary>
+    private static async Task InstallPiperAsync()
+    {
+        if (Directory.Exists(PiperFolder)) LocalFiles.Damaged("Piper voice program");
+        // In VoiceDash's own folder: other programs can write to the shared temporary one.
+        var zip = Path.Combine(AppPaths.Folder, "piper-new.zip");
+        var staging = Path.Combine(AppPaths.Folder, "piper-new");
+        try
+        {
+            await LocalFiles.Downloader.DownloadAsync(Downloads.Piper, zip);
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+            SafeZip.Extract(zip, staging); // the zip holds a "piper" folder
+            if (!VerifiedFiles.TreeHash(Path.Combine(staging, "piper")).Equals(Downloads.PiperFolderHash, StringComparison.OrdinalIgnoreCase))
+                throw new DownloadRejectedException("Piper's files aren't what they should be, so they weren't kept.");
+            if (Directory.Exists(PiperFolder)) Directory.Delete(PiperFolder, recursive: true);
+            Directory.Move(Path.Combine(staging, "piper"), PiperFolder);
+        }
+        finally
+        {
+            File.Delete(zip);
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    /// <summary>Makes a private Python environment with piper-tts in it. Needs Python 3.11 or newer on the PC.</summary>
     private static async Task InstallPiperTtsAsync()
     {
         if (File.Exists(PyReady)) return;
         var python = FindPython() ?? throw new PiperSetupException(
-            "The Mike voice needs Python (3.9 or newer). Install it from python.org, or pick a different voice in Settings.");
-        if (!File.Exists(PyExe)) await RunAsync(python.Exe, [.. python.Args, "-m", "venv", PyEnv], "making the Python environment");
-        await RunAsync(PyExe, ["-m", "pip", "install", "--disable-pip-version-check", "--quiet", $"piper-tts=={PiperTtsVersion}"], "installing Piper");
+            "The Mike voice needs Python (3.11 or newer). Install it from python.org, or pick a different voice in Settings.");
+        // From nothing, so no package from an earlier, unchecked install stays.
+        await RunAsync(python.Exe, [.. python.Args, "-m", "venv", "--clear", PyEnv], "making the Python environment");
+        var list = Path.Combine(PyEnv, "piper-requirements.txt");
+        File.WriteAllText(list, Requirements);
+        // --isolated: no other package index from the user's own pip settings. Ready-made packages only, so no setup scripts run.
+        await RunAsync(PyExe, ["-m", "pip", "install", "--isolated", "--index-url", "https://pypi.org/simple", "--require-hashes", "--only-binary", ":all:",
+            "--no-cache-dir", "--disable-pip-version-check", "--quiet", "-r", list], "installing Piper");
         File.WriteAllText(PyReady, DateTime.Now.ToString("O"));
     }
 
@@ -173,7 +191,7 @@ public sealed class PiperVoice : IDisposable
                 var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
                 foreach (var a in args) psi.ArgumentList.Add(a);
                 psi.ArgumentList.Add("-c");
-                psi.ArgumentList.Add("import sys; print(sys.version_info >= (3, 9))");
+                psi.ArgumentList.Add("import sys; print(sys.version_info >= (3, 11))");
                 using var p = Process.Start(psi);
                 if (p is null) continue;
                 var output = p.StandardOutput.ReadToEnd();
@@ -198,19 +216,6 @@ public sealed class PiperVoice : IDisposable
             AppPaths.LogError("Setting up the voice", new InvalidOperationException($"{what}: exit {p.ExitCode}: {await errors} {await output}"));
             throw new PiperSetupException($"Setting up the voice failed while {what}. The details are in errors.log.");
         }
-    }
-
-    private static async Task DownloadFileAsync(string url, string path)
-    {
-        var part = path + ".part";
-        using (var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
-        {
-            response.EnsureSuccessStatusCode();
-            await using var source = await response.Content.ReadAsStreamAsync();
-            await using var file = File.Create(part);
-            await source.CopyToAsync(file);
-        }
-        File.Move(part, path, overwrite: true);
     }
 
     private void Restart(NaturalVoice voice, int rate)

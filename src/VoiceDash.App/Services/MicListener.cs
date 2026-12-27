@@ -1,5 +1,3 @@
-using System.Net.Http;
-using System.Security.Cryptography;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using NAudio.Wave;
@@ -14,8 +12,6 @@ namespace VoiceDash.App.Services;
 /// </summary>
 public sealed class MicListener : IDisposable
 {
-    private const string ModelUrl = "https://github.com/snakers4/silero-vad/raw/v5.1.2/src/silero_vad/data/silero_vad.onnx";
-    private const string ModelSha256 = "2623A2953F6FF3D2C1E61740C6CDB7168133479B267DFEF114A4A3CC5BDD788F";
     private static readonly string ModelPath = Path.Combine(AppPaths.Folder, "models", "silero_vad.onnx");
     private const int Context = 64; // Silero v5 looks at the end of the previous frame too
 
@@ -54,7 +50,7 @@ public sealed class MicListener : IDisposable
     /// <summary>Downloads the VAD model if needed and starts the microphone.</summary>
     public async Task StartAsync()
     {
-        if (!File.Exists(ModelPath)) await DownloadModelAsync();
+        await LocalFiles.EnsureAsync(ModelPath, Downloads.SpeechDetection, null);
         _vad = new InferenceSession(ModelPath, new SessionOptions { InterOpNumThreads = 1, IntraOpNumThreads = 1 });
 
         // For testing without a microphone: VOICEDASH_TEST_WAV=<file> plays that recording at real speed.
@@ -79,18 +75,6 @@ public sealed class MicListener : IDisposable
             AppPaths.LogError("Starting the microphone", ex);
             Failed?.Invoke("No microphone found. Plug one in, then reopen VoiceDash. You can still type commands.");
         }
-    }
-
-    private static async Task DownloadModelAsync()
-    {
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("VoiceDash/1.0");
-        var bytes = await http.GetByteArrayAsync(ModelUrl);
-        if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(ModelSha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("The downloaded speech-detection model didn't match the expected file.");
-        Directory.CreateDirectory(Path.GetDirectoryName(ModelPath)!);
-        await File.WriteAllBytesAsync(ModelPath + ".part", bytes);
-        File.Move(ModelPath + ".part", ModelPath, overwrite: true);
     }
 
     private void FeedTestRecording(byte[] wav)
