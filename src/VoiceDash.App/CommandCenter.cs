@@ -1102,8 +1102,11 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 _claude.Reset();
                 _claudeCode.Reset();
                 NewConversation();
+                _claudeAsked = null;
                 Reply("Started a new conversation.");
                 break;
+            // "Would you like me to suggest wording?" - "Yes please."
+            case CommandKind.Confirm when _claudeAsked is { } at && Now - at < TimeSpan.FromMinutes(2): _ = AskClaudeAsync(_parser.WithoutWakeWord(text)); break;
             case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
             case CommandKind.AskClaude:
                 var question = command.Text ?? text;
@@ -1388,6 +1391,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             return "held back";
         }
         _lastAsked = said ?? question;
+        _claudeAsked = null;
         bool followUp = InFollowUp.Value;
         if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, CommandSource.Voice, Rules: Rules)) is { Decision: PolicyDecision.Block } off)
         {
@@ -1426,6 +1430,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 cts.Token,
                 tokens => _tokens.Add(tokens, unsaved: ViaClaudeCode),
                 oneOff: !allowActions);
+            // Only in the conversation: an answer about a page isn't remembered there.
+            if (allowActions && entry.Text.TrimEnd().EndsWith('?')) _claudeAsked = Now;
             // Never a question about a page, or an answer that has something from memory in it.
             if (allowActions && said is null && notes.Count == 0) await KeepAsync(question, entry.Text, "Claude", lasting: !acted);
             return "answered";
@@ -1525,6 +1531,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     // ---------- features built by Claude Code ----------
 
+    private DateTimeOffset? _claudeAsked; // when Claude ended its answer with a question
     private string? _lastAsked; // the words of the last question to Claude, for a feature it offers to build
 
     /// <summary>"Do you support X?": yes if VoiceDash understands it; otherwise Claude checks the wider list, then offers to build it.</summary>
@@ -1735,7 +1742,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private ToolOutcome Decided(ToolDefinition tool, ActionTag action, PolicyResult allowed, bool modelSpeaks)
     {
         if (allowed.Decision == PolicyDecision.Block) return new ToolOutcome(allowed.Reason, IsError: true);
-        if (allowed.Decision == PolicyDecision.AskPhysically && action.Action != "offer_feature") // that one brings its own card
+        if (allowed.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_feature" or "offer_website")) // those bring their own card
             return new ToolOutcome($"VoiceDash can't confirm {action.Action}, so it won't do it.", IsError: true);
         try { return CarryOut(tool, action, modelSpeaks); }
         catch (InputRefusedException ex) { return new ToolOutcome(ex.Message, IsError: true); }
@@ -1782,9 +1789,10 @@ public sealed partial class CommandCenter : Observable, IDisposable
             "store_search" => _desktop.StoreSearch(action.Target),
             "site_search" => SearchSite(action.Target, null, action.Browser),
             "offer_feature" => OfferFeature(action.Target, _lastAsked ?? action.Target, alreadyAsked: modelSpeaks),
+            "offer_website" => OfferWebsite(action.Target),
             _ => ((bool Ok, string Message)?)null,
         };
-        if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok, Spoken: action.Action == "offer_feature" ? "" : null); // it asks out loud itself
+        if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok, Spoken: action.Action is "offer_feature" or "offer_website" ? "" : null); // it asks out loud itself
 
         if (action.Action != "launch_app") return new ToolOutcome($"VoiceDash doesn't know how to do {action.Action}.", IsError: true);
         var name = action.Target;

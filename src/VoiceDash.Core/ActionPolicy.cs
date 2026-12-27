@@ -237,7 +237,7 @@ public static partial class ActionPolicy
         PolicyAction.ChangeMemory when r.Source == CommandSource.Skill => Click("This saves something to your memory."),
         PolicyAction.ChangeMemory when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can change what I remember."),
         PolicyAction.PlanWebsite => r.Source is CommandSource.Voice or CommandSource.Typed ? Click("This starts Claude Code in a new folder.") : Block("Only you can start a website."),
-        PolicyAction.MakeWebsite when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can ask for a website."),
+        PolicyAction.MakeWebsite when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Click("This has Claude write a website and opens it."),
         // A page or a skill could talk a model into it.
         PolicyAction.ClickPage when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can have me click on a page."),
         PolicyAction.ClickPage when r.Text is { } button && IsRiskyButton(button) => Click("That could buy, send, change or delete something."),
@@ -402,6 +402,7 @@ public static partial class ActionPolicy
         "offer_note" => PolicyAction.ChangeMemory,
         "offer_skill" => PolicyAction.MakeSkill,
         "offer_feature" => PolicyAction.StartFeatureBuild,
+        "offer_website" => PolicyAction.MakeWebsite,
         _ => null,
     };
 }

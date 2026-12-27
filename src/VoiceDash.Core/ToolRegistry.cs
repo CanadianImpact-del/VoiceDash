@@ -19,7 +19,7 @@ public enum ToolRisk
 /// <param name="Hint">Stands in for the value in the tag examples: [[open: app name]].</param>
 /// <param name="Description">What the value means, for a model that gets a schema.</param>
 /// <param name="Allowed">The only values accepted, or null for any words.</param>
-public sealed record ToolTarget(string Hint, string Description, bool Required = true, IReadOnlyList<string>? Allowed = null);
+public sealed record ToolTarget(string Hint, string Description, bool Required = true, IReadOnlyList<string>? Allowed = null, int Longest = ToolRegistry.MaxTargetLength);
 
 /// <summary>One thing a model can ask VoiceDash to do. Describes it only; the app carries it out.</summary>
 /// <param name="Tag">How it's written as a tag: "switch tab" for [[switch tab: next]].</param>
@@ -52,6 +52,10 @@ public sealed record ToolCheck(ToolDefinition? Tool, ActionTag? Action, string? 
 public static class ToolRegistry
 {
     public const int MaxTargetLength = 120;
+    /// <summary>For the two that describe something to build.</summary>
+    public const int MaxDescriptionLength = 1500;
+    /// <summary>A longer one is cut, up to here: shown as text, it would be an offer that nobody can accept.</summary>
+    public const int MaxTagLength = 6000;
 
     public static IReadOnlyList<ToolDefinition> All { get; } =
     [
@@ -100,7 +104,9 @@ public static class ToolRegistry
         new("reminder", "reminder", "Sets a reminder. VoiceDash repeats the time back.", ToolRisk.Act,
             new("tomorrow at 4 pm to call Sam", "tomorrow at 4 pm to call Sam: the time first, then what it's about.")),
         new("offer_feature", "feature", "Offers to have a missing feature built, for something on the PC that VoiceDash can't do yet (sending email, renaming files...).", ToolRisk.Act,
-            new("a short description of the feature", "A short description of the feature.")),
+            new("a short description of the feature", "A short description of the feature.", Longest: MaxDescriptionLength)),
+        new("offer_website", "make website", "Offers to make a one-page website, or a sample of one, and open it in the browser. The user sees your description and clicks to start it.", ToolRisk.Act,
+            new("what the page is about and what goes on it, in one line of at most 100 words", "Everything known so far, in one line of at most 100 words: what it's about, the sections, wording that was agreed, and the style.", Longest: MaxDescriptionLength)),
     ];
 
     /// <summary>
@@ -142,8 +148,8 @@ public static class ToolRegistry
         "Don't use it for questions you can answer yourself. " +
         "When the user asks about the page they're on, VoiceDash gives you its text with the question. " +
         "You can't click links or buttons, type into other forms, or open, read or change files; if asked, say so briefly. " +
-        "To get a website or web page made, the user says \"make a website about\" and the subject to VoiceDash; when they want one, tell them that instead of saying it can't be done. " +
-        "For a bigger website, with several pages, sign-in or payments, the user says \"plan a website for\" and the subject. " +
+        "When the user wants a website or web page made, or a sample of one you talked about, use the make website tag (or the offer_website tool), with everything from the conversation in it; " +
+        "never say that you can't build it. For a bigger website with several pages, sign-in or payments they can also say \"plan a website for\" and the subject. " +
         "The user can click in a box and say \"type ...\" to fill it in themselves.";
 
     /// <summary>For Claude Code, which has no tools here: how to act by writing tags.</summary>
@@ -208,7 +214,7 @@ public static class ToolRegistry
         if (Find(action.Action) is not { } tool) return ToolCheck.Refused($"There is no tool called {action.Action}.");
         var target = tool.Target is null ? "" : Tidy(tool, action.Target.Trim());
         if (tool.NeedsTarget && target.Length == 0) return ToolCheck.Refused($"{tool.Name} needs a target: {tool.Target!.Description}");
-        if (target.Length > MaxTargetLength) return ToolCheck.Refused($"The target is too long: at most {MaxTargetLength} characters.");
+        if (target.Length > (tool.Target?.Longest ?? MaxTargetLength)) return ToolCheck.Refused($"The target is too long: at most {tool.Target!.Longest} characters.");
         if (target.Any(char.IsControl)) return ToolCheck.Refused("The target must be a single line of text.");
         if (target.Length > 0 && tool.Target!.Allowed is { } allowed && !allowed.Contains(target))
             return ToolCheck.Refused($"The target must be one of: {string.Join(", ", allowed)}.");
@@ -219,6 +225,7 @@ public static class ToolRegistry
 
     private static string Tidy(ToolDefinition tool, string target) => tool.Name switch
     {
+        "offer_feature" or "offer_website" when target.Length is > MaxDescriptionLength and <= MaxTagLength => target[..(target.LastIndexOf(' ', MaxDescriptionLength - 1) is > 0 and var word ? word : MaxDescriptionLength - 1)] + "…",
         "scroll" => target.ToLowerInvariant() switch { "end" => "bottom", var s => s },
         "volume" or "brightness" => target.ToLowerInvariant() is "up" or "down" or "mute" or "unmute" ? target.ToLowerInvariant() : EverydayCommands.Percent(target) ?? target,
         "switch_tab" => target.ToLowerInvariant() switch { "back" => "previous", "first" => "1", var s => s },

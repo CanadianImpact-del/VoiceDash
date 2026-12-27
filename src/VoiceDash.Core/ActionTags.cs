@@ -24,7 +24,7 @@ public static class ActionTags
         @"\[\[\s*(" +
         string.Join('|', ToolRegistry.All.SelectMany(Spellings).OrderByDescending(t => t.Length)
             .Select(t => string.Join(@"\s*", t.Split(' ').Select(Regex.Escape)))) +
-        @")\s*(?::\s*([^\]\r\n]{0," + ToolRegistry.MaxTargetLength + @"}?))?\s*\]\]",
+        @")\s*(?::\s*([^\]\r\n]{0," + ToolRegistry.MaxTagLength + @"}?))?\s*\]\]",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static IEnumerable<string> Spellings(ToolDefinition tool) => [tool.Tag, .. tool.TagAliases ?? []];
@@ -60,7 +60,9 @@ public static class ActionTags
 /// </summary>
 public sealed class TagStream
 {
-    private const int LongestTag = ToolRegistry.MaxTargetLength + 80;
+    // Only the tags that describe something to build may be long, so that nothing else holds words back.
+    private static readonly Regex Describes = new(@"^\[\[\s*(?:feature|make\s*website)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static int Longest(string held) => (Describes.IsMatch(held) ? ToolRegistry.MaxTagLength : ToolRegistry.MaxTargetLength) + 80;
     private readonly List<ActionTag> _actions = [];
     private string _held = "";
 
@@ -83,8 +85,9 @@ public sealed class TagStream
             if (_held.Length == 1) { _held = space + _held; break; } // could become a tag
             if (_held[1] != '[') { ready.Append(space).Append('['); _held = _held[1..]; continue; }
             int end = _held.IndexOf("]]", StringComparison.Ordinal);
-            if (end < 0 && _held.Length <= LongestTag) { _held = space + _held; break; } // not finished yet
-            if (end < 0 || end > LongestTag) { ready.Append(space).Append("[["); _held = _held[2..]; continue; }
+            int longest = Longest(_held);
+            if (end < 0 && _held.Length <= longest) { _held = space + _held; break; } // not finished yet
+            if (end < 0 || end > longest) { ready.Append(space).Append("[["); _held = _held[2..]; continue; }
             var (spoken, actions) = ActionTags.Extract(_held[..(end + 2)]);
             if (spoken.Length > 0) ready.Append(space).Append(spoken); // what looked like a tag but isn't one stays
             foreach (var action in actions) if (_actions.Count < ActionTags.MaxActions) _actions.Add(action);

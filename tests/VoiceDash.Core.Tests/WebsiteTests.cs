@@ -138,10 +138,10 @@ public class WebsiteTests
     }
 
     [Fact]
-    public void Only_the_owner_can_ask_for_one()
+    public void Only_the_owner_gets_one_without_a_click()
     {
         foreach (var source in Enum.GetValues<CommandSource>())
-            Assert.Equal(source is CommandSource.Voice or CommandSource.Typed ? PolicyDecision.Allow : PolicyDecision.Block,
+            Assert.Equal(source is CommandSource.Voice or CommandSource.Typed ? PolicyDecision.Allow : PolicyDecision.AskPhysically,
                 ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, source)).Decision);
         Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, CommandSource.Voice, FollowUp: true)).Decision);
         Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, CommandSource.Voice, Profile: PolicyProfile.Restricted,

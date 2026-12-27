@@ -58,6 +58,9 @@ public class ActionTagsTests
     [InlineData("[[find: pirates]]", "find_in_page", "pirates", null)]
     [InlineData("[[site search: black holes]]", "site_search", "black holes", null)]
     [InlineData("[[feature: set a timer by voice]]", "offer_feature", "set a timer by voice", null)]
+    [InlineData("[[make website: a coffee importer]]", "offer_website", "a coffee importer", null)]
+    [InlineData("[[feature: build a sample website from the user's description, save it as a file on the PC and open it in the browser, starting with a home page for a coffee import business]]",
+        "offer_feature", "build a sample website from the user's description, save it as a file on the PC and open it in the browser, starting with a home page for a coffee import business", null)]
     [InlineData("[[Site Search: cats | Edge]]", "site_search", "cats", "Edge")]
     [InlineData("[[front: Blender]]", "focus_app", "Blender", null)]
     [InlineData("[[fullscreen]]", "fullscreen", "", null)]
@@ -71,4 +74,21 @@ public class ActionTagsTests
     [Fact]
     public void Close_tab_isnt_mistaken_for_closing_an_app() =>
         Assert.Equal("close_tab", Assert.Single(ActionTags.Extract("[[close tab]]").Actions).Action);
+
+    [Theory]
+    [InlineData(1600)]
+    [InlineData(5000)]
+    public void A_long_description_is_cut_and_never_shown_as_text(int length)
+    {
+        var words = string.Join(' ', Enumerable.Repeat("coffee", length / 7));
+        var stream = new TagStream();
+        var said = "";
+        foreach (var part in $"Here it is. [[make website: {words}]]".Chunk(37)) said += stream.Push(new string(part));
+        Assert.Equal("Here it is.", (said + stream.Flush()).Trim());
+        var action = Assert.Single(stream.Actions);
+        Assert.Equal("offer_website", action.Action);
+        Assert.InRange(action.Target.Length, 1000, ToolRegistry.MaxDescriptionLength);
+        Assert.EndsWith("coffee…", action.Target);
+        Assert.Empty(ActionTags.Extract($"[[search: {words}]]").Actions); // the others keep their limit
+    }
 }

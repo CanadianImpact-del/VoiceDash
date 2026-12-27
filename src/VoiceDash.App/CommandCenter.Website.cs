@@ -49,6 +49,21 @@ public sealed partial class CommandCenter
         catch (Exception ex) { AppPaths.LogError("Planning a website", ex); Reply("I couldn't start planning the website."); return false; }
     }
 
+    /// <summary>Claude wants to make the website that was talked about. The owner sees what will be made, and clicks.</summary>
+    private (bool Ok, string Message) OfferWebsite(string description)
+    {
+        if (_websiteStop is not null) return (false, "VoiceDash is still making another website.");
+        if (Desktop.Gate.Pending) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
+        if (Privacy.Filter.Clean(description).Found) return (false, SecretInQuestion);
+        _ = AskAsync();
+        return (true, "VoiceDash is now asking the user to click Approve to have it made. Don't ask again.");
+
+        async Task AskAsync()
+        {
+            if (await ApproveAsync(PolicyAction.MakeWebsite, $"Make this website?\n\n{description}\n\nClaude writes one page. It's saved on this PC and opens in your browser.")) MakeWebsite(description);
+        }
+    }
+
     private async Task MakeWebsiteAsync(string wish)
     {
         using var stop = _websiteStop = new CancellationTokenSource();

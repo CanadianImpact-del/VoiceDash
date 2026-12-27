@@ -59,6 +59,34 @@ public class WebsiteAppTests
     });
 
     [Fact]
+    public void What_was_talked_about_is_made_after_a_click() => Run(async rig =>
+    {
+        rig.Code.Actions.Add(new ActionTag("offer_website", "A coffee importer that roasts here. " + new string('x', 300)));
+        await rig.Say("Dwayne, now make me a sample, build me a sample");
+        await rig.Until(() => rig.Card is not null, "the question");
+        Assert.Contains("A coffee importer that roasts here.", rig.Card!.Text);
+        Assert.Empty(rig.Code.SkillHeard); // nothing before the click
+        rig.Code.SkillReplies.Enqueue(Page);
+        await rig.Click(approve: true);
+        await rig.Until(() => rig.Last.StartsWith("Your website"), "the website");
+        Assert.Contains(rig.Code.SkillHeard, t => t.Contains("A coffee importer"));
+    });
+
+    [Fact]
+    public void Yes_answers_Claudes_question_once() => Run(async rig =>
+    {
+        rig.Code.Reply = "Would you like me to suggest wording?";
+        await rig.Say("Dwayne, why do people like coffee?");
+        await rig.Until(() => rig.Last.EndsWith("wording?"), "the question");
+        rig.Code.Reply = "Fresh coffee, roasted here.";
+        await rig.Say("Dwayne, yes please.");
+        await rig.Until(() => rig.Last == "Fresh coffee, roasted here.", "the wording");
+        Assert.StartsWith("yes please", rig.Code.Asked[^1].Question, StringComparison.OrdinalIgnoreCase);
+        await rig.Say("Dwayne, yes please.");
+        Assert.Equal("There's nothing waiting for a yes or no.", rig.Last);
+    });
+
+    [Fact]
     public void Planning_starts_only_after_a_click() => Run(async rig =>
     {
         await rig.Say("Dwayne, plan a website for my bakery");
