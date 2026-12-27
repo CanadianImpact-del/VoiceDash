@@ -50,7 +50,7 @@ try {
     Invoke-Step 'Installer' { dotnet vpk --yes --skip-updates --legacyConsole @pack }
     if (-not $SkipSbom) {
         Invoke-Step 'SBOM' {
-            dotnet dotnet-CycloneDX $app --recursive --framework net8.0-windows10.0.19041.0 --runtime win-x64 --disable-package-restore --output $Output `
+            dotnet dotnet-CycloneDX $app --recursive --framework net10.0-windows10.0.19041.0 --runtime win-x64 --disable-package-restore --output $Output `
                 --filename "$PackageId-$Version.cdx.json" --output-format Json --set-name VoiceDash --set-version $Version --spec-version 1.6
         }
     }
