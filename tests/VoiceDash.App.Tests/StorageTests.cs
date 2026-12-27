@@ -62,3 +62,15 @@ public class StorageTests
     [Fact]
     public void The_disk_note_never_fails() => Assert.Contains("disk", DiskEncryption.Describe());
 }
+
+public class FileHolderTests
+{
+    [Fact]
+    public void Knows_who_has_a_file_open()
+    {
+        var file = Path.GetTempFileName();
+        using (new FileStream(file, FileMode.Open)) Assert.Equal("these tests", FileHolders.Of(file));
+        Assert.Equal("nobody any more", FileHolders.Of(file));
+        File.Delete(file);
+    }
+}

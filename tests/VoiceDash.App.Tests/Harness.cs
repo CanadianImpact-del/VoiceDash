@@ -40,12 +40,16 @@ internal static class TestData
         foreach (var file in Directory.EnumerateFiles(Folder)) Delete(file);
     }
 
-    /// <summary>A virus scanner may hold a new file for a moment. One that VoiceDash itself doesn't let go of still fails.</summary>
+    /// <summary>
+    /// A virus scanner may hold a new file for a moment, and on a slow disk the last writes take a while. One that
+    /// VoiceDash doesn't let go of still fails, and says who has it.
+    /// </summary>
     private static void Delete(string file)
     {
         for (int i = 0; ; i++)
             try { File.Delete(file); return; }
-            catch (IOException) when (i < 30) { Thread.Sleep(100); }
+            catch (IOException) when (i < 150) { Thread.Sleep(100); }
+            catch (IOException ex) { throw new IOException($"{Path.GetFileName(file)} is still open after 15 seconds, in: {FileHolders.Of(file)}.", ex); }
     }
 }
 
