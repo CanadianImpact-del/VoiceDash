@@ -22,6 +22,8 @@
       <string id="AllowPrivatePages_Help">If you disable this, questions about a web page never read pages on the PC itself or the local network. Otherwise users choose; it is off by default.</string>
       <string id="AllowLogHeardWords">Allow writing heard words to the log</string>
       <string id="AllowLogHeardWords_Help">If you disable this, the words VoiceDash hears are never written to voice.log. Otherwise users choose; it is off by default.</string>
+      <string id="AllowConversations">Allow keeping questions and answers</string>
+      <string id="AllowConversations_Help">If you disable this, VoiceDash never keeps the questions it is asked and their answers. If you enable it, users can turn that on, also in the Restricted profile. If you do not configure it, only users of the Developer profile can. It is off by default.</string>
       <string id="RequireWindowsHello">Require Windows Hello for approvals</string>
       <string id="RequireWindowsHello_Help">If you enable this, a click on Approve also asks for Windows Hello. Otherwise users choose.</string>
       <string id="ApprovedApps">Approved apps (Restricted profile)</string>

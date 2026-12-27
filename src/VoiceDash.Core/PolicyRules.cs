@@ -20,6 +20,7 @@ public sealed record UserChoices
     public bool PrivatePages { get; init; }
     public bool LogHeardWords { get; init; }
     public bool ApproveWithHello { get; init; }
+    public bool SaveConversations { get; init; }
     public int HistoryDays { get; init; } = History.DefaultDays;
     public IReadOnlyList<string> BlockedSites { get; init; } = [];
     public IReadOnlyList<string> ApprovedApps { get; init; } = [];
@@ -36,10 +37,10 @@ public sealed class PolicyRules
     public const string ProfileName = "Profile", AllowClaude = "AllowClaude", AllowWakeWord = "AllowWakeWord", AllowLocalModel = "AllowLocalModel",
         AllowPrivatePages = "AllowPrivatePages", AllowLogHeardWords = "AllowLogHeardWords", RequireWindowsHello = "RequireWindowsHello", HistoryDaysName = "HistoryDays",
         ApprovedAppsList = "ApprovedApps", ApprovedSitesList = "ApprovedSites", ApprovedCommandsList = "ApprovedCommands", BlockedSitesList = "BlockedSites",
-        ApprovedSkillsList = "ApprovedSkills";
+        ApprovedSkillsList = "ApprovedSkills", AllowConversations = "AllowConversations";
 
     public static readonly IReadOnlyList<string> Values =
-        [ProfileName, AllowClaude, AllowWakeWord, AllowLocalModel, AllowPrivatePages, AllowLogHeardWords, RequireWindowsHello, HistoryDaysName];
+        [ProfileName, AllowClaude, AllowWakeWord, AllowLocalModel, AllowPrivatePages, AllowLogHeardWords, RequireWindowsHello, HistoryDaysName, AllowConversations];
     public static readonly IReadOnlyList<string> Lists = [ApprovedAppsList, ApprovedSitesList, ApprovedCommandsList, BlockedSitesList, ApprovedSkillsList];
 
     /// <summary>What the Restricted profile can allow at all. Typing, building, updating and reading pages aren't here.</summary>
@@ -65,6 +66,9 @@ public sealed class PolicyRules
     public bool LocalModel { get; private init; }
     public bool PrivatePages { get; private init; }
     public bool LogHeardWords { get; private init; }
+    /// <summary>Questions and answers are kept, for finding them again.</summary>
+    public bool Conversations { get; private init; }
+    public bool MayConversations { get; private init; }
     public bool ApproveWithHello { get; private init; }
     public int HistoryDays { get; private init; }
     public IReadOnlyList<string> BlockedSites { get; private init; } = [];
@@ -138,6 +142,8 @@ public sealed class PolicyRules
         bool mayClaude = Flag(AllowClaude, strict: false) ?? !restricted;
         bool mayWake = Flag(AllowWakeWord, strict: false) != false, mayLocal = Flag(AllowLocalModel, strict: false) != false;
         bool mayPrivate = Flag(AllowPrivatePages, strict: false) != false, mayLog = Flag(AllowLogHeardWords, strict: false) != false;
+        // What was said is kept in the Restricted profile only where the organization says it may be.
+        bool mayKeep = Flag(AllowConversations, strict: false) ?? !restricted;
         var hello = Flag(RequireWindowsHello, strict: true);
 
         int days = Math.Clamp(user.HistoryDays, 1, 3650);
@@ -163,6 +169,8 @@ public sealed class PolicyRules
             WakeWord = user.WakeWord && mayWake,
             LocalModel = user.LocalModel && mayLocal,
             PrivatePages = user.PrivatePages && mayPrivate,
+            Conversations = user.SaveConversations && mayKeep,
+            MayConversations = mayKeep,
             LogHeardWords = user.LogHeardWords && mayLog,
             ApproveWithHello = user.ApproveWithHello || hello == true,
             HistoryDays = days,

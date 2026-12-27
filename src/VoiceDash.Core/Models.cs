@@ -22,6 +22,8 @@ public sealed record AppEntry(
 public enum CommandKind
 {
     None,
+    /// <summary>Earlier questions. Target: again, asked, said, forget, clear, pause or resume. Text: the question, or about what.</summary>
+    Earlier,
     /// <summary>Target: save, page, recall, search, forget, tidy or undo. Text: about what.</summary>
     Memory,
     Launch,

@@ -71,6 +71,29 @@ public static class Period
         return (new DateTimeOffset(since, TimeZoneInfo.Local.GetUtcOffset(since)), rest);
     }
 
+    private static readonly Regex Past = new(@"\b(?:earlier today|today|yesterday|this week|last week|(?:the |in the )?last (?<n>\d{1,3}) days|(?:on |last )?(?<day>monday|tuesday|wednesday|thursday|friday|saturday|sunday))$", RegexOptions.CultureInvariant);
+
+    /// <summary>Splits "the capital of Peru last week" into the days meant and the rest. Without a time there are no limits.</summary>
+    public static (DateTimeOffset? Since, DateTimeOffset? Until, string About) Span(string text, DateTimeOffset now)
+    {
+        var said = TextNormalizer.Normalize(text);
+        if (Past.Match(said) is not { Success: true } m) return (null, null, said);
+        var today = now.LocalDateTime.Date;
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var (since, until) = m.Value switch
+        {
+            "today" or "earlier today" => (today, today.AddDays(1)),
+            "yesterday" => (today.AddDays(-1), today),
+            "this week" => (monday, today.AddDays(1)),
+            "last week" => (monday.AddDays(-7), monday),
+            _ when m.Groups["n"].Success => (today.AddDays(-int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture)), today.AddDays(1)),
+            // The last one before today: on a Tuesday, "on Tuesday" is a week ago.
+            _ => Enumerable.Range(1, 7).Select(i => today.AddDays(-i)).First(d => d.DayOfWeek.ToString().Equals(m.Groups["day"].Value, StringComparison.OrdinalIgnoreCase)) is var d ? (d, d.AddDays(1)) : default,
+        };
+        DateTimeOffset At(DateTime d) => new(d, TimeZoneInfo.Local.GetUtcOffset(d));
+        return (At(since), At(until), said[..m.Index].Trim());
+    }
+
     /// <summary>On a Monday that's Friday.</summary>
     public static DateOnly LastWorkingDay(DateOnly today)
     {

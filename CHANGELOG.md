@@ -15,6 +15,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - After a spoken answer you can ask a follow-up without the wake word for a few seconds. Only questions, pausing, turning the
   volume down and muting work then. The notice at the first start explains it, so it's shown again.
 - Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
+- History: questions you ask out loud and their answers, if you turn it on. The same question gets the earlier answer when it can't have changed.
 - Memory: notes you ask it to remember, in plain Markdown files that also open in Obsidian. A model can never save one.
 - Skills: routines in a text file, or made by voice, that may only use the tools they list. See `docs/skills.md`.
 - Skills can look at your Git projects, GitHub, your calendar, the weather, and counts of what VoiceDash did.

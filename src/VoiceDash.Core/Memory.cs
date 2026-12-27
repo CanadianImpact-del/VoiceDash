@@ -444,6 +444,8 @@ public sealed class Memory(Database db, MemoryFolder folder)
         return w;
     }
 
+    internal static HashSet<string> Stems(string text) => [.. Words(text).Select(Stem)];
+
     private static int Matches(IReadOnlyList<string> words, string text)
     {
         var there = Words(text).Select(Stem).ToHashSet();

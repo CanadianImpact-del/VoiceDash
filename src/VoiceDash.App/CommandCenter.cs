@@ -76,6 +76,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _history = new History(_database, settings.HistoryDays);
         _history.ImportRoutingLog(AppPaths.RoutingLog);
         _alarms = new Alarms(_database);
+        _conversations = new Conversations(_database);
         _memory = new Memory(_database, new MemoryFolder(MemoryPath));
         _git = new GitSource(_services.Commands);
         _gitHub = new GitHubSource(_services.Commands, _git);
@@ -317,6 +318,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
         Privacy.KnowOwnKey(key);
         TidyLogs();
         _history.Trim(Rules.HistoryDays, Now);
+        _ = _conversations.TrimAsync(_settings.ConversationDays, Now);
+        Raise(nameof(ConversationsOn));
+        Raise(nameof(MaySaveConversations));
         _pages.AllowPrivate = Rules.PrivatePages;
         _claude.Configure(Rules.Claude ? key : null);
         _claudeCode.Configure(null);
@@ -387,6 +391,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _claudeCode.Reset();
         bool files = Privacy.DeleteFiles() & await Task.Run(() => Privacy.Delete(_memory.Folder.Own()));
         _ = RefreshMemoryAsync();
+        _ = RefreshConversationsAsync();
+        _keptLast = null;
+        _askedLast = null;
         Log.Clear();
         _heardText = "";
         bool history = _database.Locked ? await _database.StartFreshAsync() && Privacy.DeleteSetAside() : await _history.ClearAsync();
@@ -794,6 +801,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
     private async Task RunSequenceAsync(IReadOnlyList<VoiceCommand> commands, string text, LogEntry said, CommandSource source, System.Diagnostics.Stopwatch clock, bool followUp)
     {
+        InVoice.Value = source == CommandSource.Voice;
         InFollowUp.Value = followUp; // for this phrase only: it goes away when this method returns
         int mine = _sequence;
         long started = _event;
@@ -891,11 +899,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     /// <summary>A phrase the parser didn't know: the local model first when it's on, otherwise (or when it passes) Claude.</summary>
     /// <param name="askClaude">What happens without the local model. Returns how it went, for the log.</param>
-    private async Task RouteAsync(string phrase, bool forClaude, Func<Task<string>> askClaude)
+    /// <param name="again">Asks a model, whatever was answered before.</param>
+    private async Task RouteAsync(string phrase, bool forClaude, Func<Task<string>> askClaude, bool again = false)
     {
         _routedOn = true;
         long started = _event;
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (!again && await FromEarlierAsync(phrase, forClaude, askClaude, clock, started)) return;
+        _askedLast = (phrase, forClaude);
         CancellationTokenSource? cts = null;
         if (_local.Enabled && !forClaude)
         {
@@ -946,6 +957,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 Reply(decision.Text!);
                 if (decision.LookedUp) Log.Add(new LogEntry(Who.VoiceDash, "From the copy of Wikipedia on this PC.", spoken: false));
                 LogRoute("local", clock.Elapsed, decision.LookedUp ? "looked up" : "answered", started);
+                await KeepAsync(phrase, decision.Text!, "the local model", lasting: true);
                 break;
             case RouteKind.Claude when decision.Reason == ClaudeReason.NotReady && !ClaudeReady && _local.State == LocalModelState.Loading:
                 Reply("The local model is still loading. Try again in a moment.");
@@ -986,6 +998,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
+            case CommandKind.Earlier: return await EarlierAsync(command);
             case CommandKind.Memory: return await MemoryCommandAsync(command, text);
             case CommandKind.UpdateSelf: return await UpdateSelfAsync(command.Target == "previous", source);
             case CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.NavigateTab or CommandKind.FindInPage
@@ -1066,6 +1079,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 _claudeCts?.Cancel();
                 _claude.Reset();
                 _claudeCode.Reset();
+                NewConversation();
                 Reply("Started a new conversation.");
                 break;
             case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
@@ -1380,15 +1394,18 @@ public sealed partial class CommandCenter : Observable, IDisposable
             var notes = allowActions && said is null && !_settings.KeepMemoryHere ? await NotesForAsync(question) : [];
             cts.Token.ThrowIfCancellationRequested();
             if (notes.Count > 0) ShowUsed(notes, "Sent to Claude with your question");
+            bool acted = false;
             await (ViaClaudeCode ? _claudeCode : _claude).AskAsync(
-                question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
+                AfterReuse(allowActions && said is null) + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
                 Apps,
-                action => allowActions ? _ui.Invoke(() => RunTool(action, followUp: followUp)) : ActionsOff,
+                action => { acted = true; return allowActions ? _ui.Invoke(() => RunTool(action, followUp: followUp)) : ActionsOff; },
                 text => OnUi(() => entry.Text += text),
                 sentence => OnUi(() => _speaker.Say(sentence)),
                 cts.Token,
                 tokens => _tokens.Add(tokens, unsaved: ViaClaudeCode),
                 oneOff: !allowActions);
+            // Never a question about a page, or an answer that has something from memory in it.
+            if (allowActions && said is null && notes.Count == 0) await KeepAsync(question, entry.Text, "Claude", lasting: !acted);
             return "answered";
         }
         catch (ClaudeCodeException ex) { ClaudeFailed(entry, ex.Message); }

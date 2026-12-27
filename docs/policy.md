@@ -39,6 +39,7 @@ A user can also choose Restricted in Settings, with their own lists.
 | `AllowLocalModel` | DWORD 0 or 1 | If you disable this, VoiceDash does not use a language model on the PC. Otherwise users choose. |
 | `AllowPrivatePages` | DWORD 0 or 1 | If you disable this, questions about a web page never read pages on the PC itself or the local network. Otherwise users choose; it is off by default. |
 | `AllowLogHeardWords` | DWORD 0 or 1 | If you disable this, the words VoiceDash hears are never written to voice.log. Otherwise users choose; it is off by default. |
+| `AllowConversations` | DWORD 0 or 1 | If you disable this, VoiceDash never keeps the questions it is asked and their answers. If you enable it, users can turn that on, also in the Restricted profile. If you do not configure it, only users of the Developer profile can. It is off by default. |
 | `RequireWindowsHello` | DWORD 0 or 1 | If you enable this, a click on Approve also asks for Windows Hello. Otherwise users choose. |
 
 ## Lists

@@ -11,6 +11,9 @@ public sealed class AppSettings
     public int FollowUpSeconds { get; set; } = Core.FollowUp.DefaultSeconds;
     public bool SpeakReplies { get; set; } = true;
     public string? Voice { get; set; }
+    /// <summary>Keep the questions asked out loud, and their answers. Off until the user turns it on.</summary>
+    public bool SaveConversations { get; set; }
+    public int ConversationDays { get; set; } = Core.Conversations.DefaultDays;
     /// <summary>Where memory is kept. Null for the folder in VoiceDash's own.</summary>
     public string? MemoryFolder { get; set; }
     /// <summary>Only the local model may read memory; none of it goes to Claude.</summary>
@@ -79,6 +82,7 @@ public sealed class AppSettings
         LogHeardWords = LogHeardWords,
         ApproveWithHello = ApproveWithHello,
         HistoryDays = HistoryDays,
+        SaveConversations = SaveConversations,
         BlockedSites = BlockedSites,
         ApprovedApps = ApprovedApps,
         ApprovedSites = ApprovedSites,

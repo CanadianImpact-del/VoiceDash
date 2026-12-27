@@ -53,6 +53,12 @@
       <enabledValue><decimal value="1"/></enabledValue>
       <disabledValue><decimal value="0"/></disabledValue>
     </policy>
+    <policy name="AllowConversations" class="Machine" displayName="$(string.AllowConversations)" explainText="$(string.AllowConversations_Help)" key="Software\Policies\VoiceDash" valueName="AllowConversations">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <enabledValue><decimal value="1"/></enabledValue>
+      <disabledValue><decimal value="0"/></disabledValue>
+    </policy>
     <policy name="RequireWindowsHello" class="Machine" displayName="$(string.RequireWindowsHello)" explainText="$(string.RequireWindowsHello_Help)" key="Software\Policies\VoiceDash" valueName="RequireWindowsHello">
       <parentCategory ref="VoiceDash"/>
       <supportedOn ref="SUPPORTED_VoiceDash"/>
