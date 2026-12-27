@@ -25,6 +25,10 @@ public sealed class AppSettings
     public string LocalModelPath { get; set; } = "";
     /// <summary>The model is unloaded after this long without a question, to give the graphics memory back.</summary>
     public int LocalModelIdleMinutes { get; set; } = 5;
+    /// <summary>Let the local model look facts up in a copy of Wikipedia on this PC.</summary>
+    public bool LookUpEnabled { get; set; }
+    public string KiwixServePath { get; set; } = "";
+    public string WikipediaPath { get; set; } = "";
     /// <summary>Also write the words said to routing.log. Only here in the file, not in the Settings window.</summary>
     public bool RoutingLogWords { get; set; }
 

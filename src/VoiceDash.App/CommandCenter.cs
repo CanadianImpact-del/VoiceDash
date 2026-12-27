@@ -33,6 +33,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private bool ClaudeConfigured => ViaClaudeCode ? _claudeCode.IsConfigured : _claude.IsConfigured;
     private readonly WhisperTranscriber _whisper = new();
     private readonly LocalModelServer _local = new();
+    private readonly WikipediaServer _wikipedia = new();
     private readonly LocalRouter _router;
     private bool _askingLocal, _speechMadeRoom;
     private readonly AppConfigStore _store = new(AppPaths.Apps);
@@ -57,8 +58,9 @@ public sealed class CommandCenter : Observable, IDisposable
         _ui = ui;
         _settings = settings;
         _parser = new CommandParser(settings.WakeWord);
-        _router = new LocalRouter(_local);
-        _local.WarmUpPrompt = () => LocalRouter.SystemPrompt(Apps);
+        _router = new LocalRouter(_local, source: _wikipedia);
+        _local.WarmUp = () => _router.WarmUp(Apps);
+        _wikipedia.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
         _local.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
 
         _speaker = new Speaker();
@@ -251,6 +253,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
         _claude.Configure(_settings.ClaudeEnabled ? KeyStore.Load() : null);
         _claudeCode.Refresh();
+        _wikipedia.Configure(_settings.LocalModelEnabled && _settings.LookUpEnabled, _settings.KiwixServePath, _settings.WikipediaPath, _settings.LocalModelIdleMinutes);
         _local.Configure(_settings.LocalModelEnabled, _settings.LlamaServerPath, _settings.LocalModelPath, _settings.LocalModelIdleMinutes);
         _ = ShareGraphicsMemoryAsync();
         LoadApps();
@@ -655,7 +658,8 @@ public sealed class CommandCenter : Observable, IDisposable
                 break;
             case RouteKind.Answer:
                 Reply(decision.Text!);
-                LogRoute("local", clock.Elapsed, "answered", phrase);
+                if (decision.LookedUp) Log.Add(new LogEntry(Who.VoiceDash, "From the copy of Wikipedia on this PC.", spoken: false));
+                LogRoute("local", clock.Elapsed, decision.LookedUp ? "looked up" : "answered", phrase);
                 break;
             case RouteKind.Claude when decision.Reason == ClaudeReason.NotReady && !ClaudeReady && _local.State == LocalModelState.Loading:
                 Reply("The local model is still loading. Try again in a moment.");
@@ -1359,6 +1363,7 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         _claudeCts?.Cancel();
         _local.Dispose();
+        _wikipedia.Dispose();
         _runningTimer.Stop();
         _listener?.Dispose();
         _speaker.Dispose();

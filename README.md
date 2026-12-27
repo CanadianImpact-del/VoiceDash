@@ -28,6 +28,12 @@ VoiceDash can try a small model on your own PC before Claude, for phrases that a
 - While it's on, speech recognition uses only the quicker `base.en` model, to leave the graphics card's memory to the local model.
 - `%AppData%\VoiceDash\routing.log` gets a line per phrase: time, who handled it, how long it took, and the outcome. The words are left out unless you set `RoutingLogWords` to `true` in `settings.json`.
 
+### Looking facts up without the internet
+
+The local model can also answer from a copy of Wikipedia on your PC. Download [kiwix-tools](https://download.kiwix.org/release/kiwix-tools/) and a `.zim` file from [Kiwix](https://download.kiwix.org/zim/wikipedia/) (`wikipedia_en_all_mini` has the introduction of every article, about 13 GB), then set both paths in Settings › Local model.
+
+The model names the article to read, `kiwix-serve` finds it along with the best search matches, and the model answers only from those. If the answer isn't there, Claude gets the question. News, prices and "who is ... now" always go to Claude, because the copy is as old as its download.
+
 ### Is a big local model any good at coding?
 
 `scripts/test-local-coder.ps1 -LlamaServer <path> -Model <path>` gives a large model three small tasks in `src/VoiceDash.Core`, runs the tests on what it writes, and prints a verdict. Each task has its own temporary worktree and branch; nothing is pushed. It shows every change and asks before running a task's code (`-AutoRun` skips the question). `scripts/test-local-coder.selftest.ps1` checks the script itself without a model.

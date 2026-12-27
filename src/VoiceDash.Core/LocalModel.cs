@@ -20,7 +20,17 @@ public interface ILocalModel
     Task<string> CompleteAsync(string system, string phrase, JsonObject schema, CancellationToken ct);
 }
 
-public enum RouteKind { Tool, Answer, Claude }
+/// <summary>A question for the local model, with the shape its reply must have.</summary>
+public sealed record LocalRequest(string System, string Phrase, JsonObject Schema);
+
+public enum RouteKind
+{
+    Tool,
+    Answer,
+    Claude,
+    /// <summary>Text is the article to look in. The router follows it up itself and never returns it.</summary>
+    LookUp,
+}
 
 /// <summary>Why a phrase went to Claude.</summary>
 public enum ClaudeReason
@@ -42,20 +52,26 @@ public enum ClaudeReason
     BadArguments,
     /// <summary>The model said Claude should take it.</summary>
     Escalated,
+    /// <summary>Looked it up, but the answer wasn't there.</summary>
+    NotFound,
+    /// <summary>Looking it up failed or took too long.</summary>
+    LookUpFailed,
 }
 
 /// <summary>What to do with a phrase the parser didn't know.</summary>
 /// <param name="NeedsConfirmation">The action may only run after the user says yes.</param>
-public sealed record RouteDecision(RouteKind Kind, ActionTag? Action = null, string? Text = null, bool NeedsConfirmation = false, ClaudeReason Reason = ClaudeReason.None)
+/// <param name="LookedUp">The answer comes from the encyclopedia on this PC.</param>
+public sealed record RouteDecision(RouteKind Kind, ActionTag? Action = null, string? Text = null, bool NeedsConfirmation = false,
+    ClaudeReason Reason = ClaudeReason.None, bool LookedUp = false)
 {
     public static RouteDecision ToClaude(ClaudeReason reason) => new(RouteKind.Claude, Reason: reason);
 }
 
 /// <summary>
 /// Decides between the local model and Claude for phrases the parser doesn't know. The model may run one tool, answer
-/// simple chat, or pass; anything unexpected at all goes to Claude, so the local model can only ever save time.
+/// simple chat, look a fact up in the encyclopedia on this PC, or pass; anything unexpected at all goes to Claude, so the local model can only ever save time.
 /// </summary>
-public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
+public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null, ILookUpSource? source = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(6);
     public const int MaxPhraseLength = 400;
@@ -78,23 +94,58 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
             return RouteDecision.ToClaude(ClaudeReason.NotReady);
         }
 
+        bool canLookUp = source is { Enabled: true };
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(_timeout);
         string reply;
         try
         {
             // WaitAsync, so a model that ignores the token can't hold the user up either.
-            reply = await model.CompleteAsync(SystemPrompt(apps), phrase, ReplySchema(), limit.Token).WaitAsync(limit.Token);
+            reply = await model.CompleteAsync(SystemPrompt(apps, canLookUp), phrase, ReplySchema(canLookUp), limit.Token).WaitAsync(limit.Token);
         }
         catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (Exception) when (limit.IsCancellationRequested) { return RouteDecision.ToClaude(ClaudeReason.TimedOut); }
         catch (Exception) { return RouteDecision.ToClaude(ClaudeReason.ServerError); }
         ct.ThrowIfCancellationRequested();
-        return Read(reply);
+        var decision = Read(reply, canLookUp);
+        return decision.Kind == RouteKind.LookUp ? await LookUpAsync(decision.Text!, phrase, ct) : decision;
+    }
+
+    /// <summary>Finds passages about the topic and has the model answer from them, or say they don't have the answer.</summary>
+    private async Task<RouteDecision> LookUpAsync(string topic, string question, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(_timeout);
+        try
+        {
+            var passages = await source!.FindAsync(topic, question, limit.Token).WaitAsync(limit.Token);
+            if (passages.Count == 0) return RouteDecision.ToClaude(ClaudeReason.NotFound);
+            var reply = await model.CompleteAsync(LookUp.AnswerPrompt, LookUp.Question(question, passages), LookUp.AnswerSchema(), limit.Token).WaitAsync(limit.Token);
+            ct.ThrowIfCancellationRequested();
+            return LookUp.ReadAnswer(reply) is { } answer
+                ? new RouteDecision(RouteKind.Answer, Text: answer, LookedUp: true)
+                : RouteDecision.ToClaude(ClaudeReason.NotFound);
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+        catch (Exception) { return RouteDecision.ToClaude(ClaudeReason.LookUpFailed); }
+    }
+
+    /// <summary>
+    /// Questions to put to the model while it loads, one of each kind and size, so the first real ones aren't slow: the
+    /// graphics driver prepares itself for each, and the server remembers the instructions.
+    /// </summary>
+    public IReadOnlyList<LocalRequest> WarmUp(IReadOnlyList<AppEntry> apps)
+    {
+        bool canLookUp = source is { Enabled: true };
+        var route = new LocalRequest(SystemPrompt(apps, canLookUp), "hello", ReplySchema(canLookUp));
+        if (!canLookUp) return [route];
+        var filler = string.Concat(Enumerable.Repeat("The quick brown fox jumps over the lazy dog. ", LookUp.MaxPassageLength / 45));
+        var passages = Enumerable.Range(1, LookUp.MaxPassages).Select(i => new Passage($"Fox {i}", filler));
+        return [new LocalRequest(LookUp.AnswerPrompt, LookUp.Question("what does the fox jump over", passages), LookUp.AnswerSchema()), route];
     }
 
     /// <summary>Checks the reply again in full: the schema only shapes what the model writes, and an old server may ignore it.</summary>
-    public static RouteDecision Read(string? reply)
+    public static RouteDecision Read(string? reply, bool canLookUp = false)
     {
         try
         {
@@ -111,6 +162,12 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
                     return text.Length is 0 or > MaxAnswerLength
                         ? RouteDecision.ToClaude(ClaudeReason.BadReply)
                         : new RouteDecision(RouteKind.Answer, Text: text);
+
+                case "look_up" when canLookUp:
+                    var topic = Text(root, "topic")?.Trim() ?? "";
+                    return topic.Length is 0 or > ToolRegistry.MaxTargetLength || topic.Any(char.IsControl)
+                        ? RouteDecision.ToClaude(ClaudeReason.BadArguments)
+                        : new RouteDecision(RouteKind.LookUp, Text: topic);
 
                 case "tool":
                     if (ToolRegistry.Find(Text(root, "name")) is not { } tool) return RouteDecision.ToClaude(ClaudeReason.UnknownTool);
@@ -131,8 +188,8 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
             o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     }
 
-    /// <summary>One of: a tool with its own arguments, an answer, or escalate.</summary>
-    public static JsonObject ReplySchema()
+    /// <summary>One of: a tool with its own arguments, an answer, something to look up, or escalate.</summary>
+    public static JsonObject ReplySchema(bool canLookUp = false)
     {
         static JsonObject Const(string value) => new() { ["type"] = "string", ["enum"] = new JsonArray(value) };
         static JsonObject Shape(params (string Name, JsonNode Schema)[] parts)
@@ -148,6 +205,7 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
         foreach (var tool in ToolRegistry.All)
             choices.Add(Shape(("kind", Const("tool")), ("name", Const(tool.Name)), ("args", ToolRegistry.ArgumentSchema(tool))));
         choices.Add(Shape(("kind", Const("answer")), ("text", new JsonObject { ["type"] = "string" })));
+        if (canLookUp) choices.Add(Shape(("kind", Const("look_up")), ("topic", new JsonObject { ["type"] = "string" })));
         choices.Add(Shape(("kind", Const("escalate"))));
         return new JsonObject { ["oneOf"] = choices };
     }
@@ -162,22 +220,37 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
         ("another song", """{"kind":"tool","name":"spotify","args":{"target":"next"}}"""),
         ("does the store have a chess game", """{"kind":"tool","name":"store_search","args":{"target":"chess"}}"""),
         ("open word and then make a new tab", """{"kind":"escalate"}"""), // two actions
-        ("how old is the moon", """{"kind":"escalate"}"""),
+        ("what will the news say tomorrow", """{"kind":"escalate"}"""),
         ("hi there", """{"kind":"answer","text":"Hi! What can I do for you?"}"""),
     ];
 
-    /// <summary>The examples are real replies; tests check that they're valid.</summary>
-    public static IEnumerable<string> ExampleReplies => Examples.Select(e => e.Reply);
+    private static readonly (string Said, string Reply)[] FactExamples = [("how old is the moon", """{"kind":"escalate"}""")];
+    private static readonly (string Said, string Reply)[] LookUpExamples =
+    [
+        ("how old is the moon", """{"kind":"look_up","topic":"Moon"}"""),
+        ("which country won the 1966 world cup", """{"kind":"look_up","topic":"1966 FIFA World Cup"}"""),
+        ("who runs france these days", """{"kind":"escalate"}"""),
+        ("which laptop is best", """{"kind":"escalate"}"""),
+    ];
 
-    public static string SystemPrompt(IReadOnlyList<AppEntry> apps)
+    /// <summary>The examples are real replies; tests check that they're valid.</summary>
+    public static IEnumerable<string> ExampleReplies => Examples.Concat(FactExamples).Concat(LookUpExamples).Select(e => e.Reply);
+
+    public static string SystemPrompt(IReadOnlyList<AppEntry> apps, bool canLookUp = false)
     {
         var sb = new StringBuilder();
         sb.Append("You route phrases spoken to VoiceDash, a voice assistant on a Windows PC. Speech recognition may have misheard a word. ");
         sb.Append("Reply with exactly one JSON object, one of:\n");
         sb.Append("{\"kind\":\"tool\",\"name\":...,\"args\":{...}} when the user clearly asks for one of the actions below.\n");
         sb.Append("{\"kind\":\"answer\",\"text\":...} only for simple chat (hello, thank you, a joke) and for rewording text the user gives you. One or two short spoken sentences.\n");
+        if (canLookUp)
+        {
+            sb.Append("{\"kind\":\"look_up\",\"topic\":...} for a question about a lasting fact that an encyclopedia has: people, places, history, science, books, films. ");
+            sb.Append("topic is the title of the Wikipedia article most likely to state the answer.\n");
+        }
         sb.Append("{\"kind\":\"escalate\"} for everything else. A stronger assistant takes over.\n");
-        sb.Append("Always escalate: facts you may not know, news and current events, anything about today, maths, coding, advice, ");
+        sb.Append(canLookUp ? "Always escalate: who holds a job or a record now, prices, how to do something, comparisons, " : "Always escalate: facts you may not know, ");
+        sb.Append("news and current events, anything about today, maths, coding, advice, ");
         sb.Append("requests for more than one action, phrases that refer to something said earlier, and whenever you are unsure.\n");
         sb.Append("The actions are yours to use: never answer that you can't do one of them, or offer to do it. Use the tool, or escalate.\n\nActions:\n");
         foreach (var tool in ToolRegistry.All)
@@ -188,7 +261,7 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
             sb.Append($"- {tool.Name}: {tool.Description}{(args.Count > 0 ? " Args: " + string.Join(" ", args) : "")}\n");
         }
         sb.Append("\nExamples:\n");
-        foreach (var (said, reply) in Examples) sb.Append(said).Append(" -> ").Append(reply).Append('\n');
+        foreach (var (said, reply) in Examples.Concat(canLookUp ? LookUpExamples : FactExamples)) sb.Append(said).Append(" -> ").Append(reply).Append('\n');
         // The context is small, and an app list can be long.
         var names = string.Join(", ", apps.Select(a => a.Name));
         sb.Append("\nApps on the dashboard: ").Append(names.Length > 1500 ? names[..1500] : names).Append('.');

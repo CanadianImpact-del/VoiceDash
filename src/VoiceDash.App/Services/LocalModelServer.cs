@@ -45,8 +45,8 @@ public sealed class LocalModelServer : ILocalModel, IDisposable
     /// <summary>Something the user should know, in plain words. Raised on a background thread.</summary>
     public event Action<string>? Problem;
 
-    /// <summary>The instructions that will come with every phrase. Read once while loading, so the first phrase isn't slow.</summary>
-    public Func<string>? WarmUpPrompt { get; set; }
+    /// <summary>Questions to ask while loading, so the first real one isn't slow.</summary>
+    public Func<IReadOnlyList<LocalRequest>>? WarmUp { get; set; }
 
     public bool Enabled { get { lock (_sync) return _enabled; } }
     public bool Ready { get { lock (_sync) return _state == LocalModelState.Ready; } }
@@ -199,16 +199,19 @@ public sealed class LocalModelServer : ILocalModel, IDisposable
     }
 
     /// <summary>
-    /// Asks one question nobody sees. The graphics driver may compile programs for the first one (over half a minute, the first
+    /// Asks questions nobody sees. The graphics driver may compile programs for the first ones (over half a minute, the first
     /// time ever), and the server keeps the instructions it read. If it fails, the process is stopped and never becomes ready.
     /// </summary>
     private async Task WarmUpAsync(Process process, Uri address, Queue<string> tail, TimeSpan limit)
     {
-        if (WarmUpPrompt is not { } prompt) return;
+        if (WarmUp is not { } requests) return;
         string key;
         lock (_sync) key = _key;
         using var timeout = new CancellationTokenSource(limit > TimeSpan.Zero ? limit : TimeSpan.FromSeconds(1));
-        try { await PostAsync(address, key, prompt(), "hello", LocalRouter.ReplySchema(), timeout.Token); }
+        try
+        {
+            foreach (var r in requests()) await PostAsync(address, key, r.System, r.Phrase, r.Schema, timeout.Token);
+        }
         catch (Exception ex)
         {
             AppPaths.LogError("Warming up the local model", ex);

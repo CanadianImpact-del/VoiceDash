@@ -77,6 +77,17 @@
                             <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseModel_Click"/>
                             <TextBox x:Name="ModelPath"/>
                         </DockPanel>
+                        <CheckBox x:Name="LookUpEnabled" Content="Let it look facts up in a copy of Wikipedia on this PC" Margin="0,12,0,0"/>
+                        <Label Content="kiwix-serve.exe" Target="{Binding ElementName=KiwixPath}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseKiwix_Click"/>
+                            <TextBox x:Name="KiwixPath"/>
+                        </DockPanel>
+                        <Label Content="Wikipedia file (.zim)" Target="{Binding ElementName=WikipediaPath}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseWikipedia_Click"/>
+                            <TextBox x:Name="WikipediaPath"/>
+                        </DockPanel>
                         <Label Content="Unload after this many minutes without a question" Target="{Binding ElementName=IdleMinutes}" Margin="0,8,0,0"/>
                         <TextBox x:Name="IdleMinutes" Width="80" HorizontalAlignment="Left"/>
                         <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"

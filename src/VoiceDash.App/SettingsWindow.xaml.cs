@@ -38,6 +38,9 @@ public partial class SettingsWindow : Window
         LocalEnabled.IsChecked = settings.LocalModelEnabled;
         LlamaPath.Text = settings.LlamaServerPath;
         ModelPath.Text = settings.LocalModelPath;
+        LookUpEnabled.IsChecked = settings.LookUpEnabled;
+        KiwixPath.Text = settings.KiwixServePath;
+        WikipediaPath.Text = settings.WikipediaPath;
         IdleMinutes.Text = settings.LocalModelIdleMinutes.ToString();
         UpdateKeyStatus();
         // A voice previewed with Test voice goes back to the saved one if the window closes without saving.
@@ -64,6 +67,9 @@ public partial class SettingsWindow : Window
 
     private void BrowseLlama_Click(object sender, RoutedEventArgs e) => Browse(LlamaPath, "llama-server.exe|llama-server.exe|Programs|*.exe");
     private void BrowseModel_Click(object sender, RoutedEventArgs e) => Browse(ModelPath, "Models (*.gguf)|*.gguf");
+
+    private void BrowseKiwix_Click(object sender, RoutedEventArgs e) => Browse(KiwixPath, "kiwix-serve.exe|kiwix-serve.exe|Programs|*.exe");
+    private void BrowseWikipedia_Click(object sender, RoutedEventArgs e) => Browse(WikipediaPath, "Wikipedia (*.zim)|*.zim");
 
     private void Browse(System.Windows.Controls.TextBox box, string filter)
     {
@@ -109,6 +115,12 @@ public partial class SettingsWindow : Window
             MessageBox.Show(this, problem + " Fix it, or turn the local model off.", "Local model", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        var (kiwix, wikipedia) = (LocalModelServer.CleanPath(KiwixPath.Text), LocalModelServer.CleanPath(WikipediaPath.Text));
+        if (LocalEnabled.IsChecked == true && LookUpEnabled.IsChecked == true && WikipediaServer.PathProblem(kiwix, wikipedia) is { } missing)
+        {
+            MessageBox.Show(this, missing + " Fix it, or turn looking up off.", "Wikipedia", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         if (!int.TryParse(IdleMinutes.Text.Trim(), out var idle) || idle is < 1 or > LocalModelServer.MaxIdleMinutes)
         {
             MessageBox.Show(this, $"The minutes before unloading must be a number from 1 to {LocalModelServer.MaxIdleMinutes}.", "Local model",
@@ -138,6 +150,9 @@ public partial class SettingsWindow : Window
         _settings.LlamaServerPath = llama;
         _settings.LocalModelPath = model;
         _settings.LocalModelIdleMinutes = idle;
+        _settings.LookUpEnabled = LookUpEnabled.IsChecked == true;
+        _settings.KiwixServePath = kiwix;
+        _settings.WikipediaPath = wikipedia;
 
         try
         {
