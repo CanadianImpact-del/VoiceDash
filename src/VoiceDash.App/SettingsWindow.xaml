@@ -129,7 +129,7 @@
                         <Label Content="Sites whose pages never go to Claude, one per line" Target="{Binding ElementName=BlockedSites}"/>
                         <TextBox x:Name="BlockedSites" AcceptsReturn="True" MinLines="3" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
                         <CheckBox x:Name="ReadPrivatePages" Content="Let page questions read pages on this PC and my own network" Margin="0,10,0,0"/>
-                        <CheckBox x:Name="LogHeardWords" Content="Write down the words it hears in voice.log, to find out why something was misunderstood"/>
+                        <CheckBox x:Name="LogHeardWords" Content="Write the words it hears to voice.log, to look into mistakes"/>
                         <Label Content="Keep the history for this many days" Target="{Binding ElementName=HistoryDays}" Margin="0,8,0,0"/>
                         <TextBox x:Name="HistoryDays" Width="80" HorizontalAlignment="Left"/>
                         <Button Content="Delete my data…" HorizontalAlignment="Left" Margin="0,12,0,0" Click="DeleteData_Click"/>
