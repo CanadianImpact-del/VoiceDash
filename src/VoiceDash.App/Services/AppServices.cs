@@ -18,6 +18,14 @@ public interface ISpeaker : IDisposable
     Task WaitUntilReadyAsync();
     void Say(string? text);
     void StopAll();
+    /// <summary>The user's own list: a word, and how to write it so it sounds right.</summary>
+    void SetPronunciations(IReadOnlyDictionary<string, string> list);
+    /// <summary>Gets a voice ready next to the chosen one. EndCompare lets go of the others.</summary>
+    Task PrepareToCompareAsync(string voice, CancellationToken ct);
+    /// <summary>Says something in one voice, without falling back. Null when it was stopped or failed.</summary>
+    Task<VoiceMeasure?> PlayAsync(string voice, string text);
+    (long Memory, TimeSpan Processor)? Usage(string voice);
+    void EndCompare(string? voice);
 }
 
 public interface IMicrophone : IDisposable
@@ -133,6 +141,8 @@ public sealed class AppServices
     public TimeProvider Clock { get; init; } = TimeProvider.System;
     /// <summary>How long the final words show before they're carried out.</summary>
     public TimeSpan SendDelay { get; init; } = TimeSpan.FromMilliseconds(700);
+    /// <summary>How long the microphone waits after the voice stops, so its tail isn't heard.</summary>
+    public TimeSpan AfterSpeaking { get; init; } = TimeSpan.FromMilliseconds(400);
     /// <summary>City, "tomorrow" and so on -> a report, or null when there's no such place.</summary>
     public Func<string, string?, CancellationToken, Task<string?>> Weather { get; init; } = WeatherService.ReportAsync;
     /// <summary>Windows Hello: null when it was the user, otherwise why not.</summary>

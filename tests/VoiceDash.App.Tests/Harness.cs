@@ -36,7 +36,15 @@ internal static class TestData
     public static void Clear()
     {
         Assert.Equal(Folder, AppPaths.Folder); // never the user's data
-        foreach (var file in Directory.EnumerateFiles(Folder)) File.Delete(file);
+        foreach (var file in Directory.EnumerateFiles(Folder)) Delete(file);
+    }
+
+    /// <summary>A virus scanner may hold a new file for a moment. One that VoiceDash itself doesn't let go of still fails.</summary>
+    private static void Delete(string file)
+    {
+        for (int i = 0; ; i++)
+            try { File.Delete(file); return; }
+            catch (IOException) when (i < 30) { Thread.Sleep(100); }
     }
 }
 
@@ -65,6 +73,13 @@ internal sealed class FakeSpeaker : ISpeaker
     /// <summary>Everything said so far was spoken out loud, from beginning to end.</summary>
     public void Speak() { IsSpeaking = true; Started?.Invoke(); IsSpeaking = false; Finished?.Invoke(); }
     public void StopAll() => Stops++;
+    public IReadOnlyDictionary<string, string> Pronunciations = new Dictionary<string, string>();
+    public void SetPronunciations(IReadOnlyDictionary<string, string> list) => Pronunciations = list;
+    public Task PrepareToCompareAsync(string voice, CancellationToken ct) => Task.CompletedTask;
+    public Task<VoiceMeasure?> PlayAsync(string voice, string text) { Said.Add($"{voice}: {text}"); return Task.FromResult<VoiceMeasure?>(new(TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3))); }
+    public (long Memory, TimeSpan Processor)? Usage(string voice) => null;
+    public string? Compared;
+    public void EndCompare(string? voice) => Compared = voice;
     public void Dispose() { }
 }
 
@@ -290,6 +305,8 @@ internal sealed class Rig : IDisposable
     public FakeWindows Windows { get; } = new();
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
+    /// <summary>The real pause is 400 ms, which a test needs when a model answers: the made-up voice only speaks once told to.</summary>
+    public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20);
     public string? HelloProblem;
     public int HelloAsked;
     public PageFetcher Pages { get; init; } = new();
@@ -350,6 +367,7 @@ internal sealed class Rig : IDisposable
         Clock = Clock,
         Windows = Windows,
         SendDelay = TimeSpan.FromMilliseconds(20),
+        AfterSpeaking = AfterSpeaking,
         Weather = (city, _, _) => Weather(city),
         Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },
     });
@@ -376,7 +394,7 @@ internal sealed class Rig : IDisposable
     public async Task Say(string text) { Mic.Say(text); await Idle(200); }
 
     /// <summary>Lets VoiceDash's voice finish, and waits for the pause after it.</summary>
-    public async Task Spoken() { Speaker.Speak(); await Idle(600); }
+    public async Task Spoken() { Speaker.Speak(); await Idle(120); for (int i = 0; i < 8 && !Center.FollowUpOpen; i++) await Idle(80); }
 
     public IEnumerable<string> Texts => Center.Log.Select(e => e.Text);
     public string Last => Center.Log.LastOrDefault()?.Text ?? "";

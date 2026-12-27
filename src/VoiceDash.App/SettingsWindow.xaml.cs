@@ -29,6 +29,7 @@ public partial class SettingsWindow : Window
         VoiceBox.SelectedItem = settings.Voice is not null && center.Voices.Contains(settings.Voice) ? settings.Voice : center.Voices.FirstOrDefault();
         RateSlider.Value = settings.Rate;
         VolumeSlider.Value = settings.Volume;
+        Pronunciations.Text = string.Join(Environment.NewLine, settings.Pronunciations);
         ViaCode.IsChecked = settings.ClaudeVia != "api";
         ViaApi.IsChecked = settings.ClaudeVia == "api";
         var exe = ClaudeCodeAssistant.Find();
@@ -173,6 +174,19 @@ public partial class SettingsWindow : Window
             all ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
+    private void VoiceBox_Changed(object sender, SelectionChangedEventArgs e) => VoiceNote.Text = LocalVoice.Find(VoiceBox.SelectedItem as string) is not { } voice ? ""
+        : (LocalSpeechEngine.Missing(voice) is > 0 and var missing ? $"Downloads {missing / 1_000_000} MB once when you test or save it. " : "Downloaded. ") +
+          $"Speaks on this PC's processor and uses about {(voice.Engine == LocalSpeech.Pocket ? "650" : "750")} MB of memory while it's the chosen voice.";
+
+    private void CompareVoices_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new CompareVoicesWindow(_center.Speaker, _settings.Voice) { Owner = this };
+        window.ShowDialog();
+        if (window.Picked is not { } picked) return;
+        _center.ChooseVoice(picked);
+        VoiceBox.SelectedItem = picked;
+    }
+
     private void TestVoice_Click(object sender, RoutedEventArgs e)
     {
         // Preview with what's on screen, without saving.
@@ -259,6 +273,7 @@ public partial class SettingsWindow : Window
         _settings.Voice = VoiceBox.SelectedItem as string;
         _settings.Rate = (int)RateSlider.Value;
         _settings.Volume = (int)VolumeSlider.Value;
+        _settings.Pronunciations = [.. Lines(Pronunciations)];
         if (ClaudeEnabled.IsEnabled) _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;
         _settings.ClaudeVia = ViaApi.IsChecked == true ? "api" : "code";
         _settings.StartMinimized = StartMinimized.IsChecked == true;

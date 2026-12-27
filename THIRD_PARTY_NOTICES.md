@@ -16,11 +16,12 @@ themselves on 27 December 2026. These are facts to decide with, not legal advice
 | **piper-tts 1.9.2**, for the Mike voice | GPL-3.0-or-later: **copyleft** |
 | **Microsoft.Windows.SDK.NET.dll** | Not open source: Microsoft's Windows SDK license, which has its own terms for passing files on |
 
-The **Mike** voice, the default, is the only natural voice here without such a question about its data (CC0, also its base
-model). It needs `piper-tts`, though. In the Restricted profile Mike isn't available and **Lessac becomes the default**; the
+Of the Piper voices, only **Mike**, the default, has no such question about its data (CC0, also its base model). It needs
+`piper-tts`, though. The Pocket TTS and Kokoro voices have none either. CC BY 4.0 asks for the names of the makers, which are
+in the tables below. In the Restricted profile Mike isn't available and **Lessac becomes the default**; the
 voices that come with Windows are the alternative there.
 
-None of the voices, Piper or `piper-tts` are in VoiceDash's installer or repository. VoiceDash downloads them from their
+None of the voices, Piper, `piper-tts` or the native part of sherpa-onnx are in VoiceDash's installer or repository. VoiceDash downloads them from their
 publishers to the user's PC when they're first needed, and runs Piper as a separate program.
 
 The Piper voices repository as a whole says MIT. The model cards of the single voices say what's in the table.
@@ -38,6 +39,7 @@ The Piper voices repository as a whole says MIT. The model cards of the single v
 | NAudio.Core, NAudio.WinMM | 2.2.1 | MIT |
 | SQLite3MC.PCLRaw (bundle, lib and provider), with SQLite3 Multiple Ciphers | 2.8.0 | MIT. SQLite itself is in the public domain |
 | SQLitePCLRaw.core | 3.0.2 | Apache-2.0 |
+| org.k2fsa.sherpa.onnx, only its .NET part | 2.0.4 | Apache-2.0 |
 | System.Numerics.Tensors | 9.0.0 | MIT |
 | System.Speech | 10.0.16 | MIT |
 | Velopack, with its installer and updater | 1.2.161 | MIT |
@@ -51,6 +53,11 @@ The exact list of a release is its SBOM, the `.cdx.json` file.
 | --- | --- | --- |
 | Whisper speech models `base.en`, `medium.en` | OpenAI's, converted by Whisper.net (tag v5) | MIT |
 | Silero VAD | 5.1.2 | MIT |
+| sherpa-onnx, the speech program for Pocket TTS and Kokoro, with ONNX Runtime | 2.0.4 | Apache-2.0; ONNX Runtime MIT. It has no eSpeak NG |
+| Pocket TTS, by Kyutai | sherpa-onnx's conversion of 26 January 2026 | CC BY 4.0 |
+| Pocket TTS voices Fern, Isla and Ivy: recordings by Alba MacKenna, in `kyutai/tts-voices` | commit 323332d | CC BY 4.0 |
+| Pocket TTS voices Nora, Theo and Will: recordings p339, p360 and p259 of the CSTR VCTK corpus, noise removed by Kyutai | commit 323332d | CC BY 4.0 |
+| Kokoro 82M with its voices and word lists | 1.0 | Apache-2.0 |
 | Piper program | 2023.11.14-2 | MIT; contains eSpeak NG (GPL-3.0) and ONNX Runtime (MIT) |
 | Voice: Mike | December 2026 | Data CC0; base model CC0 |
 | Voice: Lessac | v1.0.0 | Data under the Blizzard 2013 research license |

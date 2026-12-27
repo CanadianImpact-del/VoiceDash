@@ -1,6 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Threading.Channels;
 using Microsoft.Data.Sqlite;
 
 namespace VoiceDash.Core;
@@ -35,8 +35,8 @@ public sealed class Database : IDisposable
     private readonly IDatabaseKey _key;
     private readonly Action<Exception> _fault;
     private readonly Action<string>? _step;
-    private readonly Channel<Action> _work = Channel.CreateUnbounded<Action>(new() { SingleReader = true });
-    private readonly Task _worker;
+    private readonly BlockingCollection<Action> _work = [];
+    private readonly Thread _worker;
     private SqliteConnection? _db;
     private bool _told;
 
@@ -48,7 +48,9 @@ public sealed class Database : IDisposable
         _key = key;
         _fault = fault;
         _step = step;
-        _worker = Task.Run(async () => { await foreach (var work in _work.Reader.ReadAllAsync()) work(); _db?.Dispose(); });
+        // A thread of its own, so that closing never has to wait for one of the shared ones to be free.
+        _worker = new Thread(() => { foreach (var work in _work.GetConsumingEnumerable()) work(); _db?.Dispose(); }) { IsBackground = true, Name = "Database" };
+        _worker.Start();
     }
 
     /// <summary>True when the database is there but can't be opened. Nothing is stored until <see cref="StartFreshAsync"/>.</summary>
@@ -84,7 +86,8 @@ public sealed class Database : IDisposable
     private Task<T> Queue<T>(Func<T> work, T otherwise)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_work.Writer.TryWrite(() => done.TrySetResult(work()))) done.TrySetResult(otherwise); // after Dispose
+        try { _work.Add(() => done.TrySetResult(work())); }
+        catch (InvalidOperationException) { done.TrySetResult(otherwise); } // after Dispose
         return done.Task;
     }
 
@@ -276,7 +279,7 @@ public sealed class Database : IDisposable
 
     public void Dispose()
     {
-        _work.Writer.TryComplete();
-        _worker.Wait(TimeSpan.FromSeconds(3));
+        _work.CompleteAdding();
+        _worker.Join(TimeSpan.FromSeconds(10)); // the last writes; on a busy disk they can take a while
     }
 }

@@ -56,7 +56,7 @@ string[] notForIt = [.. soundsLikeIt, .. otherTalk];
 
 using var piper = new PiperVoice();
 var voices = NaturalVoice.All.Where(v => !v.NewFormat).Take(quick ? 1 : 3).ToList();
-foreach (var voice in voices) await piper.UseAsync(voice, 0, 0, () => Console.WriteLine($"Downloading {voice.Name}…"));
+foreach (var voice in voices) await piper.UseAsync(voice, 0, () => Console.WriteLine($"Downloading {voice.Name}…"));
 
 using var whisper = new WhisperTranscriber();
 await whisper.InitializeAsync(() => Console.WriteLine("Downloading the speech model…"), default);

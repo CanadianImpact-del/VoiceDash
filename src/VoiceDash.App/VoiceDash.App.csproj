@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -40,6 +40,17 @@
     <PackageReference Include="Anthropic" Version="13.25.0" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <!-- Speech with Pocket TTS and Kokoro. Its own program files are downloaded when such a voice is picked (Downloads.cs), so they stay out here. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-arm64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-x64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-arm64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-x64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-arm64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-x64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-arm64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x86" Version="2.0.4" ExcludeAssets="all" />
     <PackageReference Include="System.Speech" Version="10.0.16" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <!-- Not 1.9: recognition took 0.95 s a phrase instead of 0.27 s on an RTX 3050 (tools/SpeechCheck, December 2026). -->

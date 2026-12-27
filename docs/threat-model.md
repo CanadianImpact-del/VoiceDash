@@ -31,7 +31,8 @@ VoiceDash program itself with its updates.
 - A PC that's already taken over, or an attacker who's an administrator.
 - What Claude Code does once you approve its plan. It's a separate program that changes code with your rights. Read what
   it wants to do.
-- What the local model server, Kiwix or Piper do as programs. VoiceDash starts them for itself on this PC only. The Python
+- What the local model server, Kiwix, Piper or the speech program (sherpa-onnx) do as programs. VoiceDash starts them for itself
+  on this PC only; the last one runs in a process of its own that ends with VoiceDash. The Python
   packages for the Mike voice run with your rights.
 - Old parts: NAudio 2.2.1 and Whisper.net 1.8.1 aren't the newest. Neither has a known security problem as of December 2026.
 

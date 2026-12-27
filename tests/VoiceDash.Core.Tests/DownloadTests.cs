@@ -205,11 +205,11 @@ public sealed class DownloadTests : IDisposable
     [Fact]
     public void Every_download_is_pinned()
     {
-        Assert.Equal(16, Downloads.All.Count());
+        Assert.Equal(35, Downloads.All.Count());
         foreach (var item in Downloads.All)
         {
             Assert.StartsWith("https://", item.Url);
-            Assert.Matches("/(?:[0-9a-f]{40}|releases/download/[^/]+)/", item.Url); // a commit, or a named release: never a branch
+            Assert.Matches("/(?:[0-9a-f]{40}|releases/download/[^/]+|org.k2fsa.sherpa.onnx.runtime.win-x64/[0-9.]+)/", item.Url); // a commit, a named release, or a package version, which nuget.org never changes: never a branch
             Assert.Matches("^[0-9a-f]{64}$", item.Sha256);
             Assert.InRange(item.Size, 1, 1_000_000_000);
         }

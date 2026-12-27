@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Media;
 using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
@@ -32,9 +30,9 @@ public sealed record NaturalVoice(string Name, string Id, bool NewFormat = false
 
 /// <summary>
 /// Runs piper.exe once per voice and keeps it running: each sentence goes in on standard input and comes back
-/// as a WAV file, which is played in order. About 0.15 s per sentence after a 2 s start.
+/// as a WAV file. About 0.15 s per sentence after a 2 s start.
 /// </summary>
-public sealed class PiperVoice : IDisposable
+public sealed class PiperVoice : ISpeechEngine
 {
     private static readonly string PiperExe = Path.Combine(AppPaths.Folder, "piper", "piper.exe");
     private static readonly string VoicesFolder = Path.Combine(AppPaths.Folder, "voices");
@@ -85,24 +83,15 @@ public sealed class PiperVoice : IDisposable
         """;
     private static readonly SemaphoreSlim DownloadGate = new(1, 1);
 
-    private readonly BlockingCollection<(string Text, int Generation)> _queue = new();
-    private readonly SoundPlayer _player = new();
-    private readonly Thread _worker;
     private readonly object _lock = new();
     private Process? _process;
-    private int _generation, _volume = 100, _rate;
+    private int _rate;
 
-    /// <summary>Called once for every sentence passed to Say, after it played or was dropped.</summary>
-    public event Action? SentenceDone;
+    public string Name => "Piper";
+    public IReadOnlyList<string> Voices => [.. NaturalVoice.Available.Select(v => v.Name)];
 
     public NaturalVoice? Voice { get; private set; }
     public bool Ready { get; private set; }
-
-    public PiperVoice()
-    {
-        _worker = new Thread(Work) { IsBackground = true, Name = "Piper speech" };
-        _worker.Start();
-    }
 
     private static string PiperFolder => Path.GetDirectoryName(PiperExe)!;
 
@@ -113,10 +102,15 @@ public sealed class PiperVoice : IDisposable
 
     private static string ModelPath(NaturalVoice voice) => Path.Combine(VoicesFolder, voice.Id + ".onnx");
 
-    /// <summary>Downloads Piper and the voice if needed (about 80 MB the first time), then starts it.</summary>
-    public async Task UseAsync(NaturalVoice voice, int rate, int volume, Action downloading)
+    public Task PrepareAsync(string name, int rate, Action<string> notice, CancellationToken ct)
     {
-        _volume = volume;
+        var voice = NaturalVoice.Find(name) ?? NaturalVoice.Default;
+        return UseAsync(voice, rate, () => notice($"Downloading the {voice.Name.Split(' ')[0]} voice (about 80 MB, one time). I'll use the Windows voice until it's ready."));
+    }
+
+    /// <summary>Downloads Piper and the voice if needed (about 80 MB the first time), then starts it.</summary>
+    public async Task UseAsync(NaturalVoice voice, int rate, Action downloading)
+    {
         lock (_lock)
             if (Voice == voice && _rate == rate && Ready && _process is { HasExited: false }) return; // already running as asked
 
@@ -127,8 +121,6 @@ public sealed class PiperVoice : IDisposable
         }
         Restart(voice, rate);
     }
-
-    public void SetVolume(int volume) => _volume = Math.Clamp(volume, 0, 100);
 
     private static async Task DownloadAsync(NaturalVoice voice)
     {
@@ -271,58 +263,35 @@ public sealed class PiperVoice : IDisposable
         }
     }
 
-    /// <summary>Stops Piper to free its memory (a Windows voice was chosen).</summary>
+    /// <summary>Stops Piper to free its memory.</summary>
     public void Unload()
     {
-        StopAll();
         lock (_lock) { StopProcess(); Ready = false; Voice = null; }
     }
 
-    public void Say(string text)
+    public void Speak(string text, Action<AudioPart> sound, CancellationToken ct)
     {
-        // One sentence per line on Piper's input.
-        var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        _queue.Add((line, Volatile.Read(ref _generation)));
-    }
-
-    public void StopAll()
-    {
-        Interlocked.Increment(ref _generation); // queued sentences are dropped
-        try { _player.Stop(); } catch (InvalidOperationException) { }
-    }
-
-    private void Work()
-    {
-        foreach (var (text, generation) in _queue.GetConsumingEnumerable())
+        try
         {
-            try
-            {
-                if (generation != Volatile.Read(ref _generation) || text.Length == 0) continue;
-                var wav = Synthesize(text);
-                if (wav is null || generation != Volatile.Read(ref _generation)) continue;
-                WavAudio.ScaleVolume(wav, _volume);
-                using var stream = new MemoryStream(wav);
-                _player.Stream = stream;
-                _player.PlaySync();
-            }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or FormatException or TimeoutException)
-            {
-                AppPaths.LogError("Speaking with Piper", ex);
-                lock (_lock) { Ready = false; StopProcess(); }
-            }
-            finally
-            {
-                SentenceDone?.Invoke();
-            }
+            // One sentence per line on Piper's input.
+            var wav = Synthesize(string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+            ct.ThrowIfCancellationRequested();
+            var (samples, rate) = WavAudio.Read(wav);
+            sound(new AudioPart(samples, rate));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Unload();
+            throw;
         }
     }
 
-    private byte[]? Synthesize(string text)
+    private byte[] Synthesize(string text)
     {
         Process process;
         lock (_lock)
         {
-            if (_process is not { HasExited: false } p) { Ready = false; return null; }
+            if (_process is not { HasExited: false } p) throw new InvalidOperationException("Piper isn't running.");
             process = p;
         }
         process.StandardInput.WriteLine(text);
@@ -330,7 +299,7 @@ public sealed class PiperVoice : IDisposable
         var read = process.StandardOutput.ReadLineAsync();
         if (!read.Wait(TimeSpan.FromSeconds(20))) throw new TimeoutException("Piper didn't answer.");
         var path = read.Result;
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) throw new IOException("Piper made no sound file.");
         try { return File.ReadAllBytes(path); }
         finally { try { File.Delete(path); } catch (IOException) { } }
     }
@@ -351,13 +320,7 @@ public sealed class PiperVoice : IDisposable
         _process = null;
     }
 
-    public void Dispose()
-    {
-        StopAll();
-        _queue.CompleteAdding();
-        lock (_lock) StopProcess();
-        _player.Dispose();
-    }
+    public void Dispose() => Unload();
 }
 
 /// <summary>A voice setup problem to show the user as is.</summary>

@@ -15,6 +15,10 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - After a spoken answer you can ask a follow-up without the wake word for a few seconds. Only questions, pausing, turning the
   volume down and muting work then. The notice at the first start explains it, so it's shown again.
 - Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
+- Much more natural voices, made entirely on this PC: Pocket TTS and Kokoro. Settings has a page that plays the same replies in
+  three voices without saying which is which. Your voice stays what it is until you pick another. If a voice can't keep up,
+  VoiceDash goes back to Piper or Windows and says so once.
+- Times, dates, prices, units and versions are read out the way people say them, and you can list names a voice gets wrong.
 - VoiceDash says once when the microphone is muted, turned down or very quiet. It never changes it.
 - A history of what VoiceDash did, without your words, in `history.db`. It replaces `routing.log`. The file is encrypted, and
   one from an earlier version is moved across.
@@ -38,4 +42,5 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 ### Fixed
 
 - VoiceDash starts on a PC without a sound device.
+- Closing VoiceDash waits for the last things to be written, also when the PC is busy.
 - No voice is downloaded while spoken replies are off.

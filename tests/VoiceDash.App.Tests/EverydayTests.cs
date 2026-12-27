@@ -3,10 +3,8 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App.Tests;
 
-public class EverydayTests
+public class FollowUpWindowTests
 {
-    // ---------- follow-ups ----------
-
     [Fact]
     public void A_question_after_an_answer_needs_no_wake_word() => Rig.Run(async rig =>
     {
@@ -25,7 +23,7 @@ public class EverydayTests
         Assert.False(rig.Center.FollowUpOpen);
         await rig.Spoken();
         Assert.True(rig.Center.FollowUpOpen); // the answer opens it again
-    });
+    }, rig => rig.AfterSpeaking = TimeSpan.FromMilliseconds(400));
 
     [Theory]
     [InlineData("open notepad")]
@@ -145,7 +143,10 @@ public class EverydayTests
         await rig.Spoken();
         Assert.False(rig.Center.FollowUpOpen);
     });
+}
 
+public class EverydayTests
+{
     // ---------- timers and reminders ----------
 
     [Fact]

@@ -76,6 +76,24 @@ public sealed class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task Closes_even_when_every_shared_thread_is_busy()
+    {
+        var folder = Directory.CreateTempSubdirectory("vd-busy").FullName;
+        using var release = new ManualResetEventSlim();
+        var busy = Enumerable.Range(0, 200).Select(_ => Task.Run(release.Wait)).ToArray();
+        try
+        {
+            var path = Path.Combine(folder, "a.db");
+            var db = new Database(path, new MemoryKey(), _ => { });
+            db.Write(c => Database.Run(c, "CREATE TABLE t (a)"));
+            db.Dispose();
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // written, and let go of
+        }
+        finally { release.Set(); await Task.WhenAll(busy); }
+        Directory.Delete(folder, recursive: true);
+    }
+
+    [Fact]
     public void Only_one_SQLite_is_there() =>
         Assert.Empty(Directory.EnumerateFiles(AppContext.BaseDirectory, "*e_sqlite3*", SearchOption.AllDirectories));
 

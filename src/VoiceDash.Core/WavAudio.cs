@@ -14,10 +14,48 @@ public static class WavAudio
     /// <exception cref="FormatException">Not a PCM WAV file.</exception>
     public static byte[] ToWhisperFormat(byte[] wav, double minSeconds = 1.5)
     {
+        var (mono, rate, asIs) = Decode(wav);
+        int frames = mono.Length;
+
+        // Resample (linear) to 16 kHz.
+        int outFrames = rate == WhisperRate ? frames : (int)((long)frames * WhisperRate / rate);
+        int minFrames = (int)(minSeconds * WhisperRate);
+        int total = Math.Max(outFrames, minFrames);
+        var output = new byte[44 + total * 2];
+        WriteHeader(output, total);
+        if (asIs is { } same)
+        {
+            wav.AsSpan(same, frames * 2).CopyTo(output.AsSpan(44)); // already the right format: copy exactly
+            return output;
+        }
+        for (int i = 0; i < outFrames; i++)
+        {
+            float sample;
+            if (rate == WhisperRate) sample = mono[i];
+            else
+            {
+                double pos = (double)i * rate / WhisperRate;
+                int i0 = (int)pos;
+                int i1 = Math.Min(i0 + 1, frames - 1);
+                double t = pos - i0;
+                sample = (float)(mono[i0] * (1 - t) + mono[i1] * t);
+            }
+            short s = (short)Math.Clamp(Math.Round(sample * 32767f), short.MinValue, short.MaxValue);
+            BinaryPrimitives.WriteInt16LittleEndian(output.AsSpan(44 + i * 2), s);
+        }
+        return output; // the padding is already zeros (silence)
+    }
+
+    /// <summary>The samples of a PCM WAV, from -1 to 1, its channels mixed into one.</summary>
+    /// <exception cref="FormatException">Not a PCM WAV file.</exception>
+    public static (float[] Samples, int Rate) Read(byte[] wav) => Decode(wav) is var (mono, rate, _) ? (mono, rate) : default;
+
+    /// <summary>AsIs: where the samples begin, when they're what Whisper wants already.</summary>
+    private static (float[] Mono, int Rate, int? AsIs) Decode(byte[] wav)
+    {
         var (channels, rate, bits, offset, length) = Parse(wav);
         ReadOnlySpan<byte> data = wav.AsSpan(offset, length);
 
-        // Decode to mono floats.
         int bytesPerSample = bits / 8;
         int frames = data.Length / (bytesPerSample * channels);
         var mono = new float[frames];
@@ -37,34 +75,7 @@ public static class WavAudio
             }
             mono[f] = sum / channels;
         }
-
-        // Resample (linear) to 16 kHz.
-        int outFrames = rate == WhisperRate ? frames : (int)((long)frames * WhisperRate / rate);
-        int minFrames = (int)(minSeconds * WhisperRate);
-        int total = Math.Max(outFrames, minFrames);
-        var output = new byte[44 + total * 2];
-        WriteHeader(output, total);
-        if (channels == 1 && rate == WhisperRate && bits == 16)
-        {
-            data[..(frames * 2)].CopyTo(output.AsSpan(44)); // already the right format: copy exactly
-            return output;
-        }
-        for (int i = 0; i < outFrames; i++)
-        {
-            float sample;
-            if (rate == WhisperRate) sample = mono[i];
-            else
-            {
-                double pos = (double)i * rate / WhisperRate;
-                int i0 = (int)pos;
-                int i1 = Math.Min(i0 + 1, frames - 1);
-                double t = pos - i0;
-                sample = (float)(mono[i0] * (1 - t) + mono[i1] * t);
-            }
-            short s = (short)Math.Clamp(Math.Round(sample * 32767f), short.MinValue, short.MaxValue);
-            BinaryPrimitives.WriteInt16LittleEndian(output.AsSpan(44 + i * 2), s);
-        }
-        return output; // the padding is already zeros (silence)
+        return (mono, rate, channels == 1 && rate == WhisperRate && bits == 16 ? offset : null);
     }
 
     /// <summary>

@@ -32,15 +32,19 @@
                     <StackPanel>
                         <DockPanel Margin="0,0,0,10">
                             <Button DockPanel.Dock="Right" Content="Test voice" Click="TestVoice_Click"/>
+                            <Button DockPanel.Dock="Right" Content="Compare voices…" Margin="0,0,8,0" Click="CompareVoices_Click"/>
                             <TextBlock Text="Spoken replies" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
                         </DockPanel>
                         <CheckBox x:Name="SpeakReplies" Content="Speak replies out loud (they always show as text too)"/>
                         <Label Content="Voice" Target="{Binding ElementName=VoiceBox}" Margin="0,8,0,0"/>
-                        <ComboBox x:Name="VoiceBox" Width="300" HorizontalAlignment="Left" MinHeight="34"/>
+                        <ComboBox x:Name="VoiceBox" Width="420" HorizontalAlignment="Left" MinHeight="34" SelectionChanged="VoiceBox_Changed"/>
+                        <TextBlock x:Name="VoiceNote" Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         <Label Content="Speed" Target="{Binding ElementName=RateSlider}" Margin="0,10,0,0"/>
                         <Slider x:Name="RateSlider" Minimum="-10" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"/>
                         <Label Content="Volume" Target="{Binding ElementName=VolumeSlider}" Margin="0,10,0,0"/>
                         <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100"/>
+                        <Label Content="Names and places the voice gets wrong, one per line, like: Siobhan = Shi vawn" Target="{Binding ElementName=Pronunciations}" Margin="0,10,0,0"/>
+                        <TextBox x:Name="Pronunciations" AcceptsReturn="True" MinLines="2" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
                     </StackPanel>
                 </Border>
 

@@ -86,6 +86,7 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 - `tests/VoiceDash.Core.Tests`, `tests/VoiceDash.App.Tests`: the tests. The App tests run a whole VoiceDash with a made-up PC
   around it, and one opens the real window with a data folder of its own. `tests/FakeClaude` stands in for Claude Code.
 - `tools/SpeechCheck`: measures word accuracy and missed and false wake-ups. See the top of its `Program.cs`.
+- `tools/VoiceCheck`: measures how soon and how fast each voice speaks on your PC, and which words are hard to understand.
 - `policy`: templates for Group Policy and Intune.
 - `scripts`: new branches, coverage, package checks, building the installer, and trying a local model on coding.
 - `.github/workflows`: CI, CodeQL, the monthly speech check, releases, and making a test branch.

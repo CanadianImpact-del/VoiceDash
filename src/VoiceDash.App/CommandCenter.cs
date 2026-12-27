@@ -109,7 +109,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _confirmTimer.Tick += (_, _) => ExpireConfirmation();
         _runningTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _runningTimer.Tick += (_, _) => { RefreshRunning(); if (_policy != Policies.Fingerprint()) ApplySettings(); };
-        _resumeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _resumeTimer = new DispatcherTimer { Interval = _services.AfterSpeaking };
         _resumeTimer.Tick += (_, _) => { _resumeTimer.Stop(); ResumeListening(); };
         _sendTimer = new DispatcherTimer { Interval = _services.SendDelay };
         _sendTimer.Tick += (_, _) => SendPending();
@@ -306,6 +306,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         Policies.Refresh(_settings);
         _parser = new CommandParser(_settings.WakeWord);
         _speaker.Enabled = _settings.SpeakReplies;
+        _speaker.SetPronunciations(ClearSpeech.ReadPronunciations(_settings.Pronunciations));
         _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
         var key = KeyStore.Load();
         Privacy.KnowOwnKey(key);
@@ -1791,10 +1792,22 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _speaker.Say("Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?");
     }
 
+    /// <summary>For the page that compares voices.</summary>
+    public ISpeaker Speaker => _speaker;
+
+    /// <summary>The voice the user picked there.</summary>
+    public void ChooseVoice(string voice)
+    {
+        _settings.Voice = voice;
+        _settings.Save();
+        RefreshReadouts();
+    }
+
     /// <summary>Applies only the voice settings (used by Test voice before saving).</summary>
     public void ApplyVoice()
     {
         _speaker.Enabled = _settings.SpeakReplies;
+        _speaker.SetPronunciations(ClearSpeech.ReadPronunciations(_settings.Pronunciations));
         _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
     }
 

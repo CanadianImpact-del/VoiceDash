@@ -7,8 +7,10 @@ namespace VoiceDash.App;
 public static class Program
 {
     [STAThread]
-    public static void Main()
+    public static int Main(string[] args)
     {
+        if (args is [SpeechWorker.Argument]) return SpeechWorker.Run();
+
         // The installer starts VoiceDash with its own arguments to set up or clean up; Run then does that and exits.
         // An update that's been downloaded waits for its click, so it's never installed just because VoiceDash starts.
         VelopackApp.Build()
@@ -21,6 +23,6 @@ public static class Program
 
         var app = new App();
         app.InitializeComponent();
-        app.Run();
+        return app.Run();
     }
 }

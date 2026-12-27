@@ -51,7 +51,7 @@ In `%AppData%\VoiceDash`:
 | `feature-requests.md`, `claude-code-request.md` | Features you asked it to build, in the words of the request | Until you delete them |
 | `settings.json`, `apps.json`, `token-usage.json` | Your settings, apps, and how much Claude was used | Until you delete them |
 | `claude.key` | Your API key, encrypted for your Windows account | Until you remove it in Settings |
-| `piper`, `piper-py`, `voices`, `models` | Downloaded programs, voices and speech models | Until you delete them |
+| `piper`, `piper-py`, `voices`, `models`, `speech` | Downloaded programs, voices and speech models | Until you delete them |
 
 ### What the encryption is good for
 

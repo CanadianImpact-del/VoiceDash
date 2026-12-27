@@ -1,81 +1,89 @@
-using System.Speech.Synthesis;
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
+/// <summary>How one voice did with one sentence.</summary>
+public sealed record VoiceMeasure(TimeSpan FirstSound, TimeSpan Made, TimeSpan Length)
+{
+    /// <summary>How many times faster than it's spoken. Under 1 it can't keep up.</summary>
+    public double Speed => Length / (Made.TotalSeconds > 0 ? Made : TimeSpan.FromMilliseconds(1));
+}
+
 /// <summary>
-/// Speaks replies with a natural Piper voice (downloaded once) or a built-in Windows voice.
-/// Raises Started/Finished so the mic can pause. Until a natural voice is ready, the Windows voice fills in.
+/// Speaks replies with the chosen voice. Keeps the queue, and raises Started and Finished so the mic can pause. A voice
+/// that isn't ready, stops working or can't keep up is replaced by the next one in line: Piper, then Windows.
 /// </summary>
 public sealed class Speaker : ISpeaker
 {
-    private readonly SpeechSynthesizer _synth = new();
-    private readonly PiperVoice _piper = new();
-    private NaturalVoice? _natural;
+    private const int SlowInARow = 2;
+    private static readonly TimeSpan Ahead = TimeSpan.FromSeconds(15);
+
+    private readonly WindowsVoices? _windows;
+    private readonly ISpeechEngine _piper;
+    private readonly IReadOnlyList<ISpeechEngine> _engines; // without Windows
+    private readonly ISpeechOutput _output;
+    private readonly BlockingCollection<Sentence> _queue = [];
+    private CancellationTokenSource _speaking = new(), _preparing = new();
+    private ISpeechEngine? _chosen; // null: a Windows voice
     private Task _setup = Task.CompletedTask;
-    private int _queued;
+    private int _queued, _volume = 100, _rate, _slow;
+    private bool _givenUp;
     private readonly bool _hasSound;
+    private IReadOnlyDictionary<string, string> _pronunciations = new Dictionary<string, string>();
+
+    private sealed record Sentence(string Text, CancellationToken Stop, ISpeechEngine? With = null, TaskCompletionSource<VoiceMeasure?>? Measure = null);
 
     public event Action? Started;
     public event Action? Finished;
     /// <summary>Something to tell the user, such as a voice download starting or failing.</summary>
     public event Action<string>? Notice;
 
-    public Speaker()
+    public Speaker() : this(new PiperVoice(), [new LocalSpeechEngine(LocalSpeech.Pocket), new LocalSpeechEngine(LocalSpeech.Kokoro)], new SpeechOutput(), HasSound()) { }
+
+    /// <summary>For tests.</summary>
+    internal Speaker(ISpeechEngine piper, IReadOnlyList<ISpeechEngine> others, ISpeechOutput output, bool hasSound)
     {
-        try { _synth.SetOutputToDefaultAudioDevice(); _hasSound = true; }
+        (_piper, _engines, _output, _hasSound) = (piper, [piper, .. others], output, hasSound);
+        try { _windows = new WindowsVoices(); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or PlatformNotSupportedException)
         {
-            AppPaths.LogError("Finding the speakers", ex); // no sound device: replies show as text
+            AppPaths.LogError("Finding the Windows voices", ex);
         }
-        _synth.SpeakCompleted += (_, _) => OneDone();
-        _piper.SentenceDone += OneDone;
+        new Thread(Work) { IsBackground = true, Name = "Speech" }.Start();
     }
+
+    private static bool HasSound() => NAudio.Wave.WaveInterop.waveOutGetNumDevs() > 0; // without one, replies show as text
 
     public bool Enabled { get; set; } = true;
     public bool IsSpeaking => Volatile.Read(ref _queued) > 0;
-    private bool UsingPiper => _natural is not null && _piper.Ready && _piper.Voice == _natural;
 
-    public IReadOnlyList<string> Voices =>
-        NaturalVoice.Available.Select(v => v.Name)
-            .Concat(_synth.GetInstalledVoices().Where(v => v.Enabled).Select(v => v.VoiceInfo.Name + " (Windows, robotic)"))
-            .ToList();
+    public IReadOnlyList<string> Voices => [.. _engines.SelectMany(e => e.Voices), .. _windows?.Voices ?? []];
+
+    public void SetPronunciations(IReadOnlyDictionary<string, string> list) => _pronunciations = list;
 
     /// <summary>voice is a name from Voices; null means the default natural voice.</summary>
     public void Configure(string? voice, int rate, int volume)
     {
         if (!_hasSound || !Enabled) return; // nothing to download or start for a voice that isn't used
-        _synth.Rate = Math.Clamp(rate, -10, 10);
-        _synth.Volume = Math.Clamp(volume, 0, 100);
-        _piper.SetVolume(volume);
-
-        _natural = voice is null ? NaturalVoice.Default : NaturalVoice.Find(voice);
-        if (_natural is { } natural)
-        {
-            _setup = StartPiperAsync(natural, rate, volume);
-            return;
-        }
-
-        _piper.Unload();
-        var windowsName = voice!.Replace(" (Windows, robotic)", "");
-        try { _synth.SelectVoice(windowsName); }
-        catch (ArgumentException) { /* voice removed since it was chosen */ }
+        (_rate, _volume, _slow, _givenUp) = (rate, volume, 0, false);
+        voice ??= NaturalVoice.Default.Name;
+        _chosen = _engines.FirstOrDefault(e => e.Voices.Contains(voice));
+        if (_chosen is null && NaturalVoice.Find(voice) is { } allowed) (_chosen, voice) = (_piper, allowed.Name); // one that isn't allowed here
+        _preparing.Cancel();
+        var ct = (_preparing = new CancellationTokenSource()).Token;
+        foreach (var other in _engines) if (other != _chosen && !_comparing) other.Unload();
+        _ = _windows?.PrepareAsync(_chosen is null ? voice : "", rate, _ => { }, default);
+        _setup = _chosen is { } engine ? PrepareAsync(engine, voice, rate, ct) : Task.CompletedTask;
     }
 
-    private async Task StartPiperAsync(NaturalVoice voice, int rate, int volume)
+    private async Task PrepareAsync(ISpeechEngine engine, string voice, int rate, CancellationToken ct)
     {
-        try
-        {
-            await Task.Run(() => _piper.UseAsync(voice, rate, volume,
-                () => Notice?.Invoke($"Downloading the {voice.Name.Split(' ')[0]} voice (about 80 MB, one time). I'll use the Windows voice until it's ready.")));
-        }
-        catch (PiperSetupException ex)
-        {
-            Notice?.Invoke(ex.Message + " Until then I'm using the Windows voice.");
-        }
-        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException or TaskCanceledException
-                                       or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
-                                       or InvalidDataException)
+        try { await Task.Run(() => engine.PrepareAsync(voice, rate, n => Notice?.Invoke(n), ct), ct); }
+        catch (OperationCanceledException) { }
+        catch (PiperSetupException ex) { Notice?.Invoke(ex.Message + " Until then I'm using the Windows voice."); }
+        catch (Exception ex)
         {
             AppPaths.LogError("Setting up the natural voice", ex);
             Notice?.Invoke("I couldn't set up the natural voice, so I'm using the Windows voice. Check your internet connection and pick the voice again in Settings.");
@@ -84,23 +92,123 @@ public sealed class Speaker : ISpeaker
 
     /// <summary>The chosen natural voice, once it's downloaded and running (or has failed). Completes at once for Windows voices.</summary>
     public Task WaitUntilReadyAsync() => _setup;
-    public bool NaturalVoiceLoading => _natural is not null && !_setup.IsCompleted;
+    public bool NaturalVoiceLoading => _chosen is not null && !_setup.IsCompleted;
 
     public void Say(string? text)
     {
         if (!Enabled || !_hasSound) return;
         var clean = SpeechText.Clean(text);
-        if (clean.Length == 0) return;
+        if (clean.Length > 0) Add(new Sentence(clean, _speaking.Token));
+    }
 
+    private void Add(Sentence sentence)
+    {
         if (Interlocked.Increment(ref _queued) == 1) Started?.Invoke();
-        if (UsingPiper) _piper.Say(clean);
-        else _synth.SpeakAsync(clean);
+        _queue.Add(sentence);
     }
 
     public void StopAll()
     {
-        _synth.SpeakAsyncCancelAll(); // SpeakCompleted fires for each, which counts them down
-        _piper.StopAll();             // SentenceDone fires for each dropped sentence
+        var old = Interlocked.Exchange(ref _speaking, new CancellationTokenSource());
+        old.Cancel();   // the engine stops, and what's queued is dropped
+        _output.Stop(); // silence at once
+    }
+
+    private void Work()
+    {
+        foreach (var sentence in _queue.GetConsumingEnumerable())
+        {
+            VoiceMeasure? measure = null;
+            try
+            {
+                if (!sentence.Stop.IsCancellationRequested) measure = SayNow(sentence);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { AppPaths.LogError("Speaking", ex); }
+            void Heard() { OneDone(); sentence.Measure?.TrySetResult(measure); }
+            if (sentence.Stop.IsCancellationRequested) { _output.Stop(); Heard(); }
+            else _output.WhenHeard(Heard);
+        }
+    }
+
+    private VoiceMeasure? SayNow(Sentence sentence)
+    {
+        var text = ClearSpeech.Expand(sentence.Text, _pronunciations);
+        if (sentence.With is { } only) return Make(only, text, sentence.Stop);
+
+        if (_chosen is { } chosen && !_givenUp && chosen.Ready)
+        {
+            try
+            {
+                var made = Make(chosen, text, sentence.Stop);
+                // A second is lost at the start of every sentence, which doesn't count.
+                _slow = made.Made > made.Length + TimeSpan.FromSeconds(1) ? _slow + 1 : 0;
+                if (_slow >= SlowInARow) GiveUp(chosen, "can't keep up on this PC");
+                return made;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppPaths.LogError("Speaking with " + chosen.Name, ex);
+                GiveUp(chosen, "stopped working");
+            }
+        }
+        if (_givenUp && _chosen != _piper && PiperReady())
+            try { return Make(_piper, text, sentence.Stop); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { AppPaths.LogError("Speaking with Piper", ex); }
+        return _windows is null ? null : Make(_windows, text, sentence.Stop);
+    }
+
+    private void GiveUp(ISpeechEngine engine, string why)
+    {
+        _givenUp = true; // until a voice is picked again, or VoiceDash starts again
+        engine.Unload();
+        Notice?.Invoke($"The {engine.Name} voice {why}, so I'm using {(engine != _piper && PiperReady() ? "Piper" : "the Windows voice")}. Pick a voice again in Settings to go back.");
+    }
+
+    /// <summary>Piper with a voice that's here already. Nothing is downloaded in the middle of a sentence.</summary>
+    private bool PiperReady()
+    {
+        if (_piper.Ready) return true;
+        if (_piper is not PiperVoice) return false;
+        if (NaturalVoice.Available.FirstOrDefault(PiperVoice.IsDownloaded) is not { } here) return false;
+        try { _piper.PrepareAsync(here.Name, _rate, _ => { }, default).GetAwaiter().GetResult(); }
+        catch (Exception ex) { AppPaths.LogError("Starting Piper", ex); }
+        return _piper.Ready;
+    }
+
+    private VoiceMeasure Make(ISpeechEngine engine, string text, CancellationToken stop)
+    {
+        while (_output.Waiting > Ahead) { stop.ThrowIfCancellationRequested(); Thread.Sleep(50); }
+        var clock = Stopwatch.StartNew();
+        TimeSpan? first = null;
+        double seconds = 0;
+        // Engines that need a while for a long sentence get it in parts, so the first words come sooner.
+        foreach (var piece in engine is LocalSpeechEngine ? ClearSpeech.Pieces(text) : [text])
+        {
+            AudioPart? held = null; // the last part of a piece ends softly, so it's known only when nothing follows
+            bool begins = true;
+            engine.Speak(piece, part =>
+            {
+                stop.ThrowIfCancellationRequested();
+                if (part.Samples.Length == 0) return;
+                first ??= clock.Elapsed;
+                seconds += part.Samples.Length / (double)part.Rate;
+                if (begins) Fade(part, rising: true);
+                begins = false;
+                if (held is { } earlier) _output.Play(earlier, _volume);
+                held = part;
+            }, stop);
+            stop.ThrowIfCancellationRequested();
+            if (held is { } last) { Fade(last, rising: false); _output.Play(last, _volume); }
+        }
+        return new VoiceMeasure(first ?? clock.Elapsed, clock.Elapsed, TimeSpan.FromSeconds(seconds));
+    }
+
+    /// <summary>A few milliseconds, so that sound doesn't begin or end with a click.</summary>
+    private static void Fade(AudioPart part, bool rising)
+    {
+        int length = Math.Min(part.Rate / 200, part.Samples.Length);
+        for (int i = 0; i < length; i++) part.Samples[rising ? i : part.Samples.Length - 1 - i] *= i / (float)length;
     }
 
     private void OneDone()
@@ -112,9 +220,45 @@ public sealed class Speaker : ISpeaker
         }
     }
 
+    // ---------- comparing voices ----------
+
+    private bool _comparing;
+
+    /// <summary>Gets a voice ready next to the chosen one. EndCompare lets go of the others.</summary>
+    public async Task PrepareToCompareAsync(string voice, CancellationToken ct)
+    {
+        _comparing = true;
+        if (_engines.FirstOrDefault(e => e.Voices.Contains(voice)) is not { } engine) return;
+        if (engine == _chosen) await _setup;
+        await Task.Run(() => engine.PrepareAsync(voice, _rate, _ => { }, ct), ct);
+    }
+
+    /// <summary>Says something in one voice, without falling back. Null when it was stopped or failed.</summary>
+    public Task<VoiceMeasure?> PlayAsync(string voice, string text)
+    {
+        ISpeechEngine? engine = _engines.FirstOrDefault(e => e.Voices.Contains(voice)) ?? _windows;
+        if (!_hasSound || engine is null) return Task.FromResult<VoiceMeasure?>(null);
+        var measure = new TaskCompletionSource<VoiceMeasure?>();
+        Add(new Sentence(SpeechText.Clean(text), _speaking.Token, engine, measure));
+        return measure.Task;
+    }
+
+    public (long Memory, TimeSpan Processor)? Usage(string voice) => (_engines.FirstOrDefault(e => e.Voices.Contains(voice)) as LocalSpeechEngine)?.Usage();
+
+    public void EndCompare(string? voice)
+    {
+        StopAll();
+        _comparing = false;
+        Configure(voice, _rate, _volume);
+    }
+
     public void Dispose()
     {
-        _piper.Dispose();
-        _synth.Dispose();
+        StopAll();
+        _preparing.Cancel();
+        _queue.CompleteAdding();
+        foreach (var engine in _engines) engine.Dispose();
+        _output.Dispose();
+        _windows?.Dispose();
     }
 }

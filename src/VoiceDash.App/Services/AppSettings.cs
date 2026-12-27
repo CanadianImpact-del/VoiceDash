@@ -11,6 +11,8 @@ public sealed class AppSettings
     public int FollowUpSeconds { get; set; } = Core.FollowUp.DefaultSeconds;
     public bool SpeakReplies { get; set; } = true;
     public string? Voice { get; set; }
+    /// <summary>"Siobhan = Shi vawn": how to say names the voice gets wrong.</summary>
+    public List<string> Pronunciations { get; set; } = [];
     public int Rate { get; set; }            // -10 (slow) to 10 (fast)
     public int Volume { get; set; } = 100;   // 0 to 100
     public bool ClaudeEnabled { get; set; } = true;
