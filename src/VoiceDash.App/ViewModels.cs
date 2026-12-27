@@ -29,7 +29,7 @@ public sealed class LogEntry : Observable
 {
     private string _text;
     private bool _pending;
-    private bool _awaitingAnswer;
+    private bool _awaitingAnswer, _awaitingClick;
     private string? _answer;
 
     public LogEntry(Who who, string text, bool spoken)
@@ -53,9 +53,9 @@ public sealed class LogEntry : Observable
 
     /// <summary>The app this yes/no card is about.</summary>
     public AppEntry? ConfirmFor { get; init; }
-    /// <summary>For a yes/no card that isn't about closing an app: what "yes" does, and the reply to "no".</summary>
-    public Action? OnYes { get; init; }
-    public string? NoReply { get; init; }
+    /// <summary>For a card that only a click can answer.</summary>
+    public ApprovalTicket? Ticket { get; init; }
+    public bool AwaitingClick { get => _awaitingClick; set => Set(ref _awaitingClick, value); }
     public bool AwaitingAnswer { get => _awaitingAnswer; set => Set(ref _awaitingAnswer, value); }
     public string? Answer { get => _answer; set { if (Set(ref _answer, value)) Raise(nameof(HasAnswer)); } }
     public bool HasAnswer => _answer is not null;

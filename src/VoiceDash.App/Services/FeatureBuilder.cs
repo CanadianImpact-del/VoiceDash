@@ -13,7 +13,7 @@ namespace VoiceDash.App.Services;
 public static class FeatureBuilder
 {
     /// <summary>The Claude Code window's title, so VoiceDash can find it to scroll, approve or type into.</summary>
-    public const string WindowTitle = "VoiceDash build";
+    public const string WindowTitle = ActionPolicy.BuildWindowTitle;
 
     /// <summary>Every request, newest last. Kept on this PC only (not in the repo, which is public).</summary>
     public static string RequestList => Path.Combine(AppPaths.Folder, "feature-requests.md");
@@ -54,6 +54,7 @@ public static class FeatureBuilder
 
             The user is driving this window by voice: they scroll with “Dwayne, scroll down”, answer menus with
             “Dwayne, approve”, “Dwayne, reject” or “Dwayne, choose option 2”, and reply with “Dwayne, tell Claude Code …”.
+            Approving, choosing and replying each also need a click in VoiceDash before they reach this window.
             So keep messages short and plain, and ask one question at a time.
 
             1. First check whether VoiceDash can already do this (CommandParser in src/VoiceDash.Core, the commands in
@@ -87,7 +88,7 @@ public static class FeatureBuilder
             // Its title isn't ours, so voice commands can't find it.
             return (true, "Opening Claude Code to build it. Windows Terminal isn't installed, so please answer in that window with the keyboard.");
         }
-        return (true, "Opening Claude Code to build it. It'll show you a plan first. Say “scroll down” to read it, and “approve” when it looks right.");
+        return (true, "Opening Claude Code to build it. It'll show you a plan first. Say “scroll down” to read it, and “approve” when it looks right; I'll ask for a click then.");
     }
 
     /// <summary>
@@ -98,31 +99,36 @@ public static class FeatureBuilder
         Desktop.Windows().FirstOrDefault(w => w.Title.Trim().Equals(WindowTitle, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Approve, reject, pick an option, show the changes or type a reply, in the Claude Code window.</summary>
-    public static (bool Ok, string Message) Drive(string what, string? text)
+    /// <remarks>The one place that types into a terminal. The policy checks it's that window; the caller gets the approval.</remarks>
+    public static (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved)
     {
         if (Window() is not { } w) return (false, "I don't see a Claude Code window that I opened. Ask me to build a feature first.");
+        var action = what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove;
+        var decision = ActionPolicy.Decide(new PolicyRequest(action, source, Desktop.Inspect(w.Hwnd)));
+        if (decision.Decision == PolicyDecision.Block || (decision.Decision != PolicyDecision.Allow && !approved)) return (false, decision.Reason);
+        if (text is not null) text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); // one line, so one message
         if (!Desktop.Focus(w.Hwnd)) return (false, "Windows wouldn't let me switch to Claude Code. Click it and try again.");
         Thread.Sleep(150);
         switch (what)
         {
             case "approve":
-                Desktop.Press(Desktop.VkReturn); // the menu's first choice is the yes
+                Desktop.Press(w.Hwnd, Desktop.VkReturn); // the menu's first choice is the yes
                 return (true, "Approved.");
             case "reject":
-                Desktop.Press(Desktop.VkEscape);
+                Desktop.Press(w.Hwnd, Desktop.VkEscape);
                 return (true, "Rejected. Say “tell Claude Code …” to say what to do instead.");
             case "option" when text is { Length: 1 } n:
-                Desktop.TypeText(n);
+                Desktop.TypeText(w.Hwnd, n);
                 return (true, $"Chose option {n}.");
             case "changes":
-                Desktop.TypeText("Show me every change you've made so far, file by file, as a diff.");
+                Desktop.TypeText(w.Hwnd, "Show me every change you've made so far, file by file, as a diff.");
                 Thread.Sleep(80);
-                Desktop.Press(Desktop.VkReturn);
+                Desktop.Press(w.Hwnd, Desktop.VkReturn);
                 return (true, "Asked Claude Code for the changes. Say “scroll down” or “scroll up” to read them.");
             case "tell" when !string.IsNullOrWhiteSpace(text):
-                Desktop.TypeText(text);
+                Desktop.TypeText(w.Hwnd, text);
                 Thread.Sleep(80);
-                Desktop.Press(Desktop.VkReturn);
+                Desktop.Press(w.Hwnd, Desktop.VkReturn);
                 return (true, "Told Claude Code.");
             default:
                 return (false, "I didn't catch what to tell Claude Code.");

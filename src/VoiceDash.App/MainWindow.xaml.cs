@@ -298,6 +298,15 @@ public partial class MainWindow : Window
     private void ConfirmYes_Click(object sender, RoutedEventArgs e) => _center.AnswerConfirmation(true);
     private void ConfirmNo_Click(object sender, RoutedEventArgs e) => _center.AnswerConfirmation(false);
 
+    private void Approve_Click(object sender, RoutedEventArgs e) => Answer(sender, approve: true);
+    private void CancelApproval_Click(object sender, RoutedEventArgs e) => Answer(sender, approve: false);
+
+    private void Answer(object sender, bool approve)
+    {
+        if ((sender as FrameworkElement)?.DataContext is LogEntry card)
+            _ = _center.AnswerApprovalAsync(card, approve, new System.Windows.Interop.WindowInteropHelper(this).Handle);
+    }
+
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
         var window = _openSettings();

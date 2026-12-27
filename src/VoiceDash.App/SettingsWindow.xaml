@@ -97,6 +97,15 @@
 
                 <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                     <StackPanel>
+                        <TextBlock Text="Approvals" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="ApproveWithHello" Content="Also ask for Windows Hello when I click Approve"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Pressing Enter outside a browser, approving code, building features and updating always need a click, because anyone near the microphone could say them. VoiceDash never types into terminals, password boxes or windows running as administrator."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
                         <TextBlock Text="Weather" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
                         <Label Content="Your city" Target="{Binding ElementName=CityBox}"/>
                         <TextBox x:Name="CityBox" Width="300" HorizontalAlignment="Left"/>

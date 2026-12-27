@@ -405,6 +405,10 @@
                                                                         <Setter Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
                                                                         <Setter Property="Effect" Value="{StaticResource Glow}"/>
                                                                     </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding AwaitingClick}" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
+                                                                        <Setter Property="Effect" Value="{StaticResource Glow}"/>
+                                                                    </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
@@ -416,6 +420,12 @@
                                                                         Visibility="{Binding AwaitingAnswer, Converter={StaticResource BoolToVis}}">
                                                                 <Button Content="Yes" Style="{StaticResource PrimaryButton}" Click="ConfirmYes_Click" MinWidth="70"/>
                                                                 <Button Content="No" Margin="8,0,0,0" Click="ConfirmNo_Click" MinWidth="70"/>
+                                                            </StackPanel>
+                                                            <!-- Not focusable, so a stray key press can't answer. -->
+                                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0"
+                                                                        Visibility="{Binding AwaitingClick, Converter={StaticResource BoolToVis}}">
+                                                                <Button Content="Approve" Style="{StaticResource PrimaryButton}" Click="Approve_Click" MinWidth="90" Focusable="False"/>
+                                                                <Button Content="Cancel" Margin="8,0,0,0" Click="CancelApproval_Click" MinWidth="70" Focusable="False"/>
                                                             </StackPanel>
                                                             <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="0,6,0,0"
                                                                        Visibility="{Binding HasAnswer, Converter={StaticResource BoolToVis}}">

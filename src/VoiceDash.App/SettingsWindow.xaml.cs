@@ -35,6 +35,7 @@ public partial class SettingsWindow : Window
         StartWithWindows.IsChecked = autoStart.State != AutoStartState.Off;
         StartMinimized.IsChecked = settings.StartMinimized;
         CityBox.Text = settings.HomeCity;
+        ApproveWithHello.IsChecked = settings.ApproveWithHello;
         LocalEnabled.IsChecked = settings.LocalModelEnabled;
         LlamaPath.Text = settings.LlamaServerPath;
         ModelPath.Text = settings.LocalModelPath;
@@ -146,6 +147,7 @@ public partial class SettingsWindow : Window
         _settings.ClaudeVia = ViaApi.IsChecked == true ? "api" : "code";
         _settings.StartMinimized = StartMinimized.IsChecked == true;
         _settings.HomeCity = CityBox.Text.Trim();
+        _settings.ApproveWithHello = ApproveWithHello.IsChecked == true;
         _settings.LocalModelEnabled = LocalEnabled.IsChecked == true;
         _settings.LlamaServerPath = llama;
         _settings.LocalModelPath = model;

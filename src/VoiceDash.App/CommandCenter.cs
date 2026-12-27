@@ -34,6 +34,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly WhisperTranscriber _whisper = new();
     private readonly LocalModelServer _local = new();
     private readonly WikipediaServer _wikipedia = new();
+    private readonly GuardedKeyboard _keyboard;
     private readonly LocalRouter _router;
     private bool _askingLocal, _speechMadeRoom;
     private readonly AppConfigStore _store = new(AppPaths.Apps);
@@ -58,6 +59,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _ui = ui;
         _settings = settings;
         _parser = new CommandParser(settings.WakeWord);
+        _keyboard = new GuardedKeyboard(new DesktopKeyboard(), () => Profile);
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);
         _wikipedia.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
@@ -203,6 +205,8 @@ public sealed class CommandCenter : Observable, IDisposable
     public void EmergencyStop()
     {
         _speaker.StopAll();
+        _sequence++; // steps still to come don't run
+        CancelApproval("Stopped");
         if (!_muted) ToggleMute();
         Reply("Stopped. The microphone is off. Press Resume or the mic button to turn it back on.", speak: false);
     }
@@ -388,7 +392,7 @@ public sealed class CommandCenter : Observable, IDisposable
         var routed = raw is null ? default : Route(raw);
 
         // Speech that wasn't for VoiceDash isn't written down anywhere.
-        VoiceLog.Write(routed.Send is { } s ? $"heard  {clock.ElapsedMilliseconds,5} ms  \"{s}\""
+        VoiceLog.Write(routed.Send is { } s ? $"heard  {clock.ElapsedMilliseconds,5} ms  \"{_parser.ForLog(s)}\""
             : routed.Window is { } w ? $"heard  {clock.ElapsedMilliseconds,5} ms  \"{w.TrimEnd(',', ' ')}\" (listening)"
             : $"ignored {clock.ElapsedMilliseconds,4} ms  {(raw is null ? "no words" : "not addressed to me")}");
 
@@ -573,7 +577,8 @@ public sealed class CommandCenter : Observable, IDisposable
             return;
         }
 
-        Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
+        var said = new LogEntry(Who.You, text.Trim(), spoken: fromVoice);
+        Log.Add(said);
 
         if (_gate.Pending is not null)
         {
@@ -583,27 +588,118 @@ public sealed class CommandCenter : Observable, IDisposable
                 case GateOutcome.Approved:
                     FinishConfirmation("Yes");
                     LogRoute("parser", clock.Elapsed, "Confirm", text);
-                    if (_confirmCard?.OnYes is { } yes) yes(); else DoClose(_confirmCard?.ConfirmFor);
+                    DoClose(_confirmCard?.ConfirmFor);
                     return;
                 case GateOutcome.Cancelled:
                     FinishConfirmation("No");
                     LogRoute("parser", clock.Elapsed, "Deny", text);
-                    Reply(_confirmCard?.NoReply ?? "Okay, leaving it open.");
+                    Reply("Okay, leaving it open.");
                     return;
                 case GateOutcome.Expired: FinishConfirmation("Timed out"); break;
                 case GateOutcome.Superseded: FinishConfirmation("Skipped"); break;
             }
         }
 
+        // Nothing said can approve what needs a click; "no" may drop it.
+        if (Desktop.Gate.Pending && command.Kind is CommandKind.Confirm or CommandKind.Deny)
+        {
+            LogRoute("parser", clock.Elapsed, command.Kind.ToString(), text);
+            if (command.Kind == CommandKind.Confirm) Reply("I need a click for this one. Press Approve on the card in VoiceDash.");
+            else CancelApproval("Cancelled"); // whoever asked says so
+            return;
+        }
+
+        _ = RunSequenceAsync(commands, text, said, fromVoice ? CommandSource.Voice : CommandSource.Typed, clock);
+    }
+
+    private static PolicyProfile Profile => PolicyProfile.Developer;
+    private int _sequence; // Stop counts it up, and then no step that was still to come runs
+
+    /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
+    private async Task RunSequenceAsync(IReadOnlyList<VoiceCommand> commands, string text, LogEntry said, CommandSource source, System.Diagnostics.Stopwatch clock)
+    {
+        int mine = _sequence;
         // After opening or switching to a page, later steps wait for it to load ("go to wikipedia and summarize the page").
         bool pageChanging = false;
         _routedOn = false;
-        foreach (var c in commands)
+        var outcome = "";
+        for (int i = 0; i < commands.Count; i++)
         {
-            Execute(c, text, pageChanging);
+            var c = commands[i];
+            bool typesNext = i + 1 < commands.Count && commands[i + 1].Kind is CommandKind.TypeText or CommandKind.PressKey;
+            var before = typesNext && c.Kind is CommandKind.Launch or CommandKind.FocusApp ? Desktop.Top()?.Hwnd ?? IntPtr.Zero : IntPtr.Zero;
+            bool goOn;
+            try { goOn = await ExecuteAsync(c, text, said, source, pageChanging); }
+            catch (InputRefusedException ex) { Reply(ex.Message); goOn = false; }
+            catch (Exception ex) { AppPaths.LogError($"Command {c.Kind}", ex); Reply("That didn't work."); goOn = false; }
+            if (!goOn || mine != _sequence) { outcome = " (stopped)"; break; }
+            // "open Notepad and type hello": Notepad's window takes a moment.
+            if (typesNext && c.Kind == CommandKind.Launch) await Task.Run(() => Desktop.WaitForNewTop(before, TimeSpan.FromSeconds(5)));
             pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab;
         }
-        if (!_routedOn) LogRoute("parser", clock.Elapsed, string.Join('+', commands.Select(c => c.Kind)), text);
+        if (!_routedOn) LogRoute("parser", clock.Elapsed, string.Join('+', commands.Select(c => c.Kind)) + outcome, text);
+    }
+
+    // ---------- approvals that need a click ----------
+
+    private LogEntry? _approvalCard;
+    private TaskCompletionSource<bool>? _approval;
+    private bool _checkingHello;
+
+    /// <summary>Shows a card saying exactly what will happen and waits for a click on it. False when it's cancelled or nobody clicks.</summary>
+    private async Task<bool> ApproveAsync(string what, string? noReply = "Okay, I won't.")
+    {
+        if (Desktop.Gate.Begin(DateTimeOffset.Now) is not { } ticket)
+        {
+            Reply("I'm still waiting for your click on the last question.");
+            return false;
+        }
+        var answer = _approval = new TaskCompletionSource<bool>();
+        var card = _approvalCard = new LogEntry(Who.VoiceDash, what, _settings.SpeakReplies) { Ticket = ticket, AwaitingClick = true };
+        Log.Add(card);
+        ShowRequested?.Invoke(); // the card has to be on screen
+        _speaker.Say("That needs a click. Press Approve in VoiceDash if you want it.");
+
+        while (await Task.WhenAny(answer.Task, Task.Delay(Desktop.Gate.Timeout)) != answer.Task)
+            if (!_checkingHello) { CancelApproval("Timed out"); break; }
+        bool approved = await answer.Task;
+        if (!approved && card.Answer == "Cancelled" && noReply is not null) Reply(noReply);
+        return approved;
+    }
+
+    /// <summary>The Approve and Cancel buttons. Only MainWindow's click handlers call this.</summary>
+    public async Task AnswerApprovalAsync(LogEntry card, bool approve, IntPtr window)
+    {
+        if (card.Ticket is not { } ticket || !ReferenceEquals(card, _approvalCard) || _checkingHello) return;
+        if (approve && _settings.ApproveWithHello)
+        {
+            if (DateTimeOffset.Now - ticket.AskedAt < InputGate.MinimumShown) return;
+            _checkingHello = true;
+            string? problem;
+            try { problem = await HelloPrompt.VerifyAsync(window, card.Text); }
+            finally { _checkingHello = false; }
+            if (problem is not null) { CancelApproval("Not approved"); Reply(problem); return; }
+        }
+        switch (Desktop.Gate.Click(ticket, approve, DateTimeOffset.Now))
+        {
+            case ApprovalOutcome.Approved: FinishApproval("Approved", true); break;
+            case ApprovalOutcome.Cancelled: FinishApproval("Cancelled", false); break;
+            case ApprovalOutcome.Expired: FinishApproval("Timed out", false); break;
+        }
+    }
+
+    private void CancelApproval(string why)
+    {
+        if (_approvalCard?.Ticket is { } ticket && Desktop.Gate.Cancel(ticket)) FinishApproval(why, false);
+    }
+
+    private void FinishApproval(string answer, bool approved)
+    {
+        if (_approvalCard is not { } card) return;
+        _approvalCard = null;
+        card.AwaitingClick = false;
+        card.Answer = answer;
+        _approval?.TrySetResult(approved);
     }
 
     // ---------- the local model ----------
@@ -680,13 +776,100 @@ public sealed class CommandCenter : Observable, IDisposable
         {
             if (File.Exists(AppPaths.RoutingLog) && new FileInfo(AppPaths.RoutingLog).Length > 1_000_000)
                 File.Move(AppPaths.RoutingLog, AppPaths.RoutingLog + ".old", overwrite: true);
-            File.AppendAllText(AppPaths.RoutingLog, RoutingLog.Line(DateTime.Now, route, took, outcome, _settings.RoutingLogWords ? words : null) + Environment.NewLine);
+            File.AppendAllText(AppPaths.RoutingLog, RoutingLog.Line(DateTime.Now, route, took, outcome, _settings.RoutingLogWords ? _parser.ForLog(words) : null) + Environment.NewLine);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>Carries out one command. False when it was refused, so the steps after it must not run.</summary>
+    private async Task<bool> ExecuteAsync(VoiceCommand command, string text, LogEntry said, CommandSource source, bool afterPageChange)
+    {
+        // Typing and keys are checked where they happen, against the window that's in front by then.
+        var action = ActionPolicy.Of(command);
+        if (action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview)
+            && ActionPolicy.Decide(new PolicyRequest(action, source, Profile: Profile)) is { Decision: PolicyDecision.Block } blocked)
+        {
+            Reply(blocked.Reason);
+            return false;
+        }
+
+        switch (command.Kind)
+        {
+            case CommandKind.TypeText:
+                bool enter = command.Text == "enter";
+                if (!await KeyboardStepAsync(w => _keyboard.Type(command.Target!, source, w), said, quiet: enter)) return false;
+                return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", source, w), said);
+            case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
+            case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
+            case CommandKind.UpdateSelf: return await UpdateSelfAsync(source);
+            case CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.NavigateTab or CommandKind.FindInPage
+                or CommandKind.WindowSize or CommandKind.SiteSearch or CommandKind.Spotify or CommandKind.NewTab or CommandKind.FocusApp:
+                Execute(command, text, afterPageChange);
+                return await _lastInBrowser; // finish it before the next step; a refusal stops the sentence
+            default:
+                Execute(command, text, afterPageChange);
+                return true;
+        }
+    }
+
+    /// <summary>One typing or key step: asks for a click when the policy wants one, then does it if the same window is still right.</summary>
+    private async Task<bool> KeyboardStepAsync(Func<WindowInfo?, StepResult> step, LogEntry said, bool quiet = false)
+    {
+        int mine = _sequence;
+        var result = await RunStepAsync(step, null);
+        if (result.Status == StepStatus.NeedsClick)
+        {
+            if (!await ApproveAsync(result.Message) || mine != _sequence) return false;
+            result = await RunStepAsync(step, result.Window);
+        }
+        if (result.Secret)
+        {
+            // Never keep on screen what was meant for a password box.
+            said.Text = "(hidden)";
+            _heardText = "";
+            Raise(nameof(StatusText));
+        }
+        if (result.Status != StepStatus.Done || !quiet) Reply(result.Message);
+        return result.Status == StepStatus.Done;
+    }
+
+    /// <summary>In line with the other window work, off the UI thread.</summary>
+    private Task<StepResult> RunStepAsync(Func<WindowInfo?, StepResult> step, WindowInfo? approvedFor)
+    {
+        var work = _browserWork.ContinueWith(_ =>
+        {
+            try { return step(approvedFor); }
+            catch (InputRefusedException ex) { return new StepResult(StepStatus.Refused, ex.Message); }
+        }, TaskScheduler.Default);
+        _browserWork = work.ContinueWith(_ => { }, TaskScheduler.Default);
+        return work;
+    }
+
+    private async Task<bool> DriveCodeAsync(string what, string? words, CommandSource source)
+    {
+        if (FeatureBuilder.Window() is not { } window) { Reply("I don't see a Claude Code window that I opened. Ask me to build a feature first."); return false; }
+        var action = what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove;
+        var decision = ActionPolicy.Decide(new PolicyRequest(action, source, Desktop.Inspect(window.Hwnd), Profile: Profile));
+        if (decision.Decision == PolicyDecision.Block) { Reply(decision.Reason); return false; }
+        bool approved = false;
+        if (decision.Decision != PolicyDecision.Allow)
+        {
+            var doing = what switch
+            {
+                "approve" => "Press Enter in the Claude Code window, which accepts the choice it's showing now.",
+                "option" => $"Choose option {words} in the Claude Code window.",
+                _ => $"Send Claude Code this message: “{words}”",
+            };
+            if (!await ApproveAsync(doing)) return false;
+            approved = true;
+        }
+        InBrowser(() => FeatureBuilder.Drive(what, words, source, approved));
+        return await _lastInBrowser;
+    }
+
     private void Execute(VoiceCommand command, string text, bool afterPageChange = false)
     {
+        _lastInBrowser = Task.FromResult(true);
         switch (command.Kind)
         {
             case CommandKind.Launch: Launch(command.Target!, text); break;
@@ -753,11 +936,7 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.StoreSearch: Reply(Desktop.StoreSearch(command.Target!).Message); break;
             case CommandKind.FeatureCheck: _ = CheckFeatureAsync(command.Target!, command.Text, text); break;
             case CommandKind.FeatureRequest: OfferFeature(command.Target!, text, alreadyAsked: false); break;
-            case CommandKind.CodeWindow: InBrowser(() => FeatureBuilder.Drive(command.Target!, command.Text)); break;
-            case CommandKind.UpdateSelf: UpdateSelf(); break;
             case CommandKind.SiteSearch: InBrowser(() => SearchSite(command.Target!, command.Text, command.Browser), afterPageChange); break;
-            case CommandKind.TypeText: InBrowser(() => Desktop.TypeInto(command.Target!, command.Text == "enter")); break;
-            case CommandKind.PressKey: InBrowser(() => Desktop.PressKey(command.Target!)); break;
             case CommandKind.CloseTab: Reply(Browser.CloseTab().Message); break;
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
             case CommandKind.Weather: _ = WeatherAsync(command.Target, command.Text); break;
@@ -1116,28 +1295,29 @@ public sealed class CommandCenter : Observable, IDisposable
             if (!alreadyAsked) Reply("I can't do that yet, and I can't find my source code on this PC to have it built.");
             return (false, "VoiceDash's source code isn't on this PC, so it can't be built here.");
         }
-        _gate.Request(new VoiceCommand(CommandKind.FeatureRequest, feature), DateTimeOffset.Now);
-        var question = alreadyAsked ? "Want me to send it to Claude Code to build?" : $"I can't {Lower(feature)} yet. Want me to send it to Claude Code to build?";
-        _confirmCard = new LogEntry(Who.VoiceDash, $"{question} Say “yes” or “no”, or click below.", _settings.SpeakReplies)
+        if (Desktop.Gate.Pending) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
+        _ = AskToBuildAsync();
+        return (true, "VoiceDash is now asking the user to click Approve to have it built. Don't ask again.");
+
+        async Task AskToBuildAsync()
         {
-            AwaitingAnswer = true,
-            OnYes = () => Reply(FeatureBuilder.Start(feature, spoken).Message),
-            NoReply = "Okay, I won't.",
-        };
-        Log.Add(_confirmCard);
-        _speaker.Say(question + " Say yes or no.");
-        _confirmTimer.Stop();
-        _confirmTimer.Start();
-        return (true, "VoiceDash is now asking the user out loud whether to have it built. Don't ask again.");
+            var question = (alreadyAsked ? "" : $"I can't {Lower(feature)} yet. ") + $"Open Claude Code to build this: “{feature}”?";
+            if (!await ApproveAsync(question)) return;
+            try { Reply(FeatureBuilder.Start(feature, spoken).Message); }
+            catch (Exception ex) { AppPaths.LogError("Starting a feature build", ex); Reply("I couldn't start Claude Code."); }
+        }
 
         static string Lower(string s) => s.Length > 0 ? char.ToLowerInvariant(s[0]) + s[1..] : s;
     }
 
-    private void UpdateSelf()
+    private async Task<bool> UpdateSelfAsync(CommandSource source)
     {
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Profile: Profile)).Decision != PolicyDecision.Allow
+            && !await ApproveAsync("Update VoiceDash: test and build the source code on this PC, then restart with it.")) return false;
         var (ok, message) = FeatureBuilder.PrepareUpdate();
         Reply(message);
         if (ok) _ = Task.Delay(2500).ContinueWith(_ => ((App)System.Windows.Application.Current).ExitApp(), TaskScheduler.FromCurrentSynchronizationContext());
+        return ok;
     }
 
     /// <summary>Scrolls the window you were using (or the browser named) like a mouse wheel.</summary>
@@ -1157,6 +1337,7 @@ public sealed class CommandCenter : Observable, IDisposable
     }
 
     private Task _browserWork = Task.CompletedTask;
+    private Task<bool> _lastInBrowser = Task.FromResult(true); // false when the last action was refused
 
     /// <summary>
     /// Runs browser actions one after another, off the UI thread (they wait for windows to come to the front),
@@ -1164,12 +1345,14 @@ public sealed class CommandCenter : Observable, IDisposable
     /// </summary>
     private void InBrowser(Func<(bool Ok, string Message)> action, bool waitForLoad = false)
     {
-        _browserWork = _browserWork
+        _browserWork = _lastInBrowser = _browserWork
             .ContinueWith(_ => { if (waitForLoad) Thread.Sleep(2500); return action(); }, TaskScheduler.Default)
             .ContinueWith(done =>
             {
                 if (done.IsCompletedSuccessfully) Reply(done.Result.Message);
+                else if (done.Exception!.InnerException is InputRefusedException refused) { Reply(refused.Message); return false; }
                 else { AppPaths.LogError("Browser action", done.Exception!); Reply("That didn't work in the browser."); }
+                return true;
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
@@ -1178,6 +1361,8 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         _routedOn = true;
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, CommandSource.Voice, Profile: Profile));
+        if (allowed.Decision != PolicyDecision.Allow) { Reply(allowed.Reason); return; }
         await AskPageAsync(question, browser, waitForLoad);
         LogRoute("Claude", clock.Elapsed, "page question", question);
     }
@@ -1228,7 +1413,18 @@ public sealed class CommandCenter : Observable, IDisposable
         var check = ToolRegistry.Check(requested);
         if (!check.Ok) return new ToolOutcome(check.Error!, IsError: true);
         var action = check.Action!;
-        if (ConfirmationGate.RequiresConfirmation(check.Tool!)) return AskFirst(action);
+        if (ActionPolicy.Of(action) is not { } kind) return new ToolOutcome($"VoiceDash has no rule for {action.Action}, so it won't do it.", IsError: true);
+        var allowed = ActionPolicy.Decide(new PolicyRequest(kind, modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel, Profile: Profile));
+        if (allowed.Decision == PolicyDecision.Block) return new ToolOutcome(allowed.Reason, IsError: true);
+        if (allowed.Decision == PolicyDecision.AskPhysically && action.Action != "offer_feature") // that one brings its own card
+            return new ToolOutcome($"VoiceDash can't confirm {action.Action}, so it won't do it.", IsError: true);
+        try { return CarryOut(check.Tool!, action, modelSpeaks); }
+        catch (InputRefusedException ex) { return new ToolOutcome(ex.Message, IsError: true); }
+    }
+
+    private ToolOutcome CarryOut(ToolDefinition tool, ActionTag action, bool modelSpeaks)
+    {
+        if (ConfirmationGate.RequiresConfirmation(tool)) return AskFirst(action);
 
         if (action.Action == "spotify")
         {

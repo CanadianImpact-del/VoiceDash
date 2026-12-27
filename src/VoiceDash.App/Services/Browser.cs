@@ -43,7 +43,7 @@ public static class Browser
         if (TopBrowserWindow(kind) is var (hwnd, _))
         {
             if (!Desktop.Focus(hwnd)) return (false, $"I couldn't switch to {kind.Name}. Click on it and try again.");
-            Desktop.Press(Desktop.VkControl, (ushort)'T');
+            Desktop.Press(hwnd, Desktop.VkControl, (ushort)'T');
             return (true, $"New tab in {kind.Name}.");
         }
         return Start(kind, kind.NewTabArgs) is { } error ? (false, error) : (true, $"New tab in {kind.Name}.");
@@ -99,7 +99,7 @@ public static class Browser
     {
         if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
         if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
-        Press(VkControl, VkW);
+        Press(w.Hwnd, VkControl, VkW);
         return (true, "Closed the tab. Press Ctrl + Shift + T to bring it back.");
     }
 
@@ -111,10 +111,10 @@ public static class Browser
 
         switch (target)
         {
-            case "next": Press(VkControl, VkTab); break;
-            case "previous": Press(VkControl, VkShift, VkTab); break;
-            case "last": Press(VkControl, (byte)'9'); break;
-            case [>= '1' and <= '8']: Press(VkControl, (byte)target[0]); break;
+            case "next": Press(w.Hwnd, VkControl, VkTab); break;
+            case "previous": Press(w.Hwnd, VkControl, VkShift, VkTab); break;
+            case "last": Press(w.Hwnd, VkControl, (ushort)'9'); break;
+            case [>= '1' and <= '8']: Press(w.Hwnd, VkControl, (ushort)target[0]); break;
             default:
                 if (!SelectTabByName(w.Hwnd, target)) return (false, $"I don't see a tab called {target}.");
                 break;
@@ -129,10 +129,11 @@ public static class Browser
         if (uri.Scheme is not ("https" or "http")) return (false, "That isn't a web address.");
         if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
         if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
-        Desktop.Press(Desktop.VkControl, (ushort)'L'); // the address bar, with its text selected
+        Desktop.Press(w.Hwnd, Desktop.VkControl, (ushort)'L'); // the address bar, with its text selected
         Thread.Sleep(150);
-        Desktop.TypeText(uri.AbsoluteUri);
-        Desktop.Press(Desktop.VkReturn);
+        Desktop.CheckTyping(w.Hwnd, uri.AbsoluteUri);
+        Desktop.TypeText(w.Hwnd, uri.AbsoluteUri);
+        Desktop.Press(w.Hwnd, Desktop.VkReturn);
         return (true, $"Going to {uri.Host.Replace("www.", "")}.");
     }
 
@@ -141,11 +142,12 @@ public static class Browser
     {
         if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
         if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
-        Desktop.Press(Desktop.VkControl, (ushort)'F');
+        Desktop.Press(w.Hwnd, Desktop.VkControl, (ushort)'F');
         Thread.Sleep(200);
-        Desktop.Press(Desktop.VkControl, (ushort)'A'); // replace whatever was searched before
-        Desktop.TypeText(words);
-        Desktop.Press(Desktop.VkReturn);
+        Desktop.CheckTyping(w.Hwnd, words);
+        Desktop.Press(w.Hwnd, Desktop.VkControl, (ushort)'A'); // replace whatever was searched before
+        Desktop.TypeText(w.Hwnd, words);
+        Desktop.Press(w.Hwnd, Desktop.VkReturn);
         return (true, $"Looking for “{words}” on the page. Press Enter for the next one, or Esc to close the find bar.");
     }
 
@@ -202,21 +204,13 @@ public static class Browser
     private static (IntPtr Hwnd, Kind Kind, bool Focused)? FocusBrowser(string? spokenBrowser)
     {
         if (FindWindow(spokenBrowser) is not var (hwnd, kind)) return null;
-        if (IsIconic(hwnd)) ShowWindow(hwnd, SwRestore);
-        // Windows only lets the active app hand over focus; a tap of Alt counts as input and allows it.
-        keybd_event(VkMenu, 0, 0, UIntPtr.Zero);
-        keybd_event(VkMenu, 0, KeyUp, UIntPtr.Zero);
-        SetForegroundWindow(hwnd);
-        Thread.Sleep(150);
-        return (hwnd, kind, GetForegroundWindow() == hwnd);
+        // Developer tools and browsers running as administrator are left alone.
+        if (ActionPolicy.WindowProblem(Desktop.Inspect(hwnd)) is { } problem) throw new InputRefusedException(problem);
+        return (hwnd, kind, Desktop.Focus(hwnd));
     }
 
     /// <summary>Presses the keys together, then lets go in reverse order.</summary>
-    private static void Press(params byte[] keys)
-    {
-        foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
-        foreach (var k in keys.Reverse()) keybd_event(k, 0, KeyUp, UIntPtr.Zero);
-    }
+    private static void Press(IntPtr hwnd, params ushort[] keys) => Desktop.Press(hwnd, keys);
 
     private static List<AutomationElement> TabItems(IntPtr hwnd)
     {
@@ -244,7 +238,7 @@ public static class Browser
                 if (tabs[i].TryGetCurrentPattern(InvokePattern.Pattern, out var inv)) { ((InvokePattern)inv).Invoke(); return true; }
             }
             catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException) { }
-            if (i < 8) { Press(VkControl, (byte)('1' + i)); return true; }
+            if (i < 8) { Press(hwnd, VkControl, (ushort)('1' + i)); return true; }
         }
 
         // The tab strip can't be read: step through the tabs until the window's title matches.
@@ -252,7 +246,7 @@ public static class Browser
         for (int step = 0; step < 40; step++)
         {
             if (PageText.BestTab([PageText.PageTitle(WindowTitle(hwnd))], spoken) == 0) return true;
-            Press(VkControl, VkTab);
+            Press(hwnd, VkControl, VkTab);
             Thread.Sleep(120);
             if (WindowTitle(hwnd) == start) return false; // back where it started
         }
@@ -324,10 +318,7 @@ public static class Browser
         return found;
     }
 
-    private const byte VkControl = 0x11, VkMenu = 0x12, VkShift = 0x10, VkTab = 0x09, VkW = 0x57,
-        VkPageUp = 0x21, VkPageDown = 0x22, VkEnd = 0x23, VkHome = 0x24;
-    private const uint KeyUp = 0x0002;
-    private const int SwRestore = 9;
+    private const ushort VkControl = 0x11, VkShift = 0x10, VkTab = 0x09, VkW = 0x57;
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
@@ -335,9 +326,4 @@ public static class Browser
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr hwnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
-    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 }

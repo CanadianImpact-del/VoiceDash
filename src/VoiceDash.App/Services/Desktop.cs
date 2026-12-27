@@ -77,6 +77,38 @@ public static class Desktop
             ?? windows.FirstOrDefault(w => Matches(w.Title));
     }
 
+    /// <summary>What the policy needs to know about a window. Null when it has gone; no process name when Windows won't say.</summary>
+    public static WindowInfo? Inspect(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return null;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0) return null;
+        string process = "";
+        try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); process = p.ProcessName; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return null; } // exited meanwhile
+        var name = new StringBuilder(256);
+        GetClassName(hwnd, name, name.Capacity);
+        return new WindowInfo(hwnd, process, name.ToString(), Title(hwnd), IsElevated(pid), pid == Environment.ProcessId);
+    }
+
+    /// <summary>Does the process run as administrator? Null when Windows won't say, as it does for protected ones.</summary>
+    private static bool? IsElevated(uint pid)
+    {
+        const uint queryLimitedInformation = 0x1000, tokenQuery = 0x0008;
+        const int tokenElevation = 20;
+        var process = OpenProcess(queryLimitedInformation, false, pid);
+        if (process == IntPtr.Zero) return null;
+        try
+        {
+            if (!OpenProcessToken(process, tokenQuery, out var token)) return null;
+            try { return GetTokenInformation(token, tokenElevation, out int elevated, sizeof(int), out _) ? elevated != 0 : null; }
+            finally { CloseHandle(token); }
+        }
+        finally { CloseHandle(process); }
+    }
+
+    public static IntPtr Foreground() => GetForegroundWindow();
+
     /// <summary>The window the user was using before talking to VoiceDash.</summary>
     public static AppWindow? Top() => Windows().FirstOrDefault();
 
@@ -88,8 +120,10 @@ public static class Desktop
     public static bool Focus(IntPtr hwnd)
     {
         if (IsIconic(hwnd)) ShowWindow(hwnd, SwRestore);
-        // Windows only lets the active app hand over focus; a tap of Alt counts as input and allows it.
-        Press(VkMenu);
+        if (GetForegroundWindow() == hwnd) return true;
+        // Windows only lets an app that had the last input hand over focus. A mouse event that does nothing counts,
+        // and unlike a key it can't do anything in whichever window is in front.
+        Gate.Send(() => SendInput(1, [new Input { Type = InputMouse }], Marshal.SizeOf<Input>()));
         SetForegroundWindow(hwnd);
         Thread.Sleep(150);
         return GetForegroundWindow() == hwnd;
@@ -118,7 +152,14 @@ public static class Desktop
         if (action == "exit fullscreen" && !full) return (true, $"{name} isn't fullscreen.");
         if (action == "fullscreen" && full) return (true, $"{name} is already fullscreen.");
         if (!Focus(w.Hwnd)) return (false, $"Windows wouldn't let me switch to {name}. Click it and try again.");
-        Press(VkF11); // fullscreen on and off in browsers, File Explorer and many other apps
+        if (ActionPolicy.WindowProblem(Inspect(w.Hwnd)) is not null)
+        {
+            // Never a key press here, not even F11.
+            if (action == "exit fullscreen") return (false, $"I don't press keys in {name}. Press F11 there yourself.");
+            ShowWindow(w.Hwnd, SwMaximize);
+            return (true, $"Maximized {name}. I don't press keys in it, so for fullscreen press F11 yourself.");
+        }
+        Press(w.Hwnd, VkF11); // fullscreen on and off in browsers, File Explorer and many other apps
         Thread.Sleep(400);
         if (action == "exit fullscreen")
             return IsFullScreen(w.Hwnd) ? (false, $"{name} is still fullscreen. Try pressing Esc or F11.") : (true, $"{name} is out of fullscreen.");
@@ -157,12 +198,12 @@ public static class Desktop
         int sign = direction is "down" or "bottom" ? -1 : 1; // the wheel's "down" is a negative turn
         if (direction is "top" or "bottom")
         {
-            for (int i = 0; i < 12; i++) { Wheel(sign * WheelNotch * 40); Thread.Sleep(15); } // far enough for any page
+            for (int i = 0; i < 12; i++) { Wheel(w.Hwnd, sign * WheelNotch * 40); Thread.Sleep(15); } // far enough for any page
         }
         else
         {
             int notches = amount switch { "small" => 2, "large" => 12, _ => 5 };
-            for (int i = 0; i < notches; i++) { Wheel(sign * WheelNotch); Thread.Sleep(25); } // one click at a time, like a real wheel
+            for (int i = 0; i < notches; i++) { Wheel(w.Hwnd, sign * WheelNotch); Thread.Sleep(25); } // one click at a time, like a real wheel
         }
         Thread.Sleep(60);
         SetCursorPos(pointer.X, pointer.Y);
@@ -171,10 +212,10 @@ public static class Desktop
 
     private const int WheelNotch = 120;
 
-    private static void Wheel(int delta)
+    private static void Wheel(IntPtr hwnd, int delta)
     {
         var input = new Input { Type = InputMouse, U = new InputUnion { Mi = new MouseInput { MouseData = unchecked((uint)delta), Flags = MouseWheel } } };
-        SendInput(1, [input], Marshal.SizeOf<Input>());
+        SendTo(hwnd, [input]);
     }
 
     // ---------- folders ----------
@@ -250,45 +291,25 @@ public static class Desktop
         VkSpace = 0x20, VkPageUp = 0x21, VkPageDown = 0x22, VkEnd = 0x23, VkHome = 0x24,
         VkLeft = 0x25, VkUp = 0x26, VkRight = 0x27, VkDown = 0x28, VkDelete = 0x2E, VkF11 = 0x7A;
 
-    /// <summary>
-    /// Types into the window you were using, where its cursor is. Bringing a window forward gives the keyboard
-    /// back to whatever box in it had it, so this is the box you last clicked in.
-    /// </summary>
-    public static (bool Ok, string Message) TypeInto(string text, bool pressEnter)
-    {
-        if (Top() is not { } w) return (false, "I don't see a window to type in.");
-        if (!Focus(w.Hwnd)) return (false, $"Windows wouldn't let me switch to {NameOf(w)}. Click it and try again.");
-        Thread.Sleep(120);
-        TypeText(text);
-        if (pressEnter) { Thread.Sleep(60); Press(VkReturn); }
-        return (true, pressEnter ? $"Typed “{text}” and pressed Enter." : $"Typed “{text}”.");
-    }
+    /// <summary>All simulated keys and mouse input goes through here, so nothing can be sent while a click is being waited for.</summary>
+    public static InputGate Gate { get; } = new();
 
-    /// <summary>Presses one key in the window you were using.</summary>
-    public static (bool Ok, string Message) PressKey(string key)
+    /// <summary>Sends input to the window in front, which has to be the one it's meant for. Never to VoiceDash itself.</summary>
+    private static void SendTo(IntPtr hwnd, Input[] inputs) => Gate.Send(() =>
     {
-        ushort? vk = key switch
-        {
-            "enter" => VkReturn, "tab" => VkTab, "escape" => VkEscape, "backspace" => VkBack, "space" => VkSpace, "delete" => VkDelete,
-            "up" => VkUp, "down" => VkDown, "left" => VkLeft, "right" => VkRight, _ => null,
-        };
-        if (vk is null) return (false, $"I don't know the {key} key.");
-        if (Top() is not { } w) return (false, "I don't see a window to press it in.");
-        if (!Focus(w.Hwnd)) return (false, $"Windows wouldn't let me switch to {NameOf(w)}. Click it and try again.");
-        Thread.Sleep(120);
-        Press(vk.Value);
-        return (true, key switch { "escape" => "Pressed Escape.", "backspace" => "Pressed Backspace.", _ => $"Pressed {char.ToUpperInvariant(key[0])}{key[1..]}." });
-    }
-
-    /// <summary>Presses the keys together, then lets go in reverse order.</summary>
-    public static void Press(params ushort[] keys)
-    {
-        var inputs = keys.Select(k => Key(k, 0)).Concat(keys.Reverse().Select(k => Key(k, KeyUp))).ToArray();
+        var front = GetForegroundWindow();
+        GetWindowThreadProcessId(front, out var pid);
+        if (pid == Environment.ProcessId) throw new InputRefusedException("I don't press keys in my own window.");
+        if (front != hwnd) throw new InputRefusedException("Another window came to the front, so I stopped.");
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
-    }
+    });
+
+    /// <summary>Presses the keys together in the window, then lets go in reverse order.</summary>
+    public static void Press(IntPtr hwnd, params ushort[] keys) =>
+        SendTo(hwnd, keys.Select(k => Key(k, 0)).Concat(keys.Reverse().Select(k => Key(k, KeyUp))).ToArray());
 
     /// <summary>Types text as characters, whatever the keyboard layout.</summary>
-    public static void TypeText(string text)
+    public static void TypeText(IntPtr hwnd, string text)
     {
         var inputs = new List<Input>();
         foreach (var c in text)
@@ -296,7 +317,25 @@ public static class Desktop
             inputs.Add(new Input { Type = InputKeyboard, U = new InputUnion { Ki = new KeybdInput { Scan = c, Flags = KeyUnicode } } });
             inputs.Add(new Input { Type = InputKeyboard, U = new InputUnion { Ki = new KeybdInput { Scan = c, Flags = KeyUnicode | KeyUp } } });
         }
-        SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<Input>());
+        SendTo(hwnd, inputs.ToArray());
+    }
+
+    /// <summary>
+    /// For words VoiceDash types as part of a web command (an address, a search in the page): refuses when the box
+    /// that has the keyboard is one that's never typed into, such as a password box a page put the cursor in.
+    /// </summary>
+    public static void CheckTyping(IntPtr hwnd, string text)
+    {
+        var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.TypeText, CommandSource.Typed, Inspect(hwnd), DesktopKeyboard.FocusedField(), text));
+        if (decision.Decision != PolicyDecision.Allow) throw new InputRefusedException(decision.Reason);
+    }
+
+    /// <summary>After opening an app: waits until its window is in front, so the next step doesn't act on the old one.</summary>
+    public static void WaitForNewTop(IntPtr before, TimeSpan timeout)
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < timeout && (Top()?.Hwnd ?? IntPtr.Zero) == before) Thread.Sleep(100);
+        Thread.Sleep(300);
     }
 
     private static Input Key(ushort vk, uint flags) => new() { Type = InputKeyboard, U = new InputUnion { Ki = new KeybdInput { Vk = vk, Flags = flags } } };
@@ -333,6 +372,11 @@ public static class Desktop
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr hwnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(IntPtr token, int what, out int value, int size, out int needed);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);

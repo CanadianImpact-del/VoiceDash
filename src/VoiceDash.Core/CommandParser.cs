@@ -218,6 +218,10 @@ public sealed class CommandParser
     /// <summary>The words as said, minus the wake word at the start.</summary>
     public string WithoutWakeWord(string? transcript) => _wakePrefix.Replace(transcript ?? "", "", 1).Trim();
 
+    /// <summary>The phrase as it may be written to a log: words to be typed somewhere are left out, because they may be a password.</summary>
+    public string ForLog(string transcript) =>
+        ParseAll(transcript).Any(c => c.Kind == CommandKind.TypeText) || TypePhrase.IsMatch(WithoutWakeWord(transcript)) ? "(typing)" : transcript;
+
     public VoiceCommand Parse(string? transcript)
     {
         if (string.IsNullOrWhiteSpace(transcript)) return VoiceCommand.Nothing;

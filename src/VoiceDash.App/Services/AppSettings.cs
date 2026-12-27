@@ -19,6 +19,9 @@ public sealed class AppSettings
     /// <summary>Where "what's the weather" means. Empty until the user sets it.</summary>
     public string HomeCity { get; set; } = "";
 
+    /// <summary>Ask for Windows Hello as well after a click on Approve.</summary>
+    public bool ApproveWithHello { get; set; }
+
     /// <summary>Try a small model on this PC before Claude, for phrases that aren't a known command.</summary>
     public bool LocalModelEnabled { get; set; }
     public string LlamaServerPath { get; set; } = "";
