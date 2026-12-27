@@ -16,6 +16,13 @@ public partial class DashboardPanels : UserControl
 
     private CommandCenter? Center => DataContext as CommandCenter;
 
+    /// <summary>Two next to each other; a single one gets the whole width.</summary>
+    protected override Size MeasureOverride(Size constraint)
+    {
+        Row.Columns = Row.Children.OfType<UIElement>().Count(c => c.Visibility == Visibility.Visible) == 1 ? 1 : 2;
+        return base.MeasureOverride(constraint);
+    }
+
     /// <summary>Called every second while the window shows, for the time that's left.</summary>
     public void Tick()
     {

@@ -86,7 +86,7 @@ public class SettingsAndStartTests
         Assert.Single(rig.Api.Asked);
     });
 
-    private sealed class NoAutoStart : IRunKey
+    internal sealed class NoAutoStart : IRunKey
     {
         public string? GetValue(string name) => null;
         public void SetValue(string name, string value) => throw new InvalidOperationException("A test tried to change what starts with Windows.");
@@ -242,9 +242,9 @@ public class SettingsAndStartTests
             await Task.Run(() =>
             {
                 Press(Wait("Not now, I'll type")); // the notice; the microphone stays off
-                Wait("MICROPHONE OFF");
-                Press(AutomationElement.RootElement.FindAll(TreeScope.Descendants, new AndCondition(mine, new PropertyCondition(AutomationElement.NameProperty, "SETTINGS")))
-                    .Cast<AutomationElement>().First(e => e.TryGetCurrentPattern(InvokePattern.Pattern, out _)));
+                Wait("Microphone off");
+                ((SelectionItemPattern)AutomationElement.RootElement.FindAll(TreeScope.Descendants, new AndCondition(mine, new PropertyCondition(AutomationElement.NameProperty, "Settings")))
+                    .Cast<AutomationElement>().First(e => e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out _)).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
                 var settings = Wait("VoiceDash settings");
                 Wait("Delete my data…", settings);
                 Press(Wait("Cancel", settings));

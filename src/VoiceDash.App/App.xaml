@@ -3,39 +3,49 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <!-- Neon green on black only. -->
+        <!--
+          Neon green on near-black. Neon means "live" or "the main thing to press", and nothing else; text is near-white, so it
+          reads easily (4.5:1 or better everywhere). Red is for a live microphone and for stopping. Chosen with UI UX Pro Max:
+          "Minimalism & Swiss Style" with the colors of a dark monitoring dashboard.
+        -->
         <Color x:Key="Neon">#39FF14</Color>
         <SolidColorBrush x:Key="NeonBrush" Color="#39FF14"/>
-        <SolidColorBrush x:Key="PaleGreenBrush" Color="#B6FFAA"/>
-        <SolidColorBrush x:Key="SoftGreenBrush" Color="#9CF08F"/>
-        <SolidColorBrush x:Key="MutedTextBrush" Color="#7BE36A"/>
-        <SolidColorBrush x:Key="DimGreenBrush" Color="#3B5E36"/>
-        <SolidColorBrush x:Key="BlackBrush" Color="#000000"/>
-        <SolidColorBrush x:Key="PanelBrush" Color="#050A05"/>
-        <SolidColorBrush x:Key="Panel2Brush" Color="#0A140A"/>
-        <SolidColorBrush x:Key="YouBubbleBrush" Color="#0F2A0C"/>
-        <SolidColorBrush x:Key="AccentPanelBrush" Color="#0A1F08"/>
-        <SolidColorBrush x:Key="LineBrush" Color="#163312"/>
-        <SolidColorBrush x:Key="Line2Brush" Color="#245C1E"/>
-        <SolidColorBrush x:Key="AccentLineBrush" Color="#2E7A24"/>
+        <SolidColorBrush x:Key="TextBrush" Color="#EAF3ED"/>
+        <SolidColorBrush x:Key="PaleGreenBrush" Color="#D3E2D8"/>
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#A3B5AA"/>
+        <SolidColorBrush x:Key="DimGreenBrush" Color="#7C8F84"/>
+        <SolidColorBrush x:Key="BlackBrush" Color="#060907"/>
+        <SolidColorBrush x:Key="PanelBrush" Color="#0D1310"/>
+        <SolidColorBrush x:Key="Panel2Brush" Color="#161F1A"/>
+        <SolidColorBrush x:Key="HoverBrush" Color="#1F2B24"/>
+        <SolidColorBrush x:Key="FieldBrush" Color="#080C0A"/>
+        <SolidColorBrush x:Key="YouBubbleBrush" Color="#12351B"/>
+        <SolidColorBrush x:Key="AccentPanelBrush" Color="#12291A"/>
+        <SolidColorBrush x:Key="LineBrush" Color="#223029"/>
+        <SolidColorBrush x:Key="Line2Brush" Color="#5C7567"/>
+        <SolidColorBrush x:Key="AccentLineBrush" Color="#2F7A45"/>
+        <SolidColorBrush x:Key="DangerBrush" Color="#D32020"/>
+        <SolidColorBrush x:Key="WarningBrush" Color="#FFD166"/>
+        <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+        <FontFamily x:Key="UiStrong">Segoe UI Semibold</FontFamily>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
         <!-- No Foreground here: text inherits it, so dark-on-green buttons stay readable. -->
         <Style TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         </Style>
 
         <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontFamily" Value="Segoe UI Semibold"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiStrong}"/>
             <Setter Property="FontSize" Value="18"/>
         </Style>
 
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource NeonBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="Background" Value="{StaticResource Panel2Brush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="14,0"/>
             <Setter Property="MinHeight" Value="40"/>
@@ -45,19 +55,19 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource MutedTextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource TextBrush}"/>
                                 <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource YouBubbleBrush}"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.8"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{StaticResource DimGreenBrush}"/>
@@ -72,12 +82,12 @@
             <Setter Property="Background" Value="{StaticResource NeonBrush}"/>
             <Setter Property="Foreground" Value="{StaticResource BlackBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
-            <Setter Property="FontFamily" Value="Segoe UI Semibold"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiStrong}"/>
         </Style>
 
         <Style TargetType="TextBox">
-            <Setter Property="Foreground" Value="{StaticResource NeonBrush}"/>
-            <Setter Property="Background" Value="{StaticResource BlackBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="{StaticResource FieldBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}"/>
             <Setter Property="CaretBrush" Value="{StaticResource NeonBrush}"/>
             <Setter Property="SelectionBrush" Value="{StaticResource NeonBrush}"/>
@@ -85,28 +95,54 @@
             <Setter Property="Padding" Value="8,0"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource NeonBrush}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.6"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style TargetType="PasswordBox">
-            <Setter Property="Foreground" Value="{StaticResource NeonBrush}"/>
-            <Setter Property="Background" Value="{StaticResource BlackBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Background" Value="{StaticResource FieldBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Line2Brush}"/>
             <Setter Property="CaretBrush" Value="{StaticResource NeonBrush}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="8,0"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="PasswordBox">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource NeonBrush}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.6"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource NeonBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Margin" Value="0,6"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
         <Style TargetType="Label">
-            <Setter Property="Foreground" Value="{StaticResource NeonBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Padding" Value="0,0,0,4"/>
         </Style>
@@ -119,113 +155,80 @@
             <Setter Property="Padding" Value="18"/>
         </Style>
 
-        <!-- ===== HUD dashboard: shades of green on black ===== -->
-        <Color x:Key="GlowColor">#39FF14</Color>
-        <SolidColorBrush x:Key="MintBrush" Color="#8DFF7A"/>
-        <SolidColorBrush x:Key="EmeraldBrush" Color="#1FD655"/>
-        <SolidColorBrush x:Key="ForestBrush" Color="#0E7A2E"/>
-        <SolidColorBrush x:Key="DeepGreenBrush" Color="#0A2A12"/>
-        <SolidColorBrush x:Key="HudLineBrush" Color="#1B5E2A"/>
-        <SolidColorBrush x:Key="HudLineBrightBrush" Color="#2FA84A"/>
-        <SolidColorBrush x:Key="HudLabelBrush" Color="#6FD884"/>
-
-        <LinearGradientBrush x:Key="HudPanelBrush" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#E6061A0C" Offset="0"/>
-            <GradientStop Color="#E6020A05" Offset="1"/>
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="HudHeaderBrush" StartPoint="0,0" EndPoint="1,0">
-            <GradientStop Color="#33259E45" Offset="0"/>
-            <GradientStop Color="#00259E45" Offset="1"/>
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="HudButtonBrush" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#0F3A1A" Offset="0"/>
-            <GradientStop Color="#061A0C" Offset="1"/>
-        </LinearGradientBrush>
-        <RadialGradientBrush x:Key="WindowGlowBrush" Center="0.5,0.45" GradientOrigin="0.5,0.45" RadiusX="0.75" RadiusY="0.8">
-            <GradientStop Color="#061F0D" Offset="0"/>
-            <GradientStop Color="#020803" Offset="0.6"/>
-            <GradientStop Color="#000000" Offset="1"/>
-        </RadialGradientBrush>
-        <!-- A faint grid behind everything. -->
-        <DrawingBrush x:Key="GridBrush" TileMode="Tile" Viewport="0,0,44,44" ViewportUnits="Absolute" Opacity="0.35">
-            <DrawingBrush.Drawing>
-                <GeometryDrawing Geometry="M0,0 L44,0 M0,0 L0,44">
-                    <GeometryDrawing.Pen><Pen Brush="#0D2B15" Thickness="1"/></GeometryDrawing.Pen>
-                </GeometryDrawing>
-            </DrawingBrush.Drawing>
-        </DrawingBrush>
-        <DropShadowEffect x:Key="Glow" Color="#39FF14" BlurRadius="14" ShadowDepth="0" Opacity="0.55"/>
-        <DropShadowEffect x:Key="SoftGlow" Color="#39FF14" BlurRadius="22" ShadowDepth="0" Opacity="0.25"/>
+        <!-- ===== The dashboard ===== -->
+        <SolidColorBrush x:Key="ForestBrush" Color="#17452A"/>
+        <SolidColorBrush x:Key="HudLineBrush" Color="#223029"/>
 
         <Style x:Key="HudPanel" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource HudPanelBrush}"/>
+            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource HudLineBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14,12"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
-            <Setter Property="Effect" Value="{StaticResource SoftGlow}"/>
         </Style>
         <Style x:Key="HudTitle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontFamily" Value="Bahnschrift SemiBold, Segoe UI Semibold"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="Foreground" Value="{StaticResource PaleGreenBrush}"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiStrong}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
         <Style x:Key="HudLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="{StaticResource HudLabelBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
         </Style>
         <Style x:Key="HudValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontFamily" Value="Bahnschrift SemiBold, Segoe UI Semibold"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="{StaticResource NeonBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
-        </Style>
-        <Style x:Key="HudLink" TargetType="TextBlock" BasedOn="{StaticResource HudLabel}">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{StaticResource EmeraldBrush}"/>
-            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
 
-        <!-- Big glowing action buttons. -->
-        <Style x:Key="HudButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource HudButtonBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource HudLineBrightBrush}"/>
+        <!-- A quiet button, for what isn't the main thing. -->
+        <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Foreground" Value="{StaticResource PaleGreenBrush}"/>
-            <Setter Property="FontFamily" Value="Bahnschrift SemiBold, Segoe UI Semibold"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="MinHeight" Value="40"/>
-            <Setter Property="Margin" Value="0,0,0,7"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Padding" Value="10,0"/>
+        </Style>
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiStrong}"/>
         </Style>
 
-        <!-- The top bar's tabs. -->
+        <!-- The top bar's tabs: the one that's open has a green line under it. -->
         <Style x:Key="HudTab" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{StaticResource HudLabelBrush}"/>
-            <Setter Property="FontFamily" Value="Bahnschrift SemiBold, Segoe UI Semibold"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiStrong}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Background="#0A1A0E" BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1"
-                                CornerRadius="4" Padding="17,9" Margin="0,0,8,0">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Focus" BorderBrush="Transparent" BorderThickness="2" CornerRadius="8" Margin="0,0,2,0">
+                            <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="12,7,12,4">
+                                <StackPanel>
+                                    <ContentPresenter HorizontalAlignment="Center"/>
+                                    <Rectangle x:Name="Line" Height="2" RadiusX="1" RadiusY="1" Margin="0,4,0,0" Fill="Transparent"/>
+                                </StackPanel>
+                            </Border>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource ForestBrush}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
-                                <Setter TargetName="Bd" Property="Effect" Value="{StaticResource Glow}"/>
-                                <Setter Property="Foreground" Value="#E8FFE4"/>
-                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Line" Property="Fill" Value="{StaticResource NeonBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="Focus" Property="BorderBrush" Value="{StaticResource TextBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -233,10 +236,64 @@
             </Setter>
         </Style>
 
-        <!-- On/off switch for the bottom bar. -->
+        <!-- Thin and dark, where Windows' own is wide and white. -->
+        <Style x:Key="ScrollThumb" TargetType="Thumb">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent">
+                            <Border x:Name="Bar" Background="{StaticResource Line2Brush}" CornerRadius="3" Margin="2"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bar" Property="Background" Value="{StaticResource MutedTextBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ScrollPage" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="MinWidth" Value="10"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
+                            <Track.Thumb><Thumb Style="{StaticResource ScrollThumb}" MinHeight="28"/></Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Height" Value="10"/>
+                    <Setter Property="MinHeight" Value="10"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Track x:Name="PART_Track">
+                                    <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageLeftCommand"/></Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageRightCommand"/></Track.IncreaseRepeatButton>
+                                    <Track.Thumb><Thumb Style="{StaticResource ScrollThumb}" MinWidth="28"/></Track.Thumb>
+                                </Track>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- On/off switch. -->
         <Style x:Key="HudSwitch" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource PaleGreenBrush}"/>
-            <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -245,12 +302,10 @@
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
                             <ContentPresenter VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" Background="#08180C"
-                                    BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1">
+                            <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" Background="{StaticResource FieldBrush}"
+                                    BorderBrush="{StaticResource Line2Brush}" BorderThickness="1">
                                 <Grid>
                                     <Ellipse x:Name="Knob" Width="14" Height="14" Fill="{StaticResource DimGreenBrush}" HorizontalAlignment="Left" Margin="2,0"/>
-                                    <TextBlock x:Name="Word" Text="OFF" FontSize="8" FontFamily="Bahnschrift SemiBold" Foreground="{StaticResource DimGreenBrush}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                 </Grid>
                             </Border>
                         </StackPanel>
@@ -260,12 +315,9 @@
                                 <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource NeonBrush}"/>
                                 <Setter TargetName="Knob" Property="Fill" Value="{StaticResource NeonBrush}"/>
                                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-                                <Setter TargetName="Word" Property="Text" Value="ON"/>
-                                <Setter TargetName="Word" Property="Foreground" Value="#E8FFE4"/>
-                                <Setter TargetName="Word" Property="HorizontalAlignment" Value="Left"/>
-                                <Setter TargetName="Word" Property="Margin" Value="5,0,0,0"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource TextBrush}"/>
                                 <Setter TargetName="Track" Property="BorderThickness" Value="2"/>
                             </Trigger>
                         </ControlTemplate.Triggers>

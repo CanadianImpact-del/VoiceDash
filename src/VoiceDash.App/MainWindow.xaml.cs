@@ -24,8 +24,8 @@ public partial class MainWindow : Window
 
     public bool AllowClose { get; set; }
 
-    /// <summary>A line in the core panel's readouts.</summary>
-    public sealed record Readout(Geometry Icon, string Label, string Note, string Value);
+    /// <summary>A line under Status. The note shows when you point at it.</summary>
+    public sealed record Readout(string Label, string Note, string Value);
 
     public event Action? HiddenToTray;
 
@@ -42,7 +42,7 @@ public partial class MainWindow : Window
         _openSettings = openSettings;
         DataContext = center;
 
-        ((INotifyCollectionChanged)center.Log).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
+        ((INotifyCollectionChanged)center.Log).CollectionChanged += (_, _) => { _atEnd = true; LogScroll.ScrollToEnd(); };
         center.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CommandCenter.Draft)) ShowDraft(center.Draft);
@@ -50,7 +50,6 @@ public partial class MainWindow : Window
         };
 
         SystemPanel.DataContext = _stats;
-        NetText.SetBinding(TextBlock.TextProperty, new Binding(nameof(SystemStats.Network)) { Source = _stats });
         VersionText.Text = "v" + AppVersion.Current.Split('+')[0];
         _clock.Tick += (_, _) => Tick();
         // Animate and read the PC only while the window is showing: hidden in the tray, VoiceDash stays idle.
@@ -74,40 +73,32 @@ public partial class MainWindow : Window
     private void Tick()
     {
         var now = DateTime.Now;
-        DateText.Text = now.ToString("dddd, MMMM d, yyyy").ToUpperInvariant();
-        ClockText.Text = now.ToString("h:mm:ss tt");
+        DateText.Text = now.ToString("dddd, MMMM d");
+        ClockText.Text = now.ToString("h:mm tt");
         if (CommandView.IsVisible) PanelRow.Tick();
         if (_ticks++ % 3 == 0) RefreshReadouts();
     }
-
-    private static readonly Geometry BrainIcon = Geometry.Parse("M9,4 a3,3 0 0 0 -3,3 a3,3 0 0 0 -2,5 a3,3 0 0 0 2,5 a3,3 0 0 0 6,1 V4 a3,3 0 0 0 -3,0 M15,4 a3,3 0 0 1 3,3 a3,3 0 0 1 2,5 a3,3 0 0 1 -2,5 a3,3 0 0 1 -6,1");
-    private static readonly Geometry WaveIcon = Geometry.Parse("M2,12 h3 l2,-6 l4,12 l4,-14 l3,8 h4");
-    private static readonly Geometry SpeakerIcon = Geometry.Parse("M4,9 h4 l5,-4 v14 l-5,-4 h-4 z M16,9 a4,4 0 0 1 0,6 M18,6 a8,8 0 0 1 0,12");
-    private static readonly Geometry WakeIcon = Geometry.Parse("M12,3 l2.5,5 5.5,.8 -4,3.9 1,5.5 -5,-2.6 -5,2.6 1,-5.5 -4,-3.9 5.5,-.8 z");
-    private static readonly Geometry GridIcon = Geometry.Parse("M4,4 h6 v6 h-6 z M14,4 h6 v6 h-6 z M4,14 h6 v6 h-6 z M14,14 h6 v6 h-6 z");
-    private static readonly Geometry TokenIcon = Geometry.Parse("M12,3 a9,9 0 1 1 -0.01,0 M12,7 a5,5 0 1 1 -0.01,0 M12,10 v4");
-    private static readonly Geometry ClockIcon = Geometry.Parse("M12,3 a9,9 0 1 1 -0.01,0 M12,7 v5 l3,2");
 
     private void RefreshReadouts()
     {
         _center.RefreshReadouts();
         Readouts.ItemsSource = new[]
         {
-            new Readout(BrainIcon, "AI MODEL", _center.AiModelState, _center.AiModelText),
-            new Readout(BrainIcon, "LOCAL MODEL", _center.LocalModelDetail, _center.LocalModelText),
-            new Readout(WaveIcon, "SPEECH", "Recognition", _center.SpeechText),
-            new Readout(SpeakerIcon, "VOICE", "Replies", _center.VoiceText),
-            new Readout(WakeIcon, "WAKE WORD", _center.WakeWordOn ? "Listening" : "Hotkey only", _center.WakeWordText),
-            new Readout(GridIcon, "APPS", "On the dashboard", $"{_center.RunningCount} of {_center.AppCount}"),
-            new Readout(ClockIcon, "RUNNING FOR", "Since start", _center.RunningFor),
-            new Readout(TokenIcon, "VOICEDASH TOKENS", $"Today · {TokenText.Short(_center.OwnTokens.AllTime)} in all",
+            new Readout("Claude", _center.AiModelState, _center.AiModelText),
+            new Readout("Local model", _center.LocalModelDetail, _center.LocalModelText),
+            new Readout("Hearing", "Speech recognition", _center.SpeechText),
+            new Readout("Voice", "For spoken replies", _center.VoiceText),
+            new Readout("Wake word", _center.WakeWordOn ? "Listening" : "Hotkey only", _center.WakeWordText),
+            new Readout("Apps running", "Of those on the dashboard", $"{_center.RunningCount} of {_center.AppCount}"),
+            new Readout("VoiceDash on for", "Since it started", _center.RunningFor),
+            new Readout("Tokens today", $"{TokenText.Short(_center.OwnTokens.AllTime)} in all",
                 TokenText.Short(_center.OwnTokens.Today)),
-            new Readout(TokenIcon, "ALL CLAUDE TOKENS", _center.AllSessionTokens is { } all ? $"Today · {TokenText.Short(all.AllTime)} in all" : "Counting…",
+            new Readout("All Claude tokens today", _center.AllSessionTokens is { } all ? $"{TokenText.Short(all.AllTime)} in all" : "Counting…",
                 _center.AllSessionTokens is { } a ? TokenText.Short(a.Today) : "—"),
         };
     }
 
-    // ---------- the core's rings ----------
+    // ---------- the core's ring ----------
 
     /// <summary>The core moves only while VoiceDash is listening and on screen; with the mic off it stops and dims.</summary>
     private void UpdateCore()
@@ -121,15 +112,9 @@ public partial class MainWindow : Window
 
     private void StartRings()
     {
-        if (_spinning) return;
+        if (_spinning || !SystemParameters.ClientAreaAnimation) return; // Windows' own setting for less movement
         _spinning = true;
-        Spin(RingA, 0, 360, 90);
-        Spin(RingB, 360, 0, 40);
-        Spin(RingC, 0, 360, 24);
-        Spin(Orbit, -18, 342, 60);
-        var breathe = new DoubleAnimation(0.75, 1, TimeSpan.FromSeconds(2.5)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
-        Timeline.SetDesiredFrameRate(breathe, 20);
-        CoreSphere.BeginAnimation(OpacityProperty, breathe);
+        Spin(Ring, 0, 360, 40);
     }
 
     private static void Spin(RotateTransform ring, double from, double to, double seconds)
@@ -142,8 +127,7 @@ public partial class MainWindow : Window
     private void StopRings()
     {
         _spinning = false;
-        foreach (var ring in new[] { RingA, RingB, RingC, Orbit }) ring.BeginAnimation(RotateTransform.AngleProperty, null);
-        CoreSphere.BeginAnimation(OpacityProperty, null);
+        Ring.BeginAnimation(RotateTransform.AngleProperty, null);
     }
 
     // ---------- tabs and quick actions ----------
@@ -153,8 +137,8 @@ public partial class MainWindow : Window
         if (CommandView is null || AppsView is null || SkillsView is null || MemoryView is null || HistoryView is null) return; // still loading
         if (sender == SettingsTab)
         {
-            Settings_Click(sender, e);
-            CommandTab.IsChecked = true;
+            // Afterwards, so that whatever chose the tab (a screen reader, say) isn't kept waiting until Settings closes.
+            Dispatcher.BeginInvoke(() => { CommandTab.IsChecked = true; Settings_Click(sender, e); });
             return;
         }
         CommandView.Visibility = sender == CommandTab ? Visibility.Visible : Visibility.Collapsed;
@@ -164,7 +148,14 @@ public partial class MainWindow : Window
         SkillsView.Visibility = sender == SkillsTab ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ManageApps_Click(object sender, MouseButtonEventArgs e) => AppsTab.IsChecked = true;
+    private bool _atEnd = true;
+
+    /// <summary>Keeps the newest message, and its Approve button, in sight when something is added or the window changes; not while you're reading back.</summary>
+    private void Log_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0) _atEnd = LogScroll.VerticalOffset >= LogScroll.ScrollableHeight - 4;
+        else if (_atEnd) LogScroll.ScrollToEnd();
+    }
 
     // ---------- full screen ----------
 
@@ -175,7 +166,7 @@ public partial class MainWindow : Window
         // A borderless window covers the taskbar only if it's maximized after losing its border.
         if (on) { WindowState = WindowState.Normal; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; WindowState = WindowState.Maximized; }
         else { WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize; WindowState = WindowState.Normal; }
-        FullScreenButton.Content = on ? "EXIT FULL SCREEN" : "FULL SCREEN";
+        FullScreenButton.Content = on ? "Exit full screen" : "Full screen";
     }
 
     private bool IsFullScreen => WindowStyle == WindowStyle.None;
@@ -208,7 +199,7 @@ public partial class MainWindow : Window
                        "“on this tab, go to Wikipedia”   “bring Edge to the front”   “make it fullscreen”   “open my downloads”   “play my latest playlist”   “pause the music”   “next song”   " +
                        "“hey Claude, …” for anything else";
         HotkeyHint.Visibility = _center.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;
-        TalkText.Text = $"TALK TO {w.ToUpperInvariant()}";
+        TalkText.Text = $"Talk to {(w.Length > 0 ? w : "VoiceDash")}";
         WakeSwitch.Content = $"Hands-free (“{w}”)";
         ExampleList.ItemsSource = new[] { $"{w}, open Spotify", $"{w}, what's the weather tomorrow", $"{w}, search YouTube for cats",
             $"{w}, scroll down", "Hey Claude, …" };

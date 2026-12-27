@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" LastChildFill="False">
-            <TextBlock Text="MEMORY" Style="{StaticResource HudTitle}" FontSize="20" VerticalAlignment="Center"/>
+            <TextBlock Text="Memory" Style="{StaticResource HudTitle}" FontSize="20" VerticalAlignment="Center"/>
             <Button DockPanel.Dock="Right" Content="Export…" Margin="8,0,0,0" Click="Export_Click"/>
             <Button DockPanel.Dock="Right" Content="Other folder…" Margin="8,0,0,0" Click="Choose_Click"/>
             <Button DockPanel.Dock="Right" Content="Open the folder" Margin="8,0,0,0" Click="Folder_Click"/>
@@ -12,7 +12,7 @@
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource PaleGreenBrush}"
                    Text="Only what you ask VoiceDash to remember. The notes are plain files, not encrypted, that you can also open in Obsidian. A few that fit your question go to Claude with it, unless you keep them on this PC."/>
         <TextBlock DockPanel.Dock="Top" Text="{Binding MemoryRoot, Mode=OneWay}" FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/>
-        <CheckBox DockPanel.Dock="Top" Content="Keep memory on this PC: only the local model may read it" IsChecked="{Binding KeepMemoryHere}" Foreground="{StaticResource NeonBrush}" Margin="0,8,0,8"/>
+        <CheckBox DockPanel.Dock="Top" Content="Keep memory on this PC: only the local model may read it" IsChecked="{Binding KeepMemoryHere}" Foreground="{StaticResource TextBrush}" Margin="0,8,0,8"/>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,8,10">
             <Button DockPanel.Dock="Right" Content="Search" Margin="8,0,0,0" Click="Search_Click"/>
             <TextBox x:Name="About" AutomationProperties.Name="Search the notes" KeyDown="About_KeyDown"/>

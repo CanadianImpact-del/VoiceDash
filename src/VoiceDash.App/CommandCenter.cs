@@ -171,33 +171,20 @@ public sealed partial class CommandCenter : Observable, IDisposable
         private set
         {
             if (!Set(ref _state, value)) return;
-            foreach (var name in new[] { nameof(StatusText), nameof(StatusHint), nameof(StatusBrush), nameof(CoreState), nameof(IsListeningState),
-                         nameof(IsThinkingState), nameof(IsSpeakingState), nameof(IsMutedState), nameof(SystemStatus), nameof(RunningNow) })
+            foreach (var name in new[] { nameof(StatusText), nameof(StatusHint), nameof(StatusBrush),
+                         nameof(IsMutedState), nameof(SystemStatus), nameof(RunningNow) })
                 Raise(name);
         }
     }
 
     // ---------- readouts for the dashboard ----------
 
-    /// <summary>One word for the core: LISTENING, THINKING, SPEAKING, MUTED or OFFLINE.</summary>
-    public string CoreState => State switch
-    {
-        MicState.Thinking => "THINKING",
-        MicState.Speaking => "SPEAKING",
-        MicState.Muted or MicState.NotAccepted => "MUTED",
-        MicState.Unavailable => "NO MICROPHONE",
-        MicState.Heard => "HEARD YOU",
-        _ => "LISTENING",
-    };
-    public bool IsListeningState => State is MicState.Listening or MicState.PushToTalk or MicState.AskingClaude or MicState.FollowUp or MicState.Heard;
-    public bool IsThinkingState => State == MicState.Thinking;
-    public bool IsSpeakingState => State == MicState.Speaking;
     public bool IsMutedState => State is MicState.Muted or MicState.Unavailable or MicState.NotAccepted;
     public string SystemStatus => State switch
     {
-        MicState.Muted or MicState.NotAccepted => "MICROPHONE OFF",
-        MicState.Unavailable => "NO MICROPHONE",
-        _ => ClaudeReady ? "ALL SYSTEMS ONLINE" : "ONLINE · CLAUDE OFF",
+        MicState.Muted or MicState.NotAccepted => "Microphone off",
+        MicState.Unavailable => "No microphone",
+        _ => ClaudeReady ? "Ready" : "Ready, without Claude",
     };
 
     public string AiModelText => !Rules.Claude ? "Off" : !ClaudeConfigured ? "Not set up" : ViaClaudeCode ? "Claude · Code" : "Claude · API";
@@ -287,7 +274,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     public string StatusHint => State switch
     {
-        MicState.Listening => HotkeyAvailable ? "Or press Ctrl + Alt + Space and talk" : "Say the wake word, or type below",
+        MicState.Listening => HotkeyAvailable ? "Or press Ctrl + Alt + Space and talk" : "Say the wake word, or type",
         MicState.PushToTalk => "No wake word needed for the next few seconds",
         MicState.AskingClaude => "Say it, then pause",
         MicState.FollowUp => _question is null ? "Ask a follow-up without the wake word, or say “stop”" : "No wake word needed",
@@ -295,7 +282,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         MicState.Thinking => "The reply will be spoken as it arrives",
         MicState.NotAccepted => "Press the mic button to turn it on",
         MicState.Muted => "Unmute to use your voice; typing still works",
-        MicState.Unavailable => "Type commands below instead",
+        MicState.Unavailable => "Type commands instead",
         _ => "",
     };
 

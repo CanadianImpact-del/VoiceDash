@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14" LastChildFill="False">
-            <TextBlock Text="SKILLS" Style="{StaticResource HudTitle}" FontSize="20" VerticalAlignment="Center"/>
+            <TextBlock Text="Skills" Style="{StaticResource HudTitle}" FontSize="20" VerticalAlignment="Center"/>
             <Button DockPanel.Dock="Right" Content="Open the skills folder" Click="Folder_Click"/>
         </DockPanel>
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,14" Foreground="{StaticResource PaleGreenBrush}"
@@ -16,19 +16,19 @@
                             <Border BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,8,10">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center">
-                                        <CheckBox Content="On" IsChecked="{Binding On}" Foreground="{StaticResource NeonBrush}" AutomationProperties.Name="{Binding Name}"/>
+                                        <CheckBox Content="On" IsChecked="{Binding On}" Foreground="{StaticResource TextBrush}" AutomationProperties.Name="{Binding Name}"/>
                                         <Button Content="Run" Margin="0,8,0,0" Click="Run_Click"/>
                                     </StackPanel>
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Name}" FontFamily="Bahnschrift SemiBold" FontSize="17" Foreground="#E8FFE4"/>
-                                            <TextBlock Text="{Binding Kind}" Style="{StaticResource HudLabel}" FontSize="10" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource UiStrong}" FontSize="17" Foreground="{StaticResource TextBrush}"/>
+                                            <TextBlock Text="{Binding Kind}" Style="{StaticResource HudLabel}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
                                         <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                         <TextBlock Text="{Binding Say}" TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0" Foreground="{StaticResource PaleGreenBrush}"/>
                                         <TextBlock Text="{Binding Tools}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource MutedTextBrush}"/>
                                         <TextBlock Text="{Binding Last}" FontSize="12" Foreground="{StaticResource MutedTextBrush}"/>
-                                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12" Foreground="#FFD166"/>
+                                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource WarningBrush}"/>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -38,7 +38,7 @@
                 <ItemsControl ItemsSource="{Binding SkillProblems}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock TextWrapping="Wrap" Margin="0,0,8,6" Foreground="#FFD166"><Run Text="{Binding Skill, Mode=OneWay}"/>: <Run Text="{Binding Message, Mode=OneWay}"/></TextBlock>
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,8,6" Foreground="{StaticResource WarningBrush}"><Run Text="{Binding Skill, Mode=OneWay}"/>: <Run Text="{Binding Message, Mode=OneWay}"/></TextBlock>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
