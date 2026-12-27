@@ -2,12 +2,15 @@
 
 usage: python scripts/check-coverage.py <folder with coverage.cobertura.xml files>
 """
+import os
 import pathlib
 import sys
 import xml.etree.ElementTree as ET
 
 # Just below what was measured, so it can only go up. The rules on what may run have to be covered best.
-MINIMUM = {"all": (69, 58), "ActionPolicy.cs": (98, 94)}
+# Measured with coverlet 10, which also counts async code that version 6 left out (72% became 70% for the same tests).
+# GitHub's machines have no microphone or graphics card, so they reach a little less than a PC.
+MINIMUM = {"all": (66, 55), "ActionPolicy.cs": (98, 93)}
 
 lines, branches = {}, {}
 for report in pathlib.Path(sys.argv[1]).rglob("coverage.cobertura.xml"):
@@ -37,7 +40,9 @@ for which, (min_line, min_branch) in MINIMUM.items():
     line, branch = percent(which)
     good = line >= min_line and branch >= min_branch
     failed |= not good
-    print(f"{which}: lines {line:.1f}% (minimum {min_line}), branches {branch:.1f}% (minimum {min_branch}){'' if good else '  TOO LOW'}")
+    # On GitHub this shows on the run's page.
+    mark = "" if "GITHUB_ACTIONS" not in os.environ else "::notice title=Coverage::" if good else "::error title=Coverage::"
+    print(f"{mark}{which}: lines {line:.1f}% (minimum {min_line}), branches {branch:.1f}% (minimum {min_branch}){'' if good else '  TOO LOW'}")
 if "--files" in sys.argv:
     for name in sorted({k[0] for k in lines}):
         line, branch = percent(name)
