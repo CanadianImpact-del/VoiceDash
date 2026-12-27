@@ -143,6 +143,7 @@ public static class ToolRegistry
         "When the user asks about the page they're on, VoiceDash gives you its text with the question. " +
         "You can't click links or buttons, type into other forms, or open, read or change files; if asked, say so briefly. " +
         "To get a website or web page made, the user says \"make a website about\" and the subject to VoiceDash; when they want one, tell them that instead of saying it can't be done. " +
+        "For a bigger website, with several pages, sign-in or payments, the user says \"plan a website for\" and the subject. " +
         "The user can click in a box and say \"type ...\" to fill it in themselves.";
 
     /// <summary>For Claude Code, which has no tools here: how to act by writing tags.</summary>

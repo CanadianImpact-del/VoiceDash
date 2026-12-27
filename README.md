@@ -41,6 +41,7 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 - **History**, once you turn it on: "have I asked this before", "what did you say about Peru last week", "forget that answer", "ask again"
 - **Memory:** "remember that my dentist is on Queen Street", "what do you know about my dentist", "forget that...", "tidy my notes", "undo that"
 - **Websites:** "make a website about my bakery". Claude writes one page; it's saved in your Documents under `VoiceDash websites` and opens in your browser. It isn't put on the internet.
+- **Bigger websites:** "plan a website for my bakery". After a click, VoiceDash makes a folder with a design template and opens Claude Code in it, which interviews you and writes a design. No website code is written until you approve it. For the looks it uses [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) (MIT), in that folder only.
 - **Skills:** "run my standup", "how is VoiceDash going", "wrap up my day", "learn my week", and routines of your own: "make a skill for...", "what skills do you have". See [docs/skills.md](docs/skills.md).
   They can use your Git projects, GitHub and calendar once you choose them in Settings
 - **Anything else** goes to Claude, or start with "hey Claude". It needs Claude Code signed in, or an API key.

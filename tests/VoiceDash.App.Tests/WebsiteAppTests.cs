@@ -59,6 +59,47 @@ public class WebsiteAppTests
     });
 
     [Fact]
+    public void Planning_starts_only_after_a_click() => Run(async rig =>
+    {
+        await rig.Say("Dwayne, plan a website for my bakery");
+        await rig.Until(() => rig.Card is not null, "the question");
+        Assert.Contains("“plan a website for my bakery”", rig.Card!.Text, StringComparison.OrdinalIgnoreCase);
+        await rig.Click(approve: false);
+        await rig.Idle(200);
+        Assert.Empty(rig.Features.Did);
+        await rig.Say("Dwayne, plan a website for my bakery");
+        await rig.Until(() => rig.Card is not null, "the question again");
+        await rig.Click(approve: true);
+        await rig.Until(() => rig.Last == "Claude Code is opening.", "Claude Code");
+        Assert.StartsWith("plan my bakery: ", Assert.Single(rig.Features.Did));
+        Assert.Contains("with Claude Code", rig.Center.LastHandled);
+    });
+
+    [Fact]
+    public void Planning_waits_for_an_earlier_window() => Run(async rig =>
+    {
+        rig.Features.BuildWindow = new Desktop.AppWindow(1, "VoiceDash build", "WindowsTerminal", "");
+        await rig.Say("Dwayne, plan a website for my bakery");
+        Assert.StartsWith("Claude Code is still open", rig.Last);
+        Assert.Null(rig.Card);
+    });
+
+    [Fact]
+    public async Task The_folder_gets_the_template_and_goes_on_without_the_helper()
+    {
+        var root = Directory.CreateTempSubdirectory("voicedash-tests").FullName;
+        try
+        {
+            Assert.False(await WebsitePlanner.GetHelperAsync((_, _, _, _) => throw new System.Net.Http.HttpRequestException("offline")));
+            var folder = WebsitePlanner.Fill("plan a website for my bakery", "my bakery", root, helper: false);
+            Assert.Equal(Path.Combine(root, "my-bakery"), folder);
+            Assert.Equal(["DESIGN.md", "REQUEST.md"], Directory.GetFiles(folder).Select(Path.GetFileName).Order());
+            Assert.Equal(Path.Combine(root, "my-bakery-2"), WebsitePlanner.Fill("again", "my bakery", root, helper: false));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void A_secret_isnt_sent() => Run(async rig =>
     {
         await rig.Say("Dwayne, make a website about my key sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz0123456789");

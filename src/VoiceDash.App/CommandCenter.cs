@@ -1017,6 +1017,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 return await KeyboardStepAsync(new PageClicker(_desktop.Page, () => Rules).Prepare(command, source), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
+            case CommandKind.PlanWebsite: return await PlanWebsiteAsync(command.Text!, command.Target);
             case CommandKind.MakeWebsite: return MakeWebsite(command.Text);
             case CommandKind.Brief: return await BriefCommandAsync(command, text);
             case CommandKind.Earlier: return await EarlierAsync(command);

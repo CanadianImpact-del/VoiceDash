@@ -22,6 +22,7 @@ public class ClickPageAppTests
     {
         rig.Desktop.Items.Add(new PageItem("Buy now", PageItemKind.Button));
         await rig.Say("Dwayne, click buy now");
+        await rig.Until(() => rig.Card is not null, "the card");
         Assert.Contains("“Buy now” on shop.test", rig.Card!.Text);
         await rig.Say("Dwayne, yes");
         Assert.Empty(rig.Actions);

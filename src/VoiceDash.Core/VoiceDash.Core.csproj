@@ -11,6 +11,8 @@
   <ItemGroup>
     <!-- The skills that come with VoiceDash, inside the program so that nobody can change them on the PC. -->
     <EmbeddedResource Include="Skills\*\SKILL.md" LogicalName="skill:$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName(%(FullPath)))))" />
+    <EmbeddedResource Include="Websites\DESIGN.md" LogicalName="website:template" />
+    <EmbeddedResource Include="Websites\design-helper.txt" LogicalName="website:helper" />
   </ItemGroup>
 
   <ItemGroup>

@@ -71,26 +71,32 @@ public static class FeatureBuilder
                restart VoiceDash with it. They can say “Dwayne, show me the changes” to see the code first.
             """, Encoding.UTF8);
 
-        var prompt = $"Read {Brief} and do what it asks.";
+        return Open(claude, source, $"Read {Brief} and do what it asks.")
+            ? (true, "Opening Claude Code to build it. It'll show you a plan first. Say “scroll down” to read it, and “approve” when it looks right; I'll ask for a click then.")
+            : (true, "Opening Claude Code to build it. Windows Terminal isn't installed, so please answer in that window with the keyboard.");
+    }
+
+    /// <summary>Opens Claude Code in a folder, in plan mode. False when it's a plain window, which voice commands can't find.</summary>
+    internal static bool Open(string claude, string folder, string prompt)
+    {
         try
         {
             // Windows Terminal, with a fixed title so VoiceDash can find the window again.
             var wt = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
-            foreach (var arg in new[] { "-w", "new", "new-tab", "--title", WindowTitle, "--suppressApplicationTitle", "-d", source,
+            foreach (var arg in new[] { "-w", "new", "new-tab", "--title", WindowTitle, "--suppressApplicationTitle", "-d", folder,
                          claude, "--permission-mode", "plan", prompt })
                 wt.ArgumentList.Add(arg);
             Processes.Start(wt);
+            return true;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             // No Windows Terminal: a plain console window.
-            var plain = new ProcessStartInfo(claude) { UseShellExecute = false, WorkingDirectory = source };
+            var plain = new ProcessStartInfo(claude) { UseShellExecute = false, WorkingDirectory = folder };
             foreach (var arg in new[] { "--permission-mode", "plan", prompt }) plain.ArgumentList.Add(arg);
             Processes.Start(plain);
-            // Its title isn't ours, so voice commands can't find it.
-            return (true, "Opening Claude Code to build it. Windows Terminal isn't installed, so please answer in that window with the keyboard.");
+            return false;
         }
-        return (true, "Opening Claude Code to build it. It'll show you a plan first. Say “scroll down” to read it, and “approve” when it looks right; I'll ask for a click then.");
     }
 
     /// <summary>

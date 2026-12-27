@@ -126,6 +126,8 @@ public interface IFeatures
     (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved);
     (bool Ok, string Message) Start(string feature, string spoken);
     (bool Ok, string Message) PrepareUpdate();
+    /// <summary>Makes a project folder for a website and opens Claude Code there, to interview the owner.</summary>
+    Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder);
 }
 
 /// <summary>Everything CommandCenter uses. The defaults are the real things.</summary>
@@ -209,4 +211,5 @@ public sealed class RealFeatures : IFeatures
     public (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved) => FeatureBuilder.Drive(what, text, source, approved);
     public (bool Ok, string Message) Start(string feature, string spoken) => FeatureBuilder.Start(feature, spoken);
     public (bool Ok, string Message) PrepareUpdate() => FeatureBuilder.PrepareUpdate();
+    public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder) => WebsitePlanner.StartAsync(wish, about, folder);
 }

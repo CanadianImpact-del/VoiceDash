@@ -26,6 +26,7 @@ The line above the dashboard's panels says what left the PC for the last request
 | Anthropic (Claude) | Your question or request, the earlier ones of that conversation, and the names of your dashboard's apps | You say something that isn't a known command, and Claude is on |
 | Anthropic (Claude) | The text, title and address of a web page, without the part after `?` or `#` | You ask about the page; VoiceDash shows which site it's sending |
 | Anthropic (Claude) | What you asked for | You ask for a website |
+| GitHub | A request for the design helper's files, once | You plan a website |
 | Anthropic (Claude) | A skill's steps, what you said, what you answer, and what its tools find: commit subjects, file names, calendar entries, GitHub titles, the weather | You run a skill that Claude carries out. With `model: local` nothing goes to Claude |
 | Anthropic (Claude) | Up to four of your own notes that fit your question, at most 1,200 characters, shown on screen each time. Up to 20 notes when you ask it to tidy them without the local model | You ask Claude something your notes help with. Never when "Keep memory on this PC" is on |
 | The website itself | A normal request for that page, without your sign-in | You ask about the page |

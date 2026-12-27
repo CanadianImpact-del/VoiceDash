@@ -27,6 +27,28 @@ public sealed partial class CommandCenter
         return true;
     }
 
+    /// <summary>"Plan a website for ...": a folder with the design template, and Claude Code in it, which asks the questions.</summary>
+    private async Task<bool> PlanWebsiteAsync(string wish, string? about)
+    {
+        if (Privacy.Filter.Clean(wish).Found) { Reply(SecretInQuestion); return false; }
+        if (!Rules.Claude || !ViaClaudeCode) { Reply("Planning a website needs Claude Code, and that's turned off."); return false; }
+        if (_features.Window() is not null) { Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
+        if (!await ApproveAsync(PolicyAction.PlanWebsite,
+            $"Start planning a website?\n\nYou said: “{wish}”\n\nThis makes a new folder in {(AppPaths.Override is null ? "Documents, under VoiceDash websites" : "the websites folder")}, " +
+            "puts your design template and the UI UX Pro Max design helper in it (from GitHub, one fixed version, every file checked), and opens Claude Code there. " +
+            "Claude Code asks you questions and writes the design. It doesn't build the site until you say so. What you tell it goes to Claude."))
+            return false;
+        try
+        {
+            Reply("Okay, I'm getting the folder ready.");
+            var (ok, message) = await _features.PlanWebsiteAsync(wish, about, WebsitesFolder);
+            if (ok) Handled("a website plan, with Claude Code", "what you asked for, to Claude");
+            Reply(message);
+            return ok;
+        }
+        catch (Exception ex) { AppPaths.LogError("Planning a website", ex); Reply("I couldn't start planning the website."); return false; }
+    }
+
     private async Task MakeWebsiteAsync(string wish)
     {
         using var stop = _websiteStop = new CancellationTokenSource();

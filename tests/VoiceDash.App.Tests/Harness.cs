@@ -286,6 +286,7 @@ internal sealed class FakeFeatures : IFeatures
     public (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved) { Did.Add($"drive {what} {text} {approved}"); return (true, "Told it."); }
     public (bool Ok, string Message) Start(string feature, string spoken) { Did.Add("build " + feature); return (true, "Opening Claude Code."); }
     public (bool Ok, string Message) PrepareUpdate() { Did.Add("update"); return Update; }
+    public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder) { Did.Add($"plan {about}: {wish}"); return Task.FromResult((true, "Claude Code is opening.")); }
 }
 
 internal sealed class FakeUpdates : IUpdates

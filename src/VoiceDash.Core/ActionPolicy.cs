@@ -66,6 +66,8 @@ public enum PolicyAction
     ChangeMemory,
     /// <summary>Saving a new website that Claude wrote, and opening it.</summary>
     MakeWebsite,
+    /// <summary>Making a project folder for a website and starting Claude Code there.</summary>
+    PlanWebsite,
 }
 
 /// <summary>What's known about a skill that is to run.</summary>
@@ -234,6 +236,7 @@ public static partial class ActionPolicy
         // Only the owner's own words start this. A skill may offer to keep what the owner told it.
         PolicyAction.ChangeMemory when r.Source == CommandSource.Skill => Click("This saves something to your memory."),
         PolicyAction.ChangeMemory when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can change what I remember."),
+        PolicyAction.PlanWebsite => r.Source is CommandSource.Voice or CommandSource.Typed ? Click("This starts Claude Code in a new folder.") : Block("Only you can start a website."),
         PolicyAction.MakeWebsite when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can ask for a website."),
         // A page or a skill could talk a model into it.
         PolicyAction.ClickPage when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can have me click on a page."),
@@ -349,6 +352,7 @@ public static partial class ActionPolicy
         CommandKind.FeatureRequest => PolicyAction.StartFeatureBuild,
         CommandKind.UpdateSelf => PolicyAction.UpdateSelf,
         CommandKind.MakeWebsite => PolicyAction.MakeWebsite,
+        CommandKind.PlanWebsite => PolicyAction.PlanWebsite,
         CommandKind.None or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.NewConversation or CommandKind.Confirm
             or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.Weather or CommandKind.RecentDownloads
             or CommandKind.FeatureCheck or CommandKind.TokenUsage or CommandKind.Battery => PolicyAction.Inform,

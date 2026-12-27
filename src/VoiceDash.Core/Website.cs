@@ -38,25 +38,30 @@ public sealed partial record Website(string Title, string Html)
     }
 
     /// <summary>A folder name from the title: letters, digits and hyphens.</summary>
-    public string FolderName
+    public string FolderName => FolderFor(Title);
+
+    public static string FolderFor(string title)
     {
-        get
-        {
-            var name = new StringBuilder();
-            foreach (var c in Title.ToLowerInvariant())
-                if (char.IsLetterOrDigit(c)) name.Append(c);
-                else if (name.Length > 0 && name[^1] != '-') name.Append('-');
-            var clean = name.ToString(0, Math.Min(name.Length, 40)).Trim('-');
-            return clean.Length == 0 || Reserved().IsMatch(clean) ? $"website-{clean}".Trim('-') : clean;
-        }
+        var name = new StringBuilder();
+        foreach (var c in title.ToLowerInvariant())
+            if (char.IsLetterOrDigit(c)) name.Append(c);
+            else if (name.Length > 0 && name[^1] != '-') name.Append('-');
+        var clean = name.ToString(0, Math.Min(name.Length, 40)).Trim('-');
+        return clean.Length == 0 || Reserved().IsMatch(clean) ? $"website-{clean}".Trim('-') : clean;
+    }
+
+    /// <summary>Makes a folder that wasn't there yet, with a number after the name when it's taken.</summary>
+    public static string NewFolder(string folder, string name)
+    {
+        var place = Path.Combine(folder, name);
+        for (int i = 2; Path.Exists(place); i++) place = Path.Combine(folder, $"{name}-{i}");
+        return Directory.CreateDirectory(place).FullName;
     }
 
     /// <summary>Saves it in a new folder and gives the file. A website that's there already is never replaced.</summary>
     public string Save(string folder)
     {
-        var place = Path.Combine(folder, FolderName);
-        for (int i = 2; Path.Exists(place); i++) place = Path.Combine(folder, $"{FolderName}-{i}");
-        Directory.CreateDirectory(place);
+        var place = NewFolder(folder, FolderName);
         var file = Path.Combine(place, "index.html");
         using var stream = new FileStream(file, FileMode.CreateNew);
         stream.Write(new UTF8Encoding(false).GetBytes(Html));
