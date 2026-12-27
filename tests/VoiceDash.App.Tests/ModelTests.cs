@@ -256,17 +256,19 @@ public class ModelTests
     [Fact]
     public async Task Claude_Code_gets_no_tools_and_page_questions_no_session()
     {
-        var claude = new ClaudeCodeAssistant(FakeExe);
+        using var claude = new ClaudeCodeAssistant(FakeExe);
         var first = await Ask(claude, "hello, password: hunter22");
         Assert.StartsWith("hello, password: [password removed]|", first);
         Assert.Contains("--strict-mcp-config", first);
         Assert.DoesNotContain("--resume", first);
-        Assert.Contains("--resume 11111111", await Ask(claude, "again"));
+        Assert.Contains("--no-session-persistence", first);
+        Assert.Contains("|question 2|", await Ask(claude, "again")); // the same process
         var page = await Ask(claude, "page", oneOff: true);
         Assert.Contains("--no-session-persistence", page);
-        Assert.DoesNotContain("--resume", page);
+        Assert.Contains("|question 1|", page);
+        Assert.Contains("|question 3|", await Ask(claude, "still there")); // and the page's question wasn't in it
         claude.Reset();
-        Assert.DoesNotContain("--resume", await Ask(claude, "fresh"));
+        Assert.Contains("|question 1|", await Ask(claude, "fresh"));
         var ran = new List<ActionTag>();
         Assert.Equal("Sure.", await Ask(claude, "OPEN PAINT", a => { ran.Add(a); return new ToolOutcome("ok"); }));
         Assert.Equal([new ActionTag("launch_app", "Paint")], ran);
@@ -277,6 +279,8 @@ public class ModelTests
     [InlineData("OFFLINE", "can't reach Claude")]
     [InlineData("GARBAGE", "had a problem")]
     [InlineData("SLOW", "too long")]
+    [InlineData("LIMIT", "usage limit")]
+    [InlineData("TOO OLD", "too old")]
     public async Task Claude_Code_problems_are_explained_without_logging_words(string question, string message)
     {
         TestData.Clear();
@@ -284,6 +288,32 @@ public class ModelTests
         var ex = await Assert.ThrowsAsync<ClaudeCodeException>(() => Ask(claude, question + " my words"));
         Assert.Contains(message, ex.Message);
         if (File.Exists(AppPaths.ErrorLog)) Assert.DoesNotContain("my words", File.ReadAllText(AppPaths.ErrorLog));
+    }
+
+    [Fact]
+    public async Task A_conversation_survives_a_stop_but_not_a_crash_or_a_long_pause()
+    {
+        using var claude = new ClaudeCodeAssistant(FakeExe, idle: TimeSpan.FromSeconds(1.5));
+        await Ask(claude, "one");
+        using (var stop = new CancellationTokenSource(300))
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Ask(claude, "SLOW", ct: stop.Token));
+        Assert.Contains("|question 3|", await Ask(claude, "after the stop"));
+        await Ask(claude, "LAST ONE"); // ends by itself afterwards
+        await Task.Delay(300);
+        Assert.Contains("|question 1|", await Ask(claude, "after the crash"));
+        await Task.Delay(2500);
+        Assert.Contains("|question 1|", await Ask(claude, "after a long time"));
+    }
+
+    [Fact]
+    public async Task Sentences_are_spoken_as_they_come_in_and_tags_never_are()
+    {
+        using var claude = new ClaudeCodeAssistant(FakeExe);
+        var spoken = new List<string>();
+        var shown = "";
+        await claude.AskAsync("PIECES", [], a => new ToolOutcome("ok"), t => shown += t, s => { if (s.StartsWith("First")) Assert.DoesNotContain("Last", shown); spoken.Add(s); }, default);
+        Assert.Equal(["First sentence.", "Second one [1].", "Last."], spoken);
+        Assert.DoesNotContain("[[", shown);
     }
 
     [Fact]

@@ -32,11 +32,12 @@ The Piper voices repository as a whole says MIT. The model cards of the single v
 | .NET runtime and Windows desktop runtime | 10.0 | MIT, with their own third-party notices |
 | Microsoft.Windows.SDK.NET (Windows Hello) | 10.0.19041 | Microsoft Windows SDK license |
 | Anthropic | 13.25.0 | Apache-2.0 |
-| Microsoft.Data.Sqlite, Microsoft.Data.Sqlite.Core | 10.0.16 | MIT |
+| Microsoft.Data.Sqlite.Core | 10.0.16 | MIT |
 | Microsoft.Extensions.AI.Abstractions | 10.5.1 | MIT |
 | Microsoft.ML.OnnxRuntime, Microsoft.ML.OnnxRuntime.Managed | 1.32.0 | MIT, with third-party notices in the package |
 | NAudio.Core, NAudio.WinMM | 2.2.1 | MIT |
-| SQLitePCLRaw (bundle, core, lib and provider for e_sqlite3) | 2.1.14 | Apache-2.0. SQLite itself is in the public domain |
+| SQLite3MC.PCLRaw (bundle, lib and provider), with SQLite3 Multiple Ciphers | 2.8.0 | MIT. SQLite itself is in the public domain |
+| SQLitePCLRaw.core | 3.0.2 | Apache-2.0 |
 | System.Numerics.Tensors | 9.0.0 | MIT |
 | System.Speech | 10.0.16 | MIT |
 | Velopack, with its installer and updater | 1.2.161 | MIT |

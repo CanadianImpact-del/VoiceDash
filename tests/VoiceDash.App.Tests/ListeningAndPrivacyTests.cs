@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Microsoft.Data.Sqlite;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -111,8 +110,7 @@ public class ListeningAndPrivacyTests
         Assert.Empty(rig.Center.Log);
         Assert.Equal(1, rig.Code.Resets);
         Assert.True(File.Exists(AppPaths.Settings) && File.Exists(AppPaths.Apps)); // these stay
-        using var db = new SqliteConnection($"Data Source={AppPaths.History};Mode=ReadOnly;Pooling=False");
-        db.Open();
+        using var db = TestData.OpenHistory();
         using var count = db.CreateCommand();
         count.CommandText = "SELECT count(*) FROM event";
         Assert.Equal(0L, count.ExecuteScalar());
@@ -125,8 +123,7 @@ public class ListeningAndPrivacyTests
         await rig.Click(approve: true);
         await rig.Idle();
         rig.Dispose();
-        using var db = new SqliteConnection($"Data Source={AppPaths.History};Mode=ReadOnly;Pooling=False");
-        db.Open();
+        using var db = TestData.OpenHistory();
         using var read = db.CreateCommand();
         read.CommandText = "SELECT e.source || ' ' || e.outcome || ' ' || a.action || ' ' || a.method || ' ' || a.outcome FROM event e JOIN approval a ON a.event_id = e.id";
         Assert.Equal("Voice PressKey PressEnter click Approved", read.ExecuteScalar());

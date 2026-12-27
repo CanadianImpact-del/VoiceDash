@@ -24,6 +24,15 @@ internal static class TestData
         Processes.Start = _ => throw new InvalidOperationException("A test tried to start a program."); // nothing real opens
     }
 
+    /// <summary>The history as it is on disk, with the key the app made.</summary>
+    public static Microsoft.Data.Sqlite.SqliteConnection OpenHistory()
+    {
+        var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={AppPaths.History};Mode=ReadOnly;Pooling=False");
+        db.Open();
+        SQLitePCL.raw.sqlite3_key(db.Handle, new DatabaseKey(AppPaths.HistoryKey).Load());
+        return db;
+    }
+
     public static void Clear()
     {
         Assert.Equal(Folder, AppPaths.Folder); // never the user's data

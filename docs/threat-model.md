@@ -22,7 +22,8 @@ VoiceDash program itself with its updates.
 | **A false update** | An update needs a click, comes from this repository's published releases over HTTPS, and is checked against the hash in the release. Releases need the owner's tag on `main` and are published by hand from a draft | Whoever controls the GitHub account can publish. The hash is in the same place as the file, so it doesn't help against that. Builds are unsigned until there's a certificate, so Windows can't show who made them |
 | **A bad package or build step** | Lock files, actions pinned to a commit, few permissions, dependency review, CodeQL, secret scan and a check for known problems. The job that builds can't write to the repository | A new kind of attack in a package that's updated in good faith |
 | **Someone with a user account changes the rules of a company PC** | Policy is read from a place only administrators can write to, and wins over settings. Values that can't be read count as the stricter choice | Policy limits VoiceDash, not Windows. The user can open the same things by hand |
-| **Another program on the PC reads the data** | The API key is encrypted for the Windows account. The logs and history leave out words | Any program running as the same user can read the files and decrypt the key |
+| **Someone takes the disk or copies the files** | The whole database is encrypted, with a random key that Windows protects for this account. There's no unencrypted fallback. Claude Code is told not to save conversations | Settings, app list and logs are readable; the logs leave out words. BitLocker covers those |
+| **Another program on the PC reads the data** | The API key and the database's key are encrypted for the Windows account. The logs leave out words | Any program running as the same user can decrypt both keys, and read the memory of Claude Code |
 
 ## Not covered
 

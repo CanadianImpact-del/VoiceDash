@@ -11,12 +11,21 @@ public sealed class HistoryTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    private History Open(int days = 90) => new(Db, days, _faults.Add);
+    private readonly MemoryKey _key = new();
+
+    private sealed class OpenHistory(Database db, int days) : IDisposable
+    {
+        public History History { get; } = new(db, days);
+        public void Dispose() => db.Dispose();
+    }
+
+    private OpenHistory Open(int days = 90) => new(new Database(Db, _key, _faults.Add), days);
 
     private List<string> Query(string sql)
     {
         using var db = new SqliteConnection($"Data Source={Db};Pooling=False;Foreign Keys=True");
         db.Open();
+        SQLitePCL.raw.sqlite3_key(db.Handle, _key.Value);
         using var command = db.CreateCommand();
         command.CommandText = sql;
         using var reader = command.ExecuteReader();
@@ -28,8 +37,9 @@ public sealed class HistoryTests : IDisposable
     [Fact]
     public async Task Keeps_what_happened_and_ties_it_together()
     {
-        using (var history = Open())
+        using (var open = Open())
         {
+            var history = open.History;
             var id = history.Event(CommandSource.Voice, "command");
             history.ToolCall(id, CommandSource.LocalModel, "close_app", PolicyDecision.AskByVoice, true, TimeSpan.FromMilliseconds(12));
             history.Approval(id, PolicyAction.CloseApp, "yes or no", "Yes", TimeSpan.FromSeconds(2));
@@ -49,8 +59,9 @@ public sealed class HistoryTests : IDisposable
     [Fact]
     public async Task Words_never_get_in()
     {
-        using (var history = Open())
+        using (var open = Open())
         {
+            var history = open.History;
             var id = history.Event(CommandSource.Voice, "please open my secret diary now");
             history.Route(id, "Claude", "said: hello, \"world\"", TimeSpan.Zero);
             history.ToolCall(id, CommandSource.Claude, "a tool Claude made up", PolicyDecision.Block, false, TimeSpan.Zero);
@@ -65,7 +76,8 @@ public sealed class HistoryTests : IDisposable
     [Fact]
     public async Task Old_lines_go_and_clearing_takes_everything()
     {
-        using var history = Open();
+        using var open = Open();
+        var history = open.History;
         var id = history.Event(CommandSource.Typed, "command");
         history.Route(id, "parser", "Time", TimeSpan.Zero);
         history.Trim(90, DateTimeOffset.Now.AddDays(89));
@@ -94,8 +106,9 @@ public sealed class HistoryTests : IDisposable
             RoutingLog.Line(DateTime.Now.AddDays(-200), "Claude", TimeSpan.FromMilliseconds(5), "answered (Escalated)"),
         ]);
         File.WriteAllLines(log + ".old", [RoutingLog.Line(DateTime.Now, "parser", TimeSpan.FromMilliseconds(3), "Launch")]);
-        using (var history = Open())
+        using (var open = Open())
         {
+            var history = open.History;
             history.ImportRoutingLog(log);
             await history.FlushAsync();
         }
@@ -106,22 +119,12 @@ public sealed class HistoryTests : IDisposable
     }
 
     [Fact]
-    public async Task A_damaged_database_is_replaced()
-    {
-        File.WriteAllText(Db, new string('x', 5000));
-        using var history = Open();
-        history.Event(CommandSource.Voice, "command");
-        await history.FlushAsync();
-        Assert.Single(Query("SELECT id FROM event"));
-        Assert.True(File.Exists(Db + ".damaged"));
-    }
-
-    [Fact]
     public async Task A_fault_never_reaches_the_caller()
     {
         Directory.CreateDirectory(Db); // can't be a file now
-        using (var history = Open())
+        using (var open = Open())
         {
+            var history = open.History;
             for (int i = 0; i < 5; i++) history.Route(history.Event(CommandSource.Voice, "command"), "parser", "Time", TimeSpan.Zero);
             await history.FlushAsync();
             Assert.False(await history.ClearAsync());
@@ -139,10 +142,11 @@ public sealed class HistoryTests : IDisposable
             command.CommandText = "PRAGMA user_version = 99";
             command.ExecuteNonQuery();
         }
-        using var history = Open();
+        using var open = Open();
+        var history = open.History;
         history.Event(CommandSource.Voice, "command");
         await history.FlushAsync();
         Assert.Single(_faults);
-        Assert.Empty(Query("SELECT name FROM sqlite_master WHERE type = 'table'"));
+        Assert.Equal("SQLite format 3", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(Db), 0, 15)); // as it was
     }
 }

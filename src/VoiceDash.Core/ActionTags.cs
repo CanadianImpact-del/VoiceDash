@@ -53,3 +53,51 @@ public static class ActionTags
         return (spoken, actions);
     }
 }
+
+/// <summary>
+/// Reads a reply as it streams in: hands on the words as soon as they can't be part of a tag, and keeps the tags' actions
+/// for when the reply is complete.
+/// </summary>
+public sealed class TagStream
+{
+    private const int LongestTag = ToolRegistry.MaxTargetLength + 80;
+    private readonly List<ActionTag> _actions = [];
+    private string _held = "";
+
+    public IReadOnlyList<ActionTag> Actions => _actions;
+
+    public string Push(string delta)
+    {
+        _held += delta;
+        var ready = new System.Text.StringBuilder();
+        while (_held.Length > 0)
+        {
+            int start = _held.IndexOf('[');
+            if (start < 0) start = _held.Length;
+            // The space before a tag at the end isn't wanted, so spaces wait for what follows.
+            int words = _held.AsSpan(0, start).TrimEnd().Length;
+            ready.Append(_held, 0, words);
+            if (start == _held.Length) { _held = _held[words..]; break; }
+            var space = _held[words..start];
+            _held = _held[start..];
+            if (_held.Length == 1) { _held = space + _held; break; } // could become a tag
+            if (_held[1] != '[') { ready.Append(space).Append('['); _held = _held[1..]; continue; }
+            int end = _held.IndexOf("]]", StringComparison.Ordinal);
+            if (end < 0 && _held.Length <= LongestTag) { _held = space + _held; break; } // not finished yet
+            if (end < 0 || end > LongestTag) { ready.Append(space).Append("[["); _held = _held[2..]; continue; }
+            var (spoken, actions) = ActionTags.Extract(_held[..(end + 2)]);
+            if (spoken.Length > 0) ready.Append(space).Append(spoken); // what looked like a tag but isn't one stays
+            foreach (var action in actions) if (_actions.Count < ActionTags.MaxActions) _actions.Add(action);
+            _held = _held[(end + 2)..];
+        }
+        return ready.ToString();
+    }
+
+    /// <summary>What's left when the reply ends.</summary>
+    public string Flush()
+    {
+        var rest = _held.TrimEnd();
+        _held = "";
+        return rest;
+    }
+}

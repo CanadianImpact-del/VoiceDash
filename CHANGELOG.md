@@ -12,10 +12,13 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - Settings for what VoiceDash may do: a Restricted profile, blocked sites, Windows Hello for approvals, how long the history
   is kept, and "Delete my data".
 - Machine policy for organizations, with ADMX templates. See `docs/policy.md`.
-- A history of what VoiceDash did, without your words, in `history.db`. It replaces `routing.log`.
+- A history of what VoiceDash did, without your words, in `history.db`. It replaces `routing.log`. The file is encrypted, and
+  one from an earlier version is moved across.
 
 ### Changed
 
+- Claude Code no longer saves what you say to VoiceDash. One Claude Code runs per conversation, and answers are spoken as they
+  come in. Settings can delete the conversations saved before.
 - VoiceDash runs on .NET 10. Building it from source needs the .NET 10 SDK.
 - Some things now need a click on Approve, because anyone near the microphone could say them: pressing Enter outside a
   browser, approving code, building features and updating.

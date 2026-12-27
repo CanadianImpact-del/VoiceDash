@@ -17,7 +17,8 @@ public class SettingsAndStartTests
         Assert.Null(KeyStore.Load());
         await rig.Type("what time is it");
         Assert.StartsWith("It's", rig.Last);
-        await rig.Until(() => File.Exists(AppPaths.History + ".damaged"), "a new history");
+        await rig.Until(() => rig.Center.DatabaseLocked, "the history left alone");
+        Assert.StartsWith("{ damaged", File.ReadAllText(AppPaths.History)); // for the owner to decide about
     }, prepare: null, keepFiles: Damage());
 
     private static bool Damage()

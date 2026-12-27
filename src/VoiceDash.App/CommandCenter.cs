@@ -31,6 +31,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly IMicrophone? _listener;
     private readonly IClaude _claude, _claudeCode;
     private readonly TokenCounter _tokens = new();
+    private readonly Database _database;
     private readonly History _history;
     private readonly PageFetcher _pages;
     private long _event; // the history's number for what's being handled
@@ -71,7 +72,8 @@ public sealed class CommandCenter : Observable, IDisposable
         _settings = settings;
         Policies.Refresh(settings);
         _parser = new CommandParser(settings.WakeWord);
-        _history = new History(AppPaths.History, settings.HistoryDays, ex => AppPaths.LogError("Writing the history", ex));
+        _database = new Database(AppPaths.History, new DatabaseKey(AppPaths.HistoryKey), DatabaseFault);
+        _history = new History(_database, settings.HistoryDays);
         _history.ImportRoutingLog(AppPaths.RoutingLog);
         _keyboard = new GuardedKeyboard(_desktop.Keyboard, () => Rules.Profile);
         _router = new LocalRouter(_local, source: _wikipedia);
@@ -331,6 +333,37 @@ public sealed class CommandCenter : Observable, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Cleaning the logs", ex); } // next time
     }
 
+    private void DatabaseFault(Exception ex)
+    {
+        AppPaths.LogError("The database", ex);
+        if (ex is DatabaseLockedException)
+            _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, DatabaseLockedText + " You can start a new one in Settings, under Privacy.", spoken: false)));
+    }
+
+    public const string DatabaseLockedText =
+        "I can't open my encrypted history: its key is missing or belongs to another Windows account, or the file is damaged. " +
+        "The files are untouched and I'm not keeping any history. Everything else works.";
+
+    public bool DatabaseLocked => _database.Locked;
+
+    /// <summary>Puts a history that can't be opened aside and begins a new one.</summary>
+    public Task<bool> StartFreshDatabaseAsync() => _database.StartFreshAsync();
+
+    /// <summary>Conversations that versions before this one had Claude Code save, and the folder they're in. Null when there are none.</summary>
+    public static (string Folder, int Count)? SavedConversations() =>
+        Privacy.ConversationFolder is { } folder && Privacy.SavedConversations() is { Count: > 0 } files ? (folder, files.Count) : null;
+
+    /// <summary>Deletes them, and goes on counting the tokens they used.</summary>
+    public bool DeleteSavedConversations()
+    {
+        var files = Privacy.SavedConversations();
+        var used = TokenCounter.Count(files);
+        bool all = Privacy.Delete(files);
+        if (all) _tokens.KeepCountOf(used);
+        _ = _tokens.ScanAsync(force: true);
+        return all;
+    }
+
     /// <summary>Deletes the history, the logs and the conversations.</summary>
     public async Task<bool> DeleteDataAsync()
     {
@@ -340,7 +373,7 @@ public sealed class CommandCenter : Observable, IDisposable
         bool files = Privacy.DeleteFiles();
         Log.Clear();
         _heardText = "";
-        bool history = await _history.ClearAsync();
+        bool history = _database.Locked ? await _database.StartFreshAsync() && Privacy.DeleteSetAside() : await _history.ClearAsync();
         return files && history;
     }
 
@@ -1270,7 +1303,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 text => OnUi(() => entry.Text += text),
                 sentence => OnUi(() => _speaker.Say(sentence)),
                 cts.Token,
-                _tokens.Add,
+                tokens => _tokens.Add(tokens, unsaved: ViaClaudeCode),
                 oneOff: !allowActions);
             return "answered";
         }
@@ -1725,6 +1758,8 @@ public sealed class CommandCenter : Observable, IDisposable
         _speaker.Dispose();
         _whisper.Dispose();
         _pages.Dispose();
-        _history.Dispose();
+        (_claude as IDisposable)?.Dispose();
+        (_claudeCode as IDisposable)?.Dispose();
+        _database.Dispose();
     }
 }

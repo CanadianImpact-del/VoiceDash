@@ -9,7 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <!-- The Core package, so that the only SQLite loaded is the one that encrypts. -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
+    <InternalsVisibleTo Include="VoiceDash.Core.Tests" />
   </ItemGroup>
 
 </Project>

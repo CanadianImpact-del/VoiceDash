@@ -40,7 +40,8 @@ In `%AppData%\VoiceDash`:
 
 | File | What's in it | How long |
 | --- | --- | --- |
-| `history.db` | What kind of thing VoiceDash did, when, how long it took and whether you approved it. Not your words, what it typed, or what a page said | 90 days, or what you set in Settings |
+| `history.db` | Encrypted. What kind of thing VoiceDash did, when, how long it took and whether you approved it. Not your words, what it typed, or what a page said | 90 days, or what you set in Settings |
+| `history.key` | The key of `history.db`, itself encrypted for your Windows account | As long as `history.db` |
 | `voice.log` | When it heard something and how it was handled. Your words only if you turn that on | Starts again at 1 MB |
 | `errors.log` | Errors, with secrets, page addresses and quoted words removed | Until you delete it |
 | `feature-requests.md`, `claude-code-request.md` | Features you asked it to build, in the words of the request | Until you delete them |
@@ -48,13 +49,33 @@ In `%AppData%\VoiceDash`:
 | `claude.key` | Your API key, encrypted for your Windows account | Until you remove it in Settings |
 | `piper`, `piper-py`, `voices`, `models` | Downloaded programs, voices and speech models | Until you delete them |
 
-If you use Claude Code, it keeps VoiceDash's conversations in its own folder under `%UserProfile%\.claude`. Questions about web
-pages are asked without saving.
+### What the encryption is good for
+
+`history.db` is encrypted as a whole, including its search index and the files SQLite puts beside it while writing. That
+protects a stolen disk, a copied file, and the file from other ordinary users of the PC. **It doesn't protect against a
+program that runs as you**: it can ask Windows for the key just as VoiceDash does. If the key is lost, so is the history;
+VoiceDash then says so, keeps the files and stores nothing until you choose to start a new one in Settings.
+
+Everything else in the table is ordinary files. BitLocker or Windows device encryption protects those on a stolen disk;
+Settings says whether it's on, if Windows tells. VoiceDash never turns it on or changes it. A deleted file isn't always gone
+from an SSD: the drive decides when it really erases. That's also true of the unencrypted history of earlier versions, which
+VoiceDash deletes after moving it.
+
+### Conversations with Claude
+
+A conversation is only in the memory of one running Claude Code, started with saving turned off. It ends when you say "new
+conversation", when VoiceDash closes, or after 30 minutes without a question. Questions about web pages each get a Claude Code
+of their own.
+
+Two things are saved, in Claude Code's own folder under `%UserProfile%\.claude`, readable:
+
+- Conversations from before this version. Settings › Privacy offers to delete them and shows the folder first.
+- Coding sessions you start by having VoiceDash build a feature, so that the work can be resumed.
 
 ## Deleting it
 
-Settings › Privacy › **Delete my data** removes the history, the logs, the feature requests, the token counts and VoiceDash's
-Claude Code conversations. Your settings, apps, key and the downloads stay. To remove everything, uninstall VoiceDash and
+Settings › Privacy › **Delete my data** removes the history, the logs, the feature requests, the token counts and the
+conversations VoiceDash once had Claude Code save. Your settings, apps, key and the downloads stay. To remove everything, uninstall VoiceDash and
 delete `%AppData%\VoiceDash`: uninstalling leaves that folder.
 
 What was already sent to Anthropic isn't deleted by this. That's done with Anthropic.

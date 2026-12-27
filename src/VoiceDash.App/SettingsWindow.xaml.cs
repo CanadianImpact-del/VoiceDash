@@ -46,6 +46,9 @@ public partial class SettingsWindow : Window
         WikipediaPath.Text = settings.WikipediaPath;
         IdleMinutes.Text = settings.LocalModelIdleMinutes.ToString();
         UpdateKeyStatus();
+        DiskNote.Text = DiskEncryption.Describe();
+        StartFresh.Visibility = center.DatabaseLocked ? Visibility.Visible : Visibility.Collapsed;
+        OldChats.Visibility = CommandCenter.SavedConversations() is null ? Visibility.Collapsed : Visibility.Visible;
         // A voice previewed with Test voice goes back to the saved one if the window closes without saving.
         Closed += (_, _) => { if (DialogResult != true) _center.ApplyVoice(); };
 
@@ -133,6 +136,25 @@ public partial class SettingsWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter };
         if (dialog.ShowDialog(this) == true) box.Text = dialog.FileName;
+    }
+
+    private async void StartFresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, CommandCenter.DatabaseLockedText + "\n\nStart a new, empty history? The old files stay beside it, renamed.",
+                "History", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (await _center.StartFreshDatabaseAsync()) StartFresh.Visibility = Visibility.Collapsed;
+        else MessageBox.Show(this, "That didn't work. The details are in errors.log.", "History", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void OldChats_Click(object sender, RoutedEventArgs e)
+    {
+        if (CommandCenter.SavedConversations() is not var (folder, count)) return;
+        if (MessageBox.Show(this,
+                $"Earlier versions let Claude Code save what you said to VoiceDash, readable, in this folder:\n\n{folder}\n\n" +
+                $"Delete the {(count == 1 ? "conversation" : $"{count} conversations")} in it? Your own Claude Code projects are in other folders and aren't touched. This can't be undone.",
+                "Old conversations", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (_center.DeleteSavedConversations()) OldChats.Visibility = Visibility.Collapsed;
+        else MessageBox.Show(this, "A file was in use. Try again later.", "Old conversations", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private async void DeleteData_Click(object sender, RoutedEventArgs e)

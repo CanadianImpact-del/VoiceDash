@@ -35,10 +35,22 @@ public static class Privacy
     {
         var files = new List<string>
         {
-            VoiceLog.FilePath, AppPaths.ErrorLog, AppPaths.RoutingLog, AppPaths.RoutingLog + ".old", AppPaths.History + ".damaged",
+            VoiceLog.FilePath, AppPaths.ErrorLog, AppPaths.RoutingLog, AppPaths.RoutingLog + ".old", AppPaths.History + ".damaged", AppPaths.History + ".new",
             Path.Combine(AppPaths.Folder, "feature-requests.md"), Path.Combine(AppPaths.Folder, "claude-code-request.md"),
         };
-        if (ConversationFolder is { } chats && Directory.Exists(chats)) files.AddRange(Directory.EnumerateFiles(chats, "*.jsonl"));
+        return Delete(files.Concat(SavedConversations())) & DeleteSetAside();
+    }
+
+    /// <summary>VoiceDash's own conversations that Claude Code still has on disk.</summary>
+    public static IReadOnlyList<string> SavedConversations() =>
+        ConversationFolder is { } chats && Directory.Exists(chats) ? [.. Directory.EnumerateFiles(chats, "*.jsonl")] : [];
+
+    /// <summary>Databases that couldn't be opened and were put aside, with their keys.</summary>
+    public static bool DeleteSetAside() => !Directory.Exists(AppPaths.Folder) ||
+        Delete([.. Directory.EnumerateFiles(AppPaths.Folder, "history.db.locked-*"), .. Directory.EnumerateFiles(AppPaths.Folder, "history.key.locked-*")]);
+
+    public static bool Delete(IEnumerable<string> files)
+    {
         bool all = true;
         foreach (var file in files)
             try { File.Delete(file); }
@@ -50,7 +62,7 @@ public static class Privacy
     /// Where Claude Code keeps the conversations of VoiceDash's own work folder. It names the folder after the path, with a
     /// dash for everything but letters and digits. Null for a path long enough that Claude Code shortens the name.
     /// </summary>
-    private static string? ConversationFolder
+    public static string? ConversationFolder
     {
         get
         {

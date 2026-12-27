@@ -15,6 +15,7 @@ public static class AppPaths
     public static string ClaudeKey => Path.Combine(Folder, "claude.key");
     public static string RoutingLog => Path.Combine(Folder, "routing.log");
     public static string History => Path.Combine(Folder, "history.db");
+    public static string HistoryKey => Path.Combine(Folder, "history.key");
     public static string ErrorLog => Path.Combine(Folder, "errors.log");
 
     /// <summary>Writes to errors.log, without secrets, page addresses or quoted words.</summary>

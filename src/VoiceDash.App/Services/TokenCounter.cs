@@ -5,7 +5,8 @@ namespace VoiceDash.App.Services;
 
 /// <summary>
 /// Counts Claude tokens two ways: the ones VoiceDash itself uses (kept in token-usage.json), and the ones every
-/// Claude Code session on the PC has used (read from Claude Code's history files in %USERPROFILE%\.claude\projects).
+/// Claude Code session on the PC has used (read from Claude Code's history files in %USERPROFILE%\.claude\projects, plus
+/// VoiceDash's own conversations, which are in no file).
 /// </summary>
 public sealed class TokenCounter
 {
@@ -19,6 +20,9 @@ public sealed class TokenCounter
         public string Day { get; set; } = "";
         public long Today { get; set; }
         public long AllTime { get; set; }
+        /// <summary>The part that went through Claude Code without being saved, so that no history file has it.</summary>
+        public long UnsavedToday { get; set; }
+        public long UnsavedAllTime { get; set; }
     }
 
     // One history file's totals, kept until the file changes. Seen ids keep a reply that is split across files counted once.
@@ -39,11 +43,17 @@ public sealed class TokenCounter
     }
 
     /// <summary>Every Claude Code session on the PC, from the last scan (null before the first one finishes).</summary>
-    public TokenTotals? AllSessions { get; private set; }
+    public TokenTotals? AllSessions
+    {
+        get { lock (_lock) { RollDay(); return _scanned is { } s ? new TokenTotals(s.Today + _own.UnsavedToday, s.AllTime + _own.UnsavedAllTime) : null; } }
+    }
+
+    private TokenTotals? _scanned;
 
     public event Action? Changed;
 
-    public void Add(long tokens)
+    /// <param name="unsaved">They went through Claude Code, in a conversation that isn't saved.</param>
+    public void Add(long tokens, bool unsaved = false)
     {
         if (tokens <= 0) return;
         lock (_lock)
@@ -51,10 +61,26 @@ public sealed class TokenCounter
             RollDay();
             _own.Today += tokens;
             _own.AllTime += tokens;
+            if (unsaved) { _own.UnsavedToday += tokens; _own.UnsavedAllTime += tokens; }
             Save();
         }
         Changed?.Invoke();
     }
+
+    /// <summary>Keeps the count of history files that were just deleted.</summary>
+    public void KeepCountOf(TokenTotals deleted)
+    {
+        lock (_lock)
+        {
+            RollDay();
+            _own.UnsavedToday += deleted.Today;
+            _own.UnsavedAllTime += deleted.AllTime;
+            Save();
+        }
+    }
+
+    /// <summary>What these history files hold together.</summary>
+    public static TokenTotals Count(IEnumerable<string> files) => TokenUsage.Sum(files.SelectMany(SafeLines), DateTime.Now, new HashSet<string>(StringComparer.Ordinal));
 
     /// <summary>Rescans the history files in the background, at most once a minute unless forced.</summary>
     public Task ScanAsync(bool force = false)
@@ -66,7 +92,8 @@ public sealed class TokenCounter
         {
             try
             {
-                AllSessions = Scan(DateTime.Now);
+                var found = Scan(DateTime.Now);
+                lock (_lock) _scanned = found;
                 Changed?.Invoke();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -152,6 +179,7 @@ public sealed class TokenCounter
         if (_own.Day == today) return;
         _own.Day = today;
         _own.Today = 0;
+        _own.UnsavedToday = 0;
     }
 
     private static Stored Load()

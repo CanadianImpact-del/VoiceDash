@@ -1,6 +1,4 @@
-using System.Globalization;
-using System.Threading.Channels;
-using Microsoft.Data.Sqlite;
+using static VoiceDash.Core.Database;
 
 namespace VoiceDash.Core;
 
@@ -8,17 +6,15 @@ namespace VoiceDash.Core;
 public enum JobKind { Download, Update, FeatureBuild }
 
 /// <summary>
-/// What VoiceDash did, in a small database on this PC: when, from where, what kind, how it went and how long it took.
+/// What VoiceDash did, in the encrypted database on this PC: when, from where, what kind, how it went and how long it took.
 /// Never what was said, typed or read. Writing happens in the background, and a fault only means that some lines are
 /// missing: nothing here may stop VoiceDash from working.
 /// </summary>
-public sealed class History : IDisposable
+public sealed class History
 {
     public const int DefaultDays = 90;
 
-    // Each entry moves the database one version on. Only ever add to the end.
-    private static readonly string[] Migrations =
-    [
+    internal const string Tables1 =
         """
         CREATE TABLE event (id INTEGER PRIMARY KEY, at TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT, ms INTEGER);
         CREATE TABLE route (id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES event(id) ON DELETE CASCADE,
@@ -33,27 +29,19 @@ public sealed class History : IDisposable
         CREATE INDEX approval_at ON approval(at); CREATE INDEX job_at ON job(at);
         CREATE INDEX route_event ON route(event_id); CREATE INDEX tool_call_event ON tool_call(event_id);
         CREATE INDEX approval_event ON approval(event_id); CREATE INDEX job_event ON job(event_id);
-        """,
-    ];
+        """;
 
     private static readonly string[] Tables = ["event", "route", "tool_call", "approval", "job"];
 
-    private readonly string _path;
-    private readonly Action<Exception> _fault;
-    private readonly Channel<(Action<SqliteConnection>? Do, TaskCompletionSource<bool>? Done)> _work =
-        Channel.CreateUnbounded<(Action<SqliteConnection>?, TaskCompletionSource<bool>?)>(new() { SingleReader = true });
-    private readonly Task _writer;
-    private SqliteConnection? _db;
-    private bool _told;
+    private readonly Database _db;
 
-    /// <param name="fault">Told about the first problem of each run. VoiceDash goes on without the history.</param>
-    public History(string path, int keepDays, Action<Exception> fault)
+    public History(Database db, int keepDays)
     {
-        _path = path;
-        _fault = fault;
-        _writer = Task.Run(WriteAllAsync);
+        _db = db;
         Trim(keepDays, DateTimeOffset.Now);
     }
+
+    private void Write(Action<Microsoft.Data.Sqlite.SqliteConnection> work) => _db.Write(work);
 
     /// <summary>One thing the user said or typed, or VoiceDash started. The number ties the other lines to it.</summary>
     public long Event(CommandSource source, string kind)
@@ -133,92 +121,12 @@ public sealed class History : IDisposable
     }
 
     /// <summary>Deletes everything, and the space it took.</summary>
-    public Task<bool> ClearAsync() => Queue(db => { foreach (var table in Tables.Reverse()) Run(db, $"DELETE FROM {table}"); Run(db, "VACUUM"); });
+    public Task<bool> ClearAsync() => _db.WriteAsync(db => { foreach (var table in Tables.Reverse()) Run(db, $"DELETE FROM {table}"); Run(db, "VACUUM"); });
 
     /// <summary>Completes when everything written so far has been dealt with.</summary>
-    public Task FlushAsync() => Queue(null);
-
-    /// <returns>False when it failed.</returns>
-    private Task<bool> Queue(Action<SqliteConnection>? work)
-    {
-        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_work.Writer.TryWrite((work, done))) done.TrySetResult(false);
-        return done.Task;
-    }
-
-    private void Write(Action<SqliteConnection> work) => _work.Writer.TryWrite((work, null)); // false after Dispose, which is fine
-
-    private async Task WriteAllAsync()
-    {
-        await foreach (var (work, done) in _work.Reader.ReadAllAsync())
-        {
-            bool ok = false;
-            try { work?.Invoke(_db ??= Open()); ok = true; }
-            catch (Exception ex)
-            {
-                // Try the next one with a fresh connection.
-                try { _db?.Dispose(); } catch (SqliteException) { }
-                _db = null;
-                if (!_told) { _told = true; try { _fault(ex); } catch (Exception) { } }
-            }
-            done?.TrySetResult(ok);
-        }
-        _db?.Dispose();
-    }
-
-    private SqliteConnection Open()
-    {
-        try { return OpenAndMigrate(); }
-        catch (SqliteException ex) when (ex.SqliteErrorCode is 11 or 26) // damaged, or not a database: start again, keeping the old one
-        {
-            File.Move(_path, _path + ".damaged", overwrite: true);
-            return OpenAndMigrate();
-        }
-    }
-
-    private SqliteConnection OpenAndMigrate()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
-        var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path, ForeignKeys = true, Pooling = false }.ToString());
-        try
-        {
-            db.Open();
-            using var read = db.CreateCommand();
-            read.CommandText = "PRAGMA user_version";
-            var version = Convert.ToInt32(read.ExecuteScalar(), CultureInfo.InvariantCulture);
-            if (version > Migrations.Length) throw new InvalidOperationException("The history was made by a newer version of VoiceDash.");
-            for (; version < Migrations.Length; version++)
-            {
-                using var step = db.BeginTransaction();
-                Run(db, Migrations[version]);
-                Run(db, $"PRAGMA user_version = {version + 1}");
-                step.Commit();
-            }
-            return db;
-        }
-        catch { db.Dispose(); throw; }
-    }
-
-    private static void Insert(SqliteConnection db, string table, params (string Name, object? Value)[] values) =>
-        Run(db, $"INSERT INTO {table} ({string.Join(", ", values.Select(v => v.Name))}) VALUES ({string.Join(", ", values.Select(v => "$" + v.Name))})", values);
-
-    private static void Run(SqliteConnection db, string sql, params (string Name, object? Value)[] values)
-    {
-        using var command = db.CreateCommand();
-        command.CommandText = sql;
-        foreach (var (name, value) in values) command.Parameters.AddWithValue("$" + name, value ?? DBNull.Value);
-        command.ExecuteNonQuery();
-    }
-
-    private static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+    public Task FlushAsync() => _db.FlushAsync();
 
     /// <summary>Only VoiceDash's own short labels get in. Anything longer or stranger could be what somebody said.</summary>
     private static string Word(string label) =>
         label.Length is > 0 and <= 80 && label.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '+' or ' ' or '(' or ')') && label.Count(c => c == ' ') <= 3 ? label : "other";
-
-    public void Dispose()
-    {
-        _work.Writer.TryComplete();
-        _writer.Wait(TimeSpan.FromSeconds(3));
-    }
 }
