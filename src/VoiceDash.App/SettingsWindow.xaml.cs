@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -18,14 +19,12 @@ public partial class SettingsWindow : Window
         _center = center;
         _autoStart = autoStart;
 
-        WakeEnabled.IsChecked = settings.WakeWordEnabled;
         WakeWord.Text = settings.WakeWord;
         SpeakReplies.IsChecked = settings.SpeakReplies;
         VoiceBox.ItemsSource = center.Voices;
         VoiceBox.SelectedItem = settings.Voice is not null && center.Voices.Contains(settings.Voice) ? settings.Voice : center.Voices.FirstOrDefault();
         RateSlider.Value = settings.Rate;
         VolumeSlider.Value = settings.Volume;
-        ClaudeEnabled.IsChecked = settings.ClaudeEnabled;
         ViaCode.IsChecked = settings.ClaudeVia != "api";
         ViaApi.IsChecked = settings.ClaudeVia == "api";
         var exe = ClaudeCodeAssistant.Find();
@@ -35,12 +34,8 @@ public partial class SettingsWindow : Window
         StartWithWindows.IsChecked = autoStart.State != AutoStartState.Off;
         StartMinimized.IsChecked = settings.StartMinimized;
         CityBox.Text = settings.HomeCity;
-        ApproveWithHello.IsChecked = settings.ApproveWithHello;
+        ShowRules(settings);
         BlockedSites.Text = string.Join(Environment.NewLine, settings.BlockedSites);
-        ReadPrivatePages.IsChecked = settings.ReadPrivatePages;
-        LogHeardWords.IsChecked = settings.LogHeardWords;
-        HistoryDays.Text = settings.HistoryDays.ToString();
-        LocalEnabled.IsChecked = settings.LocalModelEnabled;
         LlamaPath.Text = settings.LlamaServerPath;
         ModelPath.Text = settings.LocalModelPath;
         LookUpEnabled.IsChecked = settings.LookUpEnabled;
@@ -55,6 +50,58 @@ public partial class SettingsWindow : Window
             ? "VoiceDash moved since auto-start was turned on. Saving will point it at this copy."
             : "Starts after you sign in (not before), from this copy of VoiceDash.";
     }
+
+    /// <summary>The choices an organization can overrule: what counts now, and locked where it was set for the user.</summary>
+    private void ShowRules(AppSettings settings)
+    {
+        var rules = Policies.Current;
+        void Show(CheckBox box, bool chosen, bool counts, bool locked)
+        {
+            box.IsChecked = locked ? counts : chosen;
+            if (locked) Lock(box);
+        }
+        // A policy that only allows something leaves the choice to the user.
+        Show(WakeEnabled, settings.WakeWordEnabled, rules.WakeWord, rules.Managed(PolicyRules.AllowWakeWord) && !rules.MayWakeWord);
+        Show(ClaudeEnabled, settings.ClaudeEnabled, rules.Claude, rules.Managed(PolicyRules.AllowClaude) && !rules.MayClaude);
+        Show(LocalEnabled, settings.LocalModelEnabled, rules.LocalModel, rules.Managed(PolicyRules.AllowLocalModel) && !rules.MayLocalModel);
+        Show(ReadPrivatePages, settings.ReadPrivatePages, rules.PrivatePages, rules.Managed(PolicyRules.AllowPrivatePages) && !rules.MayPrivatePages);
+        Show(LogHeardWords, settings.LogHeardWords, rules.LogHeardWords, rules.Managed(PolicyRules.AllowLogHeardWords) && !rules.MayLogHeardWords);
+        Show(ApproveWithHello, settings.ApproveWithHello, rules.ApproveWithHello, rules.HelloRequired);
+
+        HistoryDays.Text = rules.HistoryDays.ToString();
+        if (rules.Managed(PolicyRules.HistoryDaysName)) Lock(HistoryDays);
+        (rules.Profile == PolicyProfile.Developer ? DeveloperProfile : RestrictedProfile).IsChecked = true;
+        if (rules.Managed(PolicyRules.ProfileName)) Lock(ProfileChoice);
+        ApprovedApps.Text = string.Join(Environment.NewLine, rules.ApprovedApps);
+        if (rules.Managed(PolicyRules.ApprovedAppsList)) Lock(ApprovedApps);
+        ApprovedSites.Text = string.Join(Environment.NewLine, rules.ApprovedSites);
+        if (rules.Managed(PolicyRules.ApprovedSitesList)) Lock(ApprovedSites);
+        if (rules.Managed(PolicyRules.BlockedSitesList)) Note(BlockedSites, "Your organization blocks more sites than these.");
+    }
+
+    private void Lock(FrameworkElement control)
+    {
+        control.IsEnabled = false;
+        Note(control, "Managed by your organization");
+    }
+
+    private void Note(FrameworkElement control, string text)
+    {
+        var panel = (Panel)control.Parent;
+        panel.Children.Insert(panel.Children.IndexOf(control) + 1, new TextBlock
+        {
+            Text = text, FontSize = 12, Foreground = (System.Windows.Media.Brush)FindResource("PaleGreenBrush"), Margin = new Thickness(0, 2, 0, 6),
+        });
+    }
+
+    /// <summary>Starts the list with what's on the dashboard, so turning this on doesn't stop everything from opening.</summary>
+    private void Restricted_Checked(object sender, RoutedEventArgs e)
+    {
+        if (ApprovedApps.IsEnabled && ApprovedApps.Text.Length == 0 && _center is not null)
+            ApprovedApps.Text = string.Join(Environment.NewLine, _center.Apps.Select(PolicyRules.AppKey));
+    }
+
+    private static string[] Lines(TextBox box) => box.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private void UpdateKeyStatus()
     {
@@ -76,7 +123,7 @@ public partial class SettingsWindow : Window
     private void BrowseKiwix_Click(object sender, RoutedEventArgs e) => Browse(KiwixPath, "kiwix-serve.exe|kiwix-serve.exe|Programs|*.exe");
     private void BrowseWikipedia_Click(object sender, RoutedEventArgs e) => Browse(WikipediaPath, "Wikipedia (*.zim)|*.zim");
 
-    private void Browse(System.Windows.Controls.TextBox box, string filter)
+    private void Browse(TextBox box, string filter)
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter };
         if (dialog.ShowDialog(this) == true) box.Text = dialog.FileName;
@@ -145,8 +192,8 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var sites = BlockedSites.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (sites.FirstOrDefault(s => PageRules.CleanSite(s) is null) is { } bad)
+        var (sites, approvedSites) = (Lines(BlockedSites), Lines(ApprovedSites));
+        if (sites.Concat(approvedSites).FirstOrDefault(s => PageRules.CleanSite(s) is null) is { } bad)
         {
             MessageBox.Show(this, $"“{bad}” isn't a website address. Write it like example.com.", "Privacy", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -166,21 +213,24 @@ public partial class SettingsWindow : Window
         }
 
         _settings.WakeWord = wake;
-        _settings.WakeWordEnabled = WakeEnabled.IsChecked == true;
+        if (WakeEnabled.IsEnabled) _settings.WakeWordEnabled = WakeEnabled.IsChecked == true;
         _settings.SpeakReplies = SpeakReplies.IsChecked == true;
         _settings.Voice = VoiceBox.SelectedItem as string;
         _settings.Rate = (int)RateSlider.Value;
         _settings.Volume = (int)VolumeSlider.Value;
-        _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;
+        if (ClaudeEnabled.IsEnabled) _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;
         _settings.ClaudeVia = ViaApi.IsChecked == true ? "api" : "code";
         _settings.StartMinimized = StartMinimized.IsChecked == true;
         _settings.HomeCity = CityBox.Text.Trim();
-        _settings.ApproveWithHello = ApproveWithHello.IsChecked == true;
+        if (ApproveWithHello.IsEnabled) _settings.ApproveWithHello = ApproveWithHello.IsChecked == true;
+        if (ProfileChoice.IsEnabled) _settings.Profile = RestrictedProfile.IsChecked == true ? "restricted" : "developer";
+        if (ApprovedApps.IsEnabled) _settings.ApprovedApps = [.. Lines(ApprovedApps)];
+        if (ApprovedSites.IsEnabled) _settings.ApprovedSites = [.. approvedSites.Select(s => PageRules.CleanSite(s)!).Distinct()];
         _settings.BlockedSites = [.. sites.Select(s => PageRules.CleanSite(s)!).Distinct()];
-        _settings.ReadPrivatePages = ReadPrivatePages.IsChecked == true;
-        _settings.LogHeardWords = LogHeardWords.IsChecked == true;
-        _settings.HistoryDays = days;
-        _settings.LocalModelEnabled = LocalEnabled.IsChecked == true;
+        if (ReadPrivatePages.IsEnabled) _settings.ReadPrivatePages = ReadPrivatePages.IsChecked == true;
+        if (LogHeardWords.IsEnabled) _settings.LogHeardWords = LogHeardWords.IsChecked == true;
+        if (HistoryDays.IsEnabled) _settings.HistoryDays = days;
+        if (LocalEnabled.IsEnabled) _settings.LocalModelEnabled = LocalEnabled.IsChecked == true;
         _settings.LlamaServerPath = llama;
         _settings.LocalModelPath = model;
         _settings.LocalModelIdleMinutes = idle;

@@ -67,6 +67,9 @@ public enum FieldKind
 /// <param name="Value">What's in it already, where that can be read. Never logged or repeated.</param>
 public sealed record FieldInfo(FieldKind Kind, string Label = "", string Value = "");
 
+/// <param name="Rules">The user's choices and the organization's policy.</param>
+/// <param name="App">For opening or closing an app: its <see cref="PolicyRules.AppKey"/>, once it's known.</param>
+/// <param name="Site">For opening a page: its address, once it's known.</param>
 public sealed record PolicyRequest(
     PolicyAction Action,
     CommandSource Source,
@@ -74,7 +77,14 @@ public sealed record PolicyRequest(
     FieldInfo? Field = null,
     string? Text = null,
     string? Key = null,
-    PolicyProfile Profile = PolicyProfile.Developer);
+    PolicyProfile Profile = PolicyProfile.Developer,
+    PolicyRules? Rules = null,
+    string? App = null,
+    Uri? Site = null)
+{
+    /// <summary>The rules' profile when there are rules.</summary>
+    public PolicyProfile Profile { get; } = Rules?.Profile ?? Profile;
+}
 
 /// <param name="Reason">Why it was blocked or needs a click, in words for the user. Never contains the text to be typed.</param>
 /// <param name="Secret">The words were meant for a password or code box, so they must not be shown or kept.</param>
@@ -142,10 +152,20 @@ public static partial class ActionPolicy
 
     public static PolicyResult Decide(PolicyRequest r)
     {
+        if (Forbidden(r) is { } no) return no;
         var result = r.Profile == PolicyProfile.Restricted && Restricted(r) is { } stricter ? stricter : DecideDeveloper(r);
         // Typing into VoiceDash is a physical act already, so it doesn't take a click as well. The blocks stay.
         return result.Decision == PolicyDecision.AskPhysically && r.Source == CommandSource.Typed ? PolicyResult.Allowed : result;
     }
+
+    /// <summary>What the settings or the organization turned off, in either profile.</summary>
+    private static PolicyResult? Forbidden(PolicyRequest r) => r switch
+    {
+        { Rules.Claude: false, Action: PolicyAction.AskClaude or PolicyAction.ReadPage } =>
+            Block(r.Rules.Managed(PolicyRules.AllowClaude) || r.Profile == PolicyProfile.Restricted ? "Asking Claude is turned off on this PC." : "Asking Claude is turned off in Settings."),
+        { Rules.Pages: false, Action: PolicyAction.ReadPage } => Block("Your organization's list of blocked sites can't be read, so I don't read pages."),
+        _ => null,
+    };
 
     private static PolicyResult DecideDeveloper(PolicyRequest r) => r.Action switch
     {
@@ -164,6 +184,11 @@ public static partial class ActionPolicy
         PolicyAction.CodeApprove or PolicyAction.CodeReview or PolicyAction.StartFeatureBuild => Block("Building features is turned off on this PC."),
         PolicyAction.UpdateSelf => Block("Updating VoiceDash by command is turned off on this PC."),
         PolicyAction.ReadPage => Block("Reading web pages is turned off on this PC."),
+        PolicyAction.BrowserControl when r.Text is not null => Block("Typing is turned off on this PC, also in the find bar."),
+        PolicyAction.Inform => null,
+        _ when r.Rules is { } rules && !rules.Commands.Contains(r.Action) => Block("That kind of command isn't approved on this PC."),
+        _ when r.App is { } app && r.Rules?.IsApprovedApp(app) != true => Block("That app isn't on this PC's list of approved apps."),
+        _ when r.Site is { } site && r.Rules?.IsApprovedSite(site) != true => Block("That site isn't on this PC's list of approved sites."),
         _ => null,
     };
 

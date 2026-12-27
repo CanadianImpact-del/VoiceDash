@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions" revision="1.0" schemaVersion="1.0">
+  <policyNamespaces>
+    <target prefix="voicedash" namespace="VoiceDash.Policies.VoiceDash"/>
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0"/>
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_VoiceDash" displayName="$(string.SUPPORTED_VoiceDash)"/>
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="VoiceDash" displayName="$(string.VoiceDash)"/>
+  </categories>
+  <policies>
+    <policy name="Profile" class="Machine" displayName="$(string.Profile)" explainText="$(string.Profile_Help)" presentation="$(presentation.Profile)" key="Software\Policies\VoiceDash">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <elements>
+        <enum id="Profile" valueName="Profile" required="true">
+          <item displayName="$(string.Profile_Developer)"><value><string>Developer</string></value></item>
+          <item displayName="$(string.Profile_Restricted)"><value><string>Restricted</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="AllowClaude" class="Machine" displayName="$(string.AllowClaude)" explainText="$(string.AllowClaude_Help)" key="Software\Policies\VoiceDash" valueName="AllowClaude">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <enabledValue><decimal value="1"/></enabledValue>
+      <disabledValue><decimal value="0"/></disabledValue>
+    </policy>
+    <policy name="AllowWakeWord" class="Machine" displayName="$(string.AllowWakeWord)" explainText="$(string.AllowWakeWord_Help)" key="Software\Policies\VoiceDash" valueName="AllowWakeWord">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <enabledValue><decimal value="1"/></enabledValue>
+      <disabledValue><decimal value="0"/></disabledValue>
+    </policy>
+    <policy name="AllowLocalModel" class="Machine" displayName="$(string.AllowLocalModel)" explainText="$(string.AllowLocalModel_Help)" key="Software\Policies\VoiceDash" valueName="AllowLocalModel">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <enabledValue><decimal value="1"/></enabledValue>
+      <disabledValue><decimal value="0"/></disabledValue>
+    </policy>
+    <policy name="AllowPrivatePages" class="Machine" displayName="$(string.AllowPrivatePages)" explainText="$(string.AllowPrivatePages_Help)" key="Software\Policies\VoiceDash" valueName="AllowPrivatePages">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <enabledValue><decimal value="1"/></enabledValue>
+      <disabledValue><decimal value="0"/></disabledValue>
+    </policy>
+    <policy name="AllowLogHeardWords" class="Machine" displayName="$(string.AllowLogHeardWords)" explainText="$(string.AllowLogHeardWords_Help)" key="Software\Policies\VoiceDash" valueName="AllowLogHeardWords">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <enabledValue><decimal value="1"/></enabledValue>
+      <disabledValue><decimal value="0"/></disabledValue>
+    </policy>
+    <policy name="RequireWindowsHello" class="Machine" displayName="$(string.RequireWindowsHello)" explainText="$(string.RequireWindowsHello_Help)" key="Software\Policies\VoiceDash" valueName="RequireWindowsHello">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <enabledValue><decimal value="1"/></enabledValue>
+      <disabledValue><decimal value="0"/></disabledValue>
+    </policy>
+    <policy name="HistoryDays" class="Machine" displayName="$(string.HistoryDays)" explainText="$(string.HistoryDays_Help)" presentation="$(presentation.HistoryDays)" key="Software\Policies\VoiceDash">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <elements>
+        <decimal id="HistoryDays" valueName="HistoryDays" minValue="1" maxValue="3650" required="true"/>
+      </elements>
+    </policy>
+    <policy name="ApprovedApps" class="Machine" displayName="$(string.ApprovedApps)" explainText="$(string.ApprovedApps_Help)" presentation="$(presentation.ApprovedApps)" key="Software\Policies\VoiceDash">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <elements>
+        <list id="ApprovedApps" key="Software\Policies\VoiceDash\ApprovedApps" valuePrefix=""/>
+      </elements>
+    </policy>
+    <policy name="ApprovedSites" class="Machine" displayName="$(string.ApprovedSites)" explainText="$(string.ApprovedSites_Help)" presentation="$(presentation.ApprovedSites)" key="Software\Policies\VoiceDash">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <elements>
+        <list id="ApprovedSites" key="Software\Policies\VoiceDash\ApprovedSites" valuePrefix=""/>
+      </elements>
+    </policy>
+    <policy name="ApprovedCommands" class="Machine" displayName="$(string.ApprovedCommands)" explainText="$(string.ApprovedCommands_Help)" presentation="$(presentation.ApprovedCommands)" key="Software\Policies\VoiceDash">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <elements>
+        <list id="ApprovedCommands" key="Software\Policies\VoiceDash\ApprovedCommands" valuePrefix=""/>
+      </elements>
+    </policy>
+    <policy name="BlockedSites" class="Machine" displayName="$(string.BlockedSites)" explainText="$(string.BlockedSites_Help)" presentation="$(presentation.BlockedSites)" key="Software\Policies\VoiceDash">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <elements>
+        <list id="BlockedSites" key="Software\Policies\VoiceDash\BlockedSites" valuePrefix=""/>
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

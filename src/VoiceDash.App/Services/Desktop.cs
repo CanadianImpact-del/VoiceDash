@@ -273,6 +273,7 @@ public static class Desktop
 
     public static (bool Ok, string Message) StoreSearch(string words)
     {
+        if (Policies.AppProblem("ms-windows-store:") is { } problem) return (false, problem);
         try
         {
             System.Diagnostics.Process.Start(new ProcessStartInfo("ms-windows-store://search/?query=" + Uri.EscapeDataString(words)) { UseShellExecute = true })?.Dispose();

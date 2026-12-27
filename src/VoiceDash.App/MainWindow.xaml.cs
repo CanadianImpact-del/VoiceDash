@@ -96,7 +96,7 @@ public partial class MainWindow : Window
             new Readout(BrainIcon, "LOCAL MODEL", _center.LocalModelDetail, _center.LocalModelText),
             new Readout(WaveIcon, "SPEECH", "Recognition", _center.SpeechText),
             new Readout(SpeakerIcon, "VOICE", "Replies", _center.VoiceText),
-            new Readout(WakeIcon, "WAKE WORD", _settings.WakeWordEnabled ? "Listening" : "Hotkey only", _center.WakeWordText),
+            new Readout(WakeIcon, "WAKE WORD", _center.WakeWordOn ? "Listening" : "Hotkey only", _center.WakeWordText),
             new Readout(GridIcon, "APPS", "On the dashboard", $"{_center.RunningCount} of {_center.AppCount}"),
             new Readout(ClockIcon, "RUNNING FOR", "Since start", _center.RunningFor),
             new Readout(TokenIcon, "VOICEDASH TOKENS", $"Today · {TokenText.Short(_center.OwnTokens.AllTime)} in all",
@@ -197,7 +197,7 @@ public partial class MainWindow : Window
     public void RefreshHints()
     {
         var w = _settings.WakeWord.Length == 0 ? "" : char.ToUpperInvariant(_settings.WakeWord[0]) + _settings.WakeWord[1..];
-        var start = _settings.WakeWordEnabled ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
+        var start = _center.WakeWordOn ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
         TryHint.Text = $"{start}“open Spotify”   “close Notepad”   “what's the date”   “what's the weather in Toronto”   " +
                        "“search for pancake recipes”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
                        "“next tab”   “go to the YouTube tab”   “how many tabs are open”   “how many tokens have I used”   “scroll down”   “summarize this page”   “find pirates on this page”   “search Wikipedia for pirates”   “in the search bar type black holes”   “type hello and press enter”   “do you support setting timers?”   “add a feature to set timers”   “approve”   “show me the changes”   “update yourself”   " +

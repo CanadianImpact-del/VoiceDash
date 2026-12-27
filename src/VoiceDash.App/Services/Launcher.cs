@@ -12,8 +12,10 @@ public static class Launcher
 
     public static string Resolve(string path) => Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
 
+    /// <summary>Throws <see cref="InputRefusedException"/> for an app that isn't approved on this PC.</summary>
     public static void Launch(AppEntry app)
     {
+        if (Policies.AppProblem(PolicyRules.AppKey(app)) is { } problem) throw new InputRefusedException(problem);
         var info = new ProcessStartInfo(Resolve(app.Path))
         {
             UseShellExecute = true,   // lets .lnk shortcuts, URLs and folders open too

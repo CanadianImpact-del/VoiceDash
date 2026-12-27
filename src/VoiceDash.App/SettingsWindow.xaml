@@ -97,6 +97,25 @@
 
                 <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                     <StackPanel>
+                        <TextBlock Text="What VoiceDash may do" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <StackPanel x:Name="ProfileChoice">
+                            <RadioButton x:Name="DeveloperProfile" GroupName="Profile" Foreground="{StaticResource NeonBrush}" Margin="0,0,0,2" Content="Developer: everything"/>
+                            <RadioButton x:Name="RestrictedProfile" GroupName="Profile" Foreground="{StaticResource NeonBrush}" Checked="Restricted_Checked"
+                                         Content="Restricted: only the apps and sites below"/>
+                        </StackPanel>
+                        <StackPanel x:Name="ApprovedLists" Visibility="{Binding IsChecked, ElementName=RestrictedProfile, Converter={StaticResource BoolToVis}}">
+                            <Label Content="Approved apps, by path, one per line" Target="{Binding ElementName=ApprovedApps}" Margin="0,8,0,0"/>
+                            <TextBox x:Name="ApprovedApps" AcceptsReturn="True" MinLines="3" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                            <Label Content="Approved sites, one per line (add duckduckgo.com to allow web searches)" Target="{Binding ElementName=ApprovedSites}" Margin="0,8,0,0"/>
+                            <TextBox x:Name="ApprovedSites" AcceptsReturn="True" MinLines="3" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                        </StackPanel>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Restricted also turns off typing and key presses, building features, updating by command, the Mike voice, page questions and Claude. An organization can allow Claude there with an API key."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
                         <TextBlock Text="Approvals" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
                         <CheckBox x:Name="ApproveWithHello" Content="Also ask for Windows Hello when I click Approve"/>
                         <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"

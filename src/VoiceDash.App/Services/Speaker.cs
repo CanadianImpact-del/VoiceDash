@@ -32,7 +32,7 @@ public sealed class Speaker : IDisposable
     private bool UsingPiper => _natural is not null && _piper.Ready && _piper.Voice == _natural;
 
     public IReadOnlyList<string> Voices =>
-        NaturalVoice.All.Select(v => v.Name)
+        NaturalVoice.Available.Select(v => v.Name)
             .Concat(_synth.GetInstalledVoices().Where(v => v.Enabled).Select(v => v.VoiceInfo.Name + " (Windows, robotic)"))
             .ToList();
 

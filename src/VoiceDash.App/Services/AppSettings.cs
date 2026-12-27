@@ -45,6 +45,22 @@ public sealed class AppSettings
     /// <summary>Let page questions read pages on this PC and the local network.</summary>
     public bool ReadPrivatePages { get; set; }
 
+    /// <summary>"developer": everything VoiceDash can do. "restricted": approved apps and sites only, no typing, building, updating or Claude Code.</summary>
+    public string Profile { get; set; } = "developer";
+    /// <summary>For the restricted profile: apps by path, and sites.</summary>
+    public List<string> ApprovedApps { get; set; } = [];
+    public List<string> ApprovedSites { get; set; } = [];
+
+    /// <summary>The choices an organization's policy can overrule. Use <see cref="Policies.Current"/> for what counts.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Core.UserChoices Choices => new()
+    {
+        Profile = Profile == "developer" ? Core.PolicyProfile.Developer : Core.PolicyProfile.Restricted,
+        ClaudeEnabled = ClaudeEnabled, ClaudeByApiKey = ClaudeVia == "api", WakeWord = WakeWordEnabled, LocalModel = LocalModelEnabled,
+        PrivatePages = ReadPrivatePages, LogHeardWords = LogHeardWords, ApproveWithHello = ApproveWithHello, HistoryDays = HistoryDays,
+        BlockedSites = BlockedSites, ApprovedApps = ApprovedApps, ApprovedSites = ApprovedSites,
+    };
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public static AppSettings Load()

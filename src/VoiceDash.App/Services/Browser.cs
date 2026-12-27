@@ -56,6 +56,7 @@ public static class Browser
     public static (bool Ok, string Message) Open(Uri uri, string? spokenBrowser)
     {
         if (uri.Scheme is not ("https" or "http")) return (false, "That isn't a web address.");
+        if (Policies.SiteProblem(uri) is { } problem) return (false, problem);
         var kind = spokenBrowser is null ? InUse() : Named(spokenBrowser);
         if (spokenBrowser is not null && kind is null) return (false, $"I don't know a browser called {spokenBrowser}.");
         if (kind is not null && ExePath(kind.Process) is not null)
@@ -127,6 +128,7 @@ public static class Browser
     public static (bool Ok, string Message) Navigate(Uri uri, string? spokenBrowser)
     {
         if (uri.Scheme is not ("https" or "http")) return (false, "That isn't a web address.");
+        if (Policies.SiteProblem(uri) is { } problem) return (false, problem);
         if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
         if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
         Desktop.Press(w.Hwnd, Desktop.VkControl, (ushort)'L'); // the address bar, with its text selected

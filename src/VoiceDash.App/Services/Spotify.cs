@@ -20,6 +20,7 @@ public static class Spotify
     /// <param name="playlist">For "playlist": its name, or null for the last one played.</param>
     public static (bool Ok, string Message) Do(string action, string? playlist)
     {
+        if (Policies.AppProblem("spotify:") is { } problem) return (false, problem);
         try
         {
             bool mayOpen = action is "play" or "playlist";

@@ -35,6 +35,7 @@ public static class FeatureBuilder
 
     public static (bool Ok, string Message) Start(string feature, string spoken)
     {
+        if (Policies.Current.Profile != PolicyProfile.Developer) return (false, "Building features is turned off on this PC.");
         if (SourceFolder() is not { } source) return (false, "I can't find VoiceDash's source code on this PC, so Claude Code has nothing to work on.");
         if (ClaudeCodeAssistant.Find() is not { } claude) return (false, "Claude Code isn't installed on this PC.");
 
@@ -104,7 +105,7 @@ public static class FeatureBuilder
     {
         if (Window() is not { } w) return (false, "I don't see a Claude Code window that I opened. Ask me to build a feature first.");
         var action = what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove;
-        var decision = ActionPolicy.Decide(new PolicyRequest(action, source, Desktop.Inspect(w.Hwnd)));
+        var decision = ActionPolicy.Decide(new PolicyRequest(action, source, Desktop.Inspect(w.Hwnd), Rules: Policies.Current));
         if (decision.Decision == PolicyDecision.Block || (decision.Decision != PolicyDecision.Allow && !approved)) return (false, decision.Reason);
         if (text is not null) text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); // one line, so one message
         if (!Desktop.Focus(w.Hwnd)) return (false, "Windows wouldn't let me switch to Claude Code. Click it and try again.");
@@ -142,6 +143,7 @@ public static class FeatureBuilder
     /// </summary>
     public static (bool Ok, string Message) PrepareUpdate()
     {
+        if (Policies.Current.Profile != PolicyProfile.Developer) return (false, "Updating VoiceDash by command is turned off on this PC.");
         if (SourceFolder() is not { } source) return (false, "I can't find VoiceDash's source code on this PC.");
         if (!RunningFromBuild(source)) return (false, "This copy of VoiceDash isn't the one built from the source folder, so a rebuild wouldn't change it.");
         var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "VoiceDash.exe");

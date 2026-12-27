@@ -32,7 +32,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private readonly History _history;
     private readonly PageFetcher _pages = new();
     private long _event; // the history's number for what's being handled
-    private bool ViaClaudeCode => _settings.ClaudeVia != "api";
+    private bool ViaClaudeCode => !Rules.ClaudeOnlyByApiKey;
     private bool ClaudeConfigured => ViaClaudeCode ? _claudeCode.IsConfigured : _claude.IsConfigured;
     private readonly WhisperTranscriber _whisper = new();
     private readonly LocalModelServer _local = new();
@@ -61,10 +61,11 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         _ui = ui;
         _settings = settings;
+        Policies.Refresh(settings);
         _parser = new CommandParser(settings.WakeWord);
         _history = new History(AppPaths.History, settings.HistoryDays, ex => AppPaths.LogError("Writing the history", ex));
         _history.ImportRoutingLog(AppPaths.RoutingLog);
-        _keyboard = new GuardedKeyboard(new DesktopKeyboard(), () => Profile);
+        _keyboard = new GuardedKeyboard(new DesktopKeyboard(), () => Rules.Profile);
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);
         _wikipedia.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
@@ -96,7 +97,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _confirmTimer = new DispatcherTimer { Interval = ConfirmTimeout + TimeSpan.FromMilliseconds(200) };
         _confirmTimer.Tick += (_, _) => ExpireConfirmation();
         _runningTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _runningTimer.Tick += (_, _) => RefreshRunning();
+        _runningTimer.Tick += (_, _) => { RefreshRunning(); if (_policy != Policies.Fingerprint()) ApplySettings(); };
         _resumeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _resumeTimer.Tick += (_, _) => { _resumeTimer.Stop(); ResumeListening(); };
         _sendTimer = new DispatcherTimer { Interval = SendDelay };
@@ -141,7 +142,7 @@ public sealed class CommandCenter : Observable, IDisposable
     public event Action? HideRequested;
 
     public IReadOnlyList<string> Voices => _speaker.Voices;
-    public bool ClaudeReady => _settings.ClaudeEnabled && ClaudeConfigured;
+    public bool ClaudeReady => Rules.Claude && ClaudeConfigured;
     public bool HotkeyAvailable { get; set; } = true;
 
     public MicState State
@@ -179,19 +180,19 @@ public sealed class CommandCenter : Observable, IDisposable
         _ => ClaudeReady ? "ALL SYSTEMS ONLINE" : "ONLINE · CLAUDE OFF",
     };
 
-    public string AiModelText => !_settings.ClaudeEnabled ? "Off" : !ClaudeConfigured ? "Not set up" : ViaClaudeCode ? "Claude · Code" : "Claude · API";
+    public string AiModelText => !Rules.Claude ? "Off" : !ClaudeConfigured ? "Not set up" : ViaClaudeCode ? "Claude · Code" : "Claude · API";
     public string AiModelState => ClaudeReady ? "Connected" : "Offline";
     public string LocalModelText => _local.State.ToString();
     public string LocalModelDetail => _local.State switch
     {
-        LocalModelState.Off => _settings.LocalModelEnabled ? "Loads when needed" : "Turned off",
+        LocalModelState.Off => Rules.LocalModel ? "Loads when needed" : "Turned off",
         LocalModelState.Loading => "Claude answers meanwhile",
         LocalModelState.Ready => "Answers first",
         _ => "Check Settings",
     };
     public string SpeechText => !_whisper.Ready ? "Loading" : _whisper.AccurateReady ? (_whisper.OnGpu ? "Whisper · GPU" : "Whisper · CPU") : "Whisper · fast";
     public string VoiceText => !_settings.SpeakReplies ? "Muted" : _settings.Voice is { } v ? (v.IndexOf(" (") is > 0 and var cut ? v[..cut] : v) : "Default";
-    public string WakeWordText => _settings.WakeWordEnabled ? Capitalize(_settings.WakeWord) : "Off";
+    public string WakeWordText => Rules.WakeWord ? Capitalize(_settings.WakeWord) : "Off";
     public int AppCount => Apps.Count;
     public int RunningCount => Tiles.Count(t => t.IsRunning);
     public string RunningFor
@@ -226,8 +227,8 @@ public sealed class CommandCenter : Observable, IDisposable
     /// <summary>Listen for the wake word (the bottom bar's switch).</summary>
     public bool WakeWordOn
     {
-        get => _settings.WakeWordEnabled;
-        set { if (_settings.WakeWordEnabled == value) return; _settings.WakeWordEnabled = value; _settings.Save(); ApplySettings(); RefreshReadouts(); }
+        get => Rules.WakeWord;
+        set { if (Rules.WakeWord == value) return; _settings.WakeWordEnabled = value; _settings.Save(); ApplySettings(); RefreshReadouts(); }
     }
 
     /// <summary>Emergency stop: stops talking at once and turns the microphone off. Unmute to resume.</summary>
@@ -248,7 +249,7 @@ public sealed class CommandCenter : Observable, IDisposable
 
     public string StatusText => State switch
     {
-        MicState.Listening => _settings.WakeWordEnabled ? $"Listening for “{Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
+        MicState.Listening => Rules.WakeWord ? $"Listening for “{Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
         MicState.PushToTalk => "Listening… say a command",
         MicState.AskingClaude => _windowPrefix.StartsWith("Hey Claude") ? "Listening for your question" : "Go ahead, I'm listening",
         MicState.Heard => $"Heard: “{_heardText}”",
@@ -282,18 +283,20 @@ public sealed class CommandCenter : Observable, IDisposable
 
     public void ApplySettings()
     {
+        _policy = Policies.Fingerprint();
+        Policies.Refresh(_settings);
         _parser = new CommandParser(_settings.WakeWord);
         _speaker.Enabled = _settings.SpeakReplies;
         _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
         var key = KeyStore.Load();
         Privacy.KnowOwnKey(key);
         TidyLogs();
-        _history.Trim(_settings.HistoryDays, DateTimeOffset.Now);
-        _pages.AllowPrivate = _settings.ReadPrivatePages;
-        _claude.Configure(_settings.ClaudeEnabled ? key : null);
+        _history.Trim(Rules.HistoryDays, DateTimeOffset.Now);
+        _pages.AllowPrivate = Rules.PrivatePages;
+        _claude.Configure(Rules.Claude ? key : null);
         _claudeCode.Refresh();
-        _wikipedia.Configure(_settings.LocalModelEnabled && _settings.LookUpEnabled, _settings.KiwixServePath, _settings.WikipediaPath, _settings.LocalModelIdleMinutes);
-        _local.Configure(_settings.LocalModelEnabled, _settings.LlamaServerPath, _settings.LocalModelPath, _settings.LocalModelIdleMinutes);
+        _wikipedia.Configure(Rules.LocalModel && _settings.LookUpEnabled, _settings.KiwixServePath, _settings.WikipediaPath, _settings.LocalModelIdleMinutes);
+        _local.Configure(Rules.LocalModel, _settings.LlamaServerPath, _settings.LocalModelPath, _settings.LocalModelIdleMinutes);
         _ = ShareGraphicsMemoryAsync();
         LoadApps();
         UpdateMic();
@@ -301,13 +304,14 @@ public sealed class CommandCenter : Observable, IDisposable
         Raise(nameof(StatusHint));
     }
 
+    private string _policy = "";
     private bool _wordsInLog;
 
     /// <summary>Takes words out of the logs: once for what older versions wrote, and again when writing them down is turned off.</summary>
     private void TidyLogs()
     {
-        bool turnedOff = _wordsInLog && !_settings.LogHeardWords;
-        _wordsInLog = _settings.LogHeardWords;
+        bool turnedOff = _wordsInLog && !Rules.LogHeardWords;
+        _wordsInLog = Rules.LogHeardWords;
         if (!turnedOff && _settings.OldLogsCleaned) return;
         try
         {
@@ -400,7 +404,7 @@ public sealed class CommandCenter : Observable, IDisposable
     /// <summary>What a transcript means for VoiceDash: words to send, a listening window to open, or nothing.</summary>
     private readonly record struct Routed(string? Send, string? Window);
 
-    private bool Wanted => Listening.ShouldTranscribe(NoticeAccepted, _muted, _settings.WakeWordEnabled, Expecting);
+    private bool Wanted => Listening.ShouldTranscribe(NoticeAccepted, _muted, Rules.WakeWord, Expecting);
 
     /// <summary>Is sound from the microphone being used right now? For the sign on screen and the tray icon.</summary>
     public bool MicLive { get => _micLive; private set => Set(ref _micLive, value); }
@@ -424,7 +428,7 @@ public sealed class CommandCenter : Observable, IDisposable
             return new(raw.Trim(), null);
 
         if (Transcript.TryAddressed(raw, [_settings.WakeWord, "claude"], out var name, out var rest)
-            && (_settings.WakeWordEnabled || Expecting))
+            && (Rules.WakeWord || Expecting))
         {
             var prefix = name == "claude" ? ClaudePrefix : WakeDisplay;
             return rest is null ? new(null, prefix) : new(prefix + rest, null);
@@ -476,7 +480,7 @@ public sealed class CommandCenter : Observable, IDisposable
         var routed = raw is null ? default : Route(raw);
 
         // Speech that wasn't for VoiceDash isn't written down anywhere.
-        string Words(string said) => _settings.LogHeardWords ? $"\"{_parser.ForLog(said)}\"" : "for VoiceDash";
+        string Words(string said) => Rules.LogHeardWords ? $"\"{_parser.ForLog(said)}\"" : "for VoiceDash";
         VoiceLog.Write(routed.Send is { } s ? $"heard  {clock.ElapsedMilliseconds,5} ms  {Words(s)}"
             : routed.Window is { } w ? $"heard  {clock.ElapsedMilliseconds,5} ms  {Words(w.TrimEnd(',', ' '))} (listening)"
             : $"ignored {clock.ElapsedMilliseconds,4} ms  {(raw is null ? "no words" : "not addressed to me")}");
@@ -546,16 +550,16 @@ public sealed class CommandCenter : Observable, IDisposable
             Log.Add(new LogEntry(Who.VoiceDash, "I couldn't start listening. Check your internet connection (the speech models download once), then restart VoiceDash. Typing still works.", spoken: false));
             return;
         }
-        if (_settings.LocalModelEnabled) _speechMadeRoom = true; // loaded if the local model is turned off later
+        if (Rules.LocalModel) _speechMadeRoom = true; // loaded if the local model is turned off later
         else await LoadAccurateSpeechAsync();
     }
 
     /// <summary>The local model and the accurate speech model don't both fit on a small graphics card, so only one is loaded.</summary>
     private async Task ShareGraphicsMemoryAsync()
     {
-        if (!_whisper.Ready || _settings.LocalModelEnabled == _speechMadeRoom) return;
-        _speechMadeRoom = _settings.LocalModelEnabled;
-        if (!_settings.LocalModelEnabled) { await LoadAccurateSpeechAsync(); return; }
+        if (!_whisper.Ready || Rules.LocalModel == _speechMadeRoom) return;
+        _speechMadeRoom = Rules.LocalModel;
+        if (!Rules.LocalModel) { await LoadAccurateSpeechAsync(); return; }
         try { await Task.Run(_whisper.UnloadAccurateAsync); }
         catch (Exception ex) { AppPaths.LogError("Unloading the accurate speech model", ex); }
     }
@@ -567,14 +571,14 @@ public sealed class CommandCenter : Observable, IDisposable
     private async Task LoadAccurateSpeechAfterAsync(Task earlier)
     {
         await earlier; // never two loads at once
-        if (_settings.LocalModelEnabled || _whisper.AccurateReady) return;
+        if (Rules.LocalModel || _whisper.AccurateReady) return;
         try
         {
             bool downloaded = await Task.Run(() => _whisper.LoadAccurateAsync(
                 () => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash,
                     "Downloading the more accurate speech model (about 515 MB, one time). Voice works meanwhile with the quicker one.", spoken: false))),
                 CancellationToken.None));
-            if (_settings.LocalModelEnabled) { await Task.Run(_whisper.UnloadAccurateAsync); return; } // turned on while this was loading
+            if (Rules.LocalModel) { await Task.Run(_whisper.UnloadAccurateAsync); return; } // turned on while this was loading
             if (_whisper.AccurateReady)
                 await Task.Run(() => _whisper.TranscribeAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
             if (downloaded) { _history.Job(JobKind.Download, ok: true); Log.Add(new LogEntry(Who.VoiceDash, "The more accurate speech model is ready.", spoken: false)); }
@@ -705,7 +709,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _ = RunSequenceAsync(commands, text, said, source, clock);
     }
 
-    private static PolicyProfile Profile => PolicyProfile.Developer;
+    private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
     private int _sequence; // Stop counts it up, and then no step that was still to come runs
 
     /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
@@ -767,7 +771,7 @@ public sealed class CommandCenter : Observable, IDisposable
     public async Task AnswerApprovalAsync(LogEntry card, bool approve, IntPtr window)
     {
         if (card.Ticket is not { } ticket || !ReferenceEquals(card, _approvalCard) || _checkingHello) return;
-        if (approve && _settings.ApproveWithHello)
+        if (approve && Rules.ApproveWithHello)
         {
             if (DateTimeOffset.Now - ticket.AskedAt < InputGate.MinimumShown) return;
             _checkingHello = true;
@@ -795,7 +799,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _approvalCard = null;
         card.AwaitingClick = false;
         card.Answer = answer;
-        _history.Approval(_approvalFor.Event, _approvalFor.Action, _settings.ApproveWithHello ? "click and Windows Hello" : "click", answer, DateTimeOffset.Now - _approvalFor.Asked);
+        _history.Approval(_approvalFor.Event, _approvalFor.Action, Rules.ApproveWithHello ? "click and Windows Hello" : "click", answer, DateTimeOffset.Now - _approvalFor.Asked);
         _approval?.TrySetResult(approved);
     }
 
@@ -874,7 +878,7 @@ public sealed class CommandCenter : Observable, IDisposable
         // Typing and keys are checked where they happen, against the window that's in front by then.
         var action = ActionPolicy.Of(command);
         if (action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview)
-            && ActionPolicy.Decide(new PolicyRequest(action, source, Profile: Profile)) is { Decision: PolicyDecision.Block } blocked)
+            && ActionPolicy.Decide(new PolicyRequest(action, source, Text: command.Kind == CommandKind.FindInPage ? command.Target : null, Rules: Rules)) is { Decision: PolicyDecision.Block } blocked)
         {
             Reply(blocked.Reason);
             return false;
@@ -936,7 +940,7 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         if (FeatureBuilder.Window() is not { } window) { Reply("I don't see a Claude Code window that I opened. Ask me to build a feature first."); return false; }
         var action = what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove;
-        var decision = ActionPolicy.Decide(new PolicyRequest(action, source, Desktop.Inspect(window.Hwnd), Profile: Profile));
+        var decision = ActionPolicy.Decide(new PolicyRequest(action, source, Desktop.Inspect(window.Hwnd), Rules: Rules));
         if (decision.Decision == PolicyDecision.Block) { Reply(decision.Reason); return false; }
         bool approved = false;
         if (decision.Decision != PolicyDecision.Allow)
@@ -1079,6 +1083,7 @@ public sealed class CommandCenter : Observable, IDisposable
             reply = $"Opening {app.Name}.";
             return true;
         }
+        catch (InputRefusedException ex) { reply = ex.Message; return false; }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
         {
             AppPaths.LogError($"Launching {app.Name}", ex);
@@ -1100,6 +1105,11 @@ public sealed class CommandCenter : Observable, IDisposable
         if (!Launcher.IsRunning(app) && Launcher.ProcessName(app) is not null)
         {
             Reply($"{app.Name} isn't running.");
+            return;
+        }
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.CloseApp, CommandSource.Voice, Rules: Rules, App: PolicyRules.AppKey(app))) is { Decision: PolicyDecision.Block } no)
+        {
+            Reply(no.Reason);
             return;
         }
         _gate.Request(new VoiceCommand(CommandKind.Close, app.Name), DateTimeOffset.Now);
@@ -1240,7 +1250,11 @@ public sealed class CommandCenter : Observable, IDisposable
             return "held back";
         }
         _lastAsked = said ?? question;
-        if (!_settings.ClaudeEnabled) { Reply("Asking Claude is turned off in Settings."); return "turned off"; }
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, CommandSource.Voice, Rules: Rules)) is { Decision: PolicyDecision.Block } off)
+        {
+            Reply(off.Reason);
+            return "turned off";
+        }
         if (!ClaudeConfigured)
         {
             Reply("I can open and close apps, tell you the time, date and weather, and search the web. " +
@@ -1381,7 +1395,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private async Task CheckFeatureAsync(string feature, string? howToSay, string spoken)
     {
         if (howToSay is not null) { Reply($"Yes, I can do that. Just say “Dwayne, {howToSay}”."); return; }
-        if (!_settings.ClaudeEnabled || !ClaudeConfigured) { OfferFeature(feature, spoken, alreadyAsked: false); return; }
+        if (!Rules.Claude || !ClaudeConfigured) { OfferFeature(feature, spoken, alreadyAsked: false); return; }
         await AskClaudeAsync(
             $"Can VoiceDash already do this: “{feature}”? If it can, say yes and exactly what to say. " +
             "If it can't, say so in one short sentence and add the feature tag for it.", said: spoken);
@@ -1419,7 +1433,7 @@ public sealed class CommandCenter : Observable, IDisposable
 
     private async Task<bool> UpdateSelfAsync(CommandSource source)
     {
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Profile: Profile)).Decision != PolicyDecision.Allow
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Rules)).Decision != PolicyDecision.Allow
             && !await ApproveAsync(PolicyAction.UpdateSelf, "Update VoiceDash: test and build the source code on this PC, then restart with it.")) return false;
         var (ok, message) = FeatureBuilder.PrepareUpdate();
         _history.Job(JobKind.Update, ok);
@@ -1471,7 +1485,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _routedOn = true;
         long started = _event;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, CommandSource.Voice, Profile: Profile));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, CommandSource.Voice, Rules: Rules));
         if (allowed.Decision != PolicyDecision.Allow) { Reply(allowed.Reason); return; }
         await AskPageAsync(question, browser, waitForLoad);
         LogRoute("Claude", clock.Elapsed, "page question", started);
@@ -1480,7 +1494,7 @@ public sealed class CommandCenter : Observable, IDisposable
     /// <summary>A question about the page in the browser: its text goes to Claude with the question.</summary>
     private async Task AskPageAsync(string question, string? browser, bool waitForLoad)
     {
-        if (!_settings.ClaudeEnabled || !ClaudeConfigured) { await AskClaudeAsync(question); return; } // explains what's missing
+        if (!Rules.Claude || !ClaudeConfigured) { await AskClaudeAsync(question); return; } // explains what's missing
         if (waitForLoad) await Task.Delay(3000);
 
         var page = await Task.Run(() => Browser.CurrentPage(browser));
@@ -1494,7 +1508,7 @@ public sealed class CommandCenter : Observable, IDisposable
 
         Log.Add(new LogEntry(Who.VoiceDash, $"Reading {PageRules.SiteName(address)}…", spoken: false));
         FetchedPage read;
-        try { read = await _pages.ReadAsync(address, _settings.BlockedSites, CancellationToken.None); }
+        try { read = await _pages.ReadAsync(address, Rules.BlockedSites, CancellationToken.None); }
         catch (PageRefusedException ex) { Reply(ex.Message); return; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or NotSupportedException or IOException)
         {
@@ -1530,7 +1544,7 @@ public sealed class CommandCenter : Observable, IDisposable
         var action = check.Action!;
         if (ActionPolicy.Of(action) is not { } kind) return new ToolOutcome($"VoiceDash has no rule for {action.Action}, so it won't do it.", IsError: true);
         var source = modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel;
-        var allowed = ActionPolicy.Decide(new PolicyRequest(kind, source, Profile: Profile));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(kind, source, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool ok = false;
         try

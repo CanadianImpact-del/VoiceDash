@@ -23,8 +23,11 @@ public sealed record NaturalVoice(string Name, string Id, bool NewFormat = false
         new("Northern English (natural voice, man)", "en_GB-northern_english_male-medium"),
     ];
 
-    public static NaturalVoice Default => All[0];
-    public static NaturalVoice? Find(string? name) => All.FirstOrDefault(v => v.Name == name);
+    /// <summary>The voices allowed on this PC: without the ones that run in Python when a policy or the restricted profile rules them out.</summary>
+    public static IEnumerable<NaturalVoice> Available => All.Where(v => !v.NewFormat || Policies.Current.PythonVoice);
+    public static NaturalVoice Default => Available.First();
+    /// <summary>The voice by name, or the default when it isn't allowed. Null when it's not one of these.</summary>
+    public static NaturalVoice? Find(string? name) => All.FirstOrDefault(v => v.Name == name) is { } voice ? (Available.Contains(voice) ? voice : Default) : null;
 }
 
 /// <summary>
@@ -129,6 +132,7 @@ public sealed class PiperVoice : IDisposable
 
     private static async Task DownloadAsync(NaturalVoice voice)
     {
+        if (voice.NewFormat && !Policies.Current.PythonVoice) throw new PiperSetupException("That voice is turned off on this PC.");
         await DownloadGate.WaitAsync();
         try
         {
