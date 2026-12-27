@@ -8,7 +8,7 @@ Speech is turned into words on your own PC. See [PRIVACY.md](PRIVACY.md) for wha
 ## Getting it
 
 There's no published release yet, so build it from source. You need Windows 10 (1809) or 11, and the
-[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
 git clone https://github.com/CanadianImpact-del/VoiceDash
@@ -16,6 +16,8 @@ cd VoiceDash
 dotnet build src/VoiceDash.App -c Release
 .\src\VoiceDash.App\bin\Release\net8.0-windows\VoiceDash.exe
 ```
+
+(The folder is still called `net8.0-windows`, because updating and starting with Windows point there.)
 
 The first start shows what VoiceDash hears and sends before it listens, then downloads a speech model (150 MB) and a voice.
 

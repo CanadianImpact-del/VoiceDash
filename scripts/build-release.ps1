@@ -39,6 +39,7 @@ try {
     }
     # Speech recognition brings its files for every system along; only Windows x64 is published.
     foreach ($other in 'win-x86', 'win-arm64', 'vulkan\linux-x64') { Remove-Item "$work\app\runtimes\$other" -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-Item "$work\app\*.lib", "$work\app\runtimes\win-x64\native\*.lib" -ErrorAction SilentlyContinue # for C++ developers
     foreach ($file in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'PRIVACY.md') {
         if (Test-Path $file) { Copy-Item $file "$work\app" }
     }

@@ -38,10 +38,11 @@
 
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.25.0" />
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="System.Speech" Version="10.0.16" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- Not 1.9: recognition took 0.95 s a phrase instead of 0.27 s on an RTX 3050 (tools/SpeechCheck, December 2026). -->
     <PackageReference Include="Whisper.net" Version="1.8.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.8.1" />
     <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.8.1" />

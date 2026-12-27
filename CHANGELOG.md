@@ -16,6 +16,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 
 ### Changed
 
+- VoiceDash runs on .NET 10. Building it from source needs the .NET 10 SDK.
 - Some things now need a click on Approve, because anyone near the microphone could say them: pressing Enter outside a
   browser, approving code, building features and updating.
 - VoiceDash doesn't type into terminals, password boxes or windows that run as administrator.

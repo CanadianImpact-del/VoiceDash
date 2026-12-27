@@ -29,20 +29,16 @@ The Piper voices repository as a whole says MIT. The model cards of the single v
 
 | What | Version | License |
 | --- | --- | --- |
-| .NET runtime and Windows desktop runtime | 8.0 | MIT, with their own third-party notices |
+| .NET runtime and Windows desktop runtime | 10.0 | MIT, with their own third-party notices |
 | Microsoft.Windows.SDK.NET (Windows Hello) | 10.0.19041 | Microsoft Windows SDK license |
 | Anthropic | 13.25.0 | Apache-2.0 |
-| Microsoft.Data.Sqlite, Microsoft.Data.Sqlite.Core | 8.0.34 | MIT |
+| Microsoft.Data.Sqlite, Microsoft.Data.Sqlite.Core | 10.0.16 | MIT |
 | Microsoft.Extensions.AI.Abstractions | 10.5.1 | MIT |
-| Microsoft.ML.OnnxRuntime, Microsoft.ML.OnnxRuntime.Managed | 1.20.1 | MIT, with third-party notices in the package |
-| Microsoft.NETCore.Platforms | 3.1.0 | MIT |
-| Microsoft.Win32.Registry, System.Security.AccessControl, System.Security.Principal.Windows | 4.7.0 | MIT |
+| Microsoft.ML.OnnxRuntime, Microsoft.ML.OnnxRuntime.Managed | 1.32.0 | MIT, with third-party notices in the package |
 | NAudio.Core, NAudio.WinMM | 2.2.1 | MIT |
-| SQLitePCLRaw (bundle, core, lib and provider for e_sqlite3) | 2.1.13 | Apache-2.0. SQLite itself is in the public domain |
-| System.IO.Pipelines, System.Text.Encodings.Web, System.Text.Json | 10.0.16 | MIT |
-| System.Memory | 4.5.5 | MIT |
-| System.Net.ServerSentEvents | 10.0.1 | MIT |
-| System.Security.Cryptography.ProtectedData, System.Speech | 8.0.0 | MIT |
+| SQLitePCLRaw (bundle, core, lib and provider for e_sqlite3) | 2.1.14 | Apache-2.0. SQLite itself is in the public domain |
+| System.Numerics.Tensors | 9.0.0 | MIT |
+| System.Speech | 10.0.16 | MIT |
 | Velopack, with its installer and updater | 1.2.161 | MIT |
 | Whisper.net, Whisper.net.Runtime, Whisper.net.Runtime.Vulkan (whisper.cpp and ggml inside) | 1.8.1 | MIT |
 

@@ -115,7 +115,7 @@ function Get-Excerpt([string]$Path, [string]$From, [string]$To) {
 }
 
 $script:SystemPrompt = @'
-You are a careful C# developer working on VoiceDash, a .NET 8 app. Make the change you are asked for, and nothing else.
+You are a careful C# developer working on VoiceDash, a .NET 10 app. Make the change you are asked for, and nothing else.
 Answer only with edit blocks in exactly this form, one or more:
 
 FILE: src/VoiceDash.Core/Name.cs

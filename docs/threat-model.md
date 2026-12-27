@@ -31,7 +31,7 @@ VoiceDash program itself with its updates.
   it wants to do.
 - What the local model server, Kiwix or Piper do as programs. VoiceDash starts them for itself on this PC only. The Python
   packages for the Mike voice run with your rights.
-- .NET 8 no longer gets security fixes since 10 November 2026. Moving to .NET 10 is still open.
+- Old parts: NAudio 2.2.1 and Whisper.net 1.8.1 aren't the newest. Neither has a known security problem as of December 2026.
 
 ## Choices that make it safer
 
