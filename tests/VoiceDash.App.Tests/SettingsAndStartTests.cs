@@ -13,7 +13,7 @@ public class SettingsAndStartTests
         Assert.True(rig.Settings.WakeWordEnabled); // back to the defaults
         Assert.Contains(rig.Texts, t => t.Contains("app list was damaged"));
         Assert.Contains(rig.Center.Apps, a => a.Name == "Notepad");
-        Assert.NotEmpty(Directory.EnumerateFiles(AppPaths.Folder, "apps*").Where(f => f != AppPaths.Apps)); // the old one is kept
+        Assert.Contains(Directory.EnumerateFiles(AppPaths.Folder, "apps*"), f => f != AppPaths.Apps); // the old one is kept
         Assert.Null(KeyStore.Load());
         await rig.Type("what time is it");
         Assert.StartsWith("It's", rig.Last);
