@@ -344,7 +344,7 @@ public sealed partial class CommandCenter
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool saved = await DraftSkillAsync(wish, noReply: null, ct);
         State = MicState.Thinking;
-        return new(saved ? "The owner saved it." : "It wasn't saved.", saved, Waited: clock.Elapsed);
+        return new(saved ? "The owner saved it." : "It wasn't saved: the owner said no, or it couldn't be made, for example because there is one like it. They were told which.", saved, Waited: clock.Elapsed);
     }
 
     private async Task<bool> MakeSkillAsync(string wish)

@@ -673,9 +673,11 @@
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="18,0,0,0">
                         <CheckBox Content="Speak replies" Style="{StaticResource HudSwitch}" IsChecked="{Binding SpeakReplies}" Margin="0,0,18,0"/>
-                        <CheckBox x:Name="WakeSwitch" Style="{StaticResource HudSwitch}" IsChecked="{Binding WakeWordOn}" Margin="0,0,18,0"/>
-                        <CheckBox Content="Don't save this conversation" Style="{StaticResource HudSwitch}" IsChecked="{Binding DontSave}" Margin="0,0,18,0"
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                        <CheckBox x:Name="WakeSwitch" Style="{StaticResource HudSwitch}" IsChecked="{Binding WakeWordOn}" HorizontalAlignment="Right"/>
+                        <CheckBox Content="Don't save this conversation" Style="{StaticResource HudSwitch}" IsChecked="{Binding DontSave}" Margin="0,4,0,0" HorizontalAlignment="Right"
                                   Visibility="{Binding ConversationsOn, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
                         <Button x:Name="FullScreenButton" Content="FULL SCREEN" FontFamily="Bahnschrift SemiBold" FontSize="12" MinHeight="32"
                                 Click="FullScreen_Click" Margin="0,0,8,0" ToolTip="Switch full screen on or off (F11)"/>
                         <Button Content="SETTINGS" FontFamily="Bahnschrift SemiBold" FontSize="12" MinHeight="32" Click="Settings_Click"/>

@@ -92,7 +92,8 @@ Two things are saved, in Claude Code's own folder under `%UserProfile%\.claude`,
 
 Settings › Privacy › **Delete my data** removes the history, the questions and answers it kept, the notes, briefs
 and results it wrote in your memory folder, the logs, the feature requests, the token counts and the conversations VoiceDash once
-had Claude Code save. Files you wrote in the memory folder yourself stay. Your settings, apps, key and the downloads stay. To remove everything, uninstall VoiceDash and
+had Claude Code save. Files you wrote in the memory folder yourself stay, and so do
+timers and reminders. Your settings, apps, key and the downloads stay. To remove everything, uninstall VoiceDash and
 delete `%AppData%\VoiceDash`: uninstalling leaves that folder.
 
 What was already sent to Anthropic isn't deleted by this. That's done with Anthropic.
