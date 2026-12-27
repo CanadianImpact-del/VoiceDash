@@ -18,6 +18,16 @@ A Windows dashboard that launches apps by voice, replies out loud and in text, c
 
 Run the tests locally with `dotnet test`.
 
+## Local model (optional, off by default)
+
+VoiceDash can try a small model on your own PC before Claude, for phrases that aren't a known command. Install llama.cpp, download a `.gguf` model, then set both paths in Settings › Local model and turn it on.
+
+- The order is: built-in commands, the local model, Claude. "Hey Claude, ..." and questions about a web page always go to Claude.
+- The model can run one tool from `ToolRegistry`, answer small talk, or pass. Anything unexpected (a slow reply, bad JSON, an unknown tool, a server error) goes to Claude. Closing an app still asks first.
+- `llama-server` starts with the first phrase that needs it, and stops after 5 minutes without one. Claude answers while it loads.
+- While it's on, speech recognition uses only the quicker `base.en` model, to leave the graphics card's memory to the local model.
+- `%AppData%\VoiceDash\routing.log` gets a line per phrase: time, who handled it, how long it took, and the outcome. The words are left out unless you set `RoutingLogWords` to `true` in `settings.json`.
+
 ## Edge cases covered
 
 - **Commands:** wake word with or without "hey", punctuation and odd spacing, polite filler ("can you … please"), "the … app", curly quotes and apostrophes, the wake word inside an app name ("computer management"), "start over" not read as launching an app called "over", "stop" alone meaning no but "stop spotify" meaning close, "open" with nothing after it, "hey Claude" with no question, the wake word set to "Claude", very long input.

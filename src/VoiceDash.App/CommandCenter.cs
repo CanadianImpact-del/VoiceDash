@@ -32,6 +32,9 @@ public sealed class CommandCenter : Observable, IDisposable
     private bool ViaClaudeCode => _settings.ClaudeVia != "api";
     private bool ClaudeConfigured => ViaClaudeCode ? _claudeCode.IsConfigured : _claude.IsConfigured;
     private readonly WhisperTranscriber _whisper = new();
+    private readonly LocalModelServer _local = new();
+    private readonly LocalRouter _router;
+    private bool _askingLocal, _speechMadeRoom;
     private readonly AppConfigStore _store = new(AppPaths.Apps);
     private readonly ConfirmationGate _gate = new(ConfirmTimeout);
     private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -54,6 +57,8 @@ public sealed class CommandCenter : Observable, IDisposable
         _ui = ui;
         _settings = settings;
         _parser = new CommandParser(settings.WakeWord);
+        _router = new LocalRouter(_local);
+        _local.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
 
         _speaker = new Speaker();
         _speaker.Started += () => _ui.BeginInvoke(OnSpeakingStarted);
@@ -142,6 +147,14 @@ public sealed class CommandCenter : Observable, IDisposable
 
     public string AiModelText => !_settings.ClaudeEnabled ? "Off" : !ClaudeConfigured ? "Not set up" : ViaClaudeCode ? "Claude · Code" : "Claude · API";
     public string AiModelState => ClaudeReady ? "Connected" : "Offline";
+    public string LocalModelText => _local.State.ToString();
+    public string LocalModelDetail => _local.State switch
+    {
+        LocalModelState.Off => _settings.LocalModelEnabled ? "Loads when needed" : "Turned off",
+        LocalModelState.Loading => "Claude answers meanwhile",
+        LocalModelState.Ready => "Answers first",
+        _ => "Check Settings",
+    };
     public string SpeechText => !_whisper.Ready ? "Loading" : _whisper.AccurateReady ? (_whisper.OnGpu ? "Whisper · GPU" : "Whisper · CPU") : "Whisper · fast";
     public string VoiceText => !_settings.SpeakReplies ? "Muted" : _settings.Voice is { } v ? (v.IndexOf(" (") is > 0 and var cut ? v[..cut] : v) : "Default";
     public string WakeWordText => _settings.WakeWordEnabled ? Capitalize(_settings.WakeWord) : "Off";
@@ -203,7 +216,7 @@ public sealed class CommandCenter : Observable, IDisposable
         MicState.PushToTalk => "Listening… say a command",
         MicState.AskingClaude => _windowPrefix.StartsWith("Hey Claude") ? "Listening for your question" : "Go ahead, I'm listening",
         MicState.Heard => $"Heard: “{_heardText}”",
-        MicState.Thinking => "Asking Claude…",
+        MicState.Thinking => _askingLocal ? "Thinking…" : "Asking Claude…",
         MicState.Speaking => "Speaking",
         MicState.Muted => "Mic off",
         _ => "Microphone unavailable",
@@ -237,6 +250,8 @@ public sealed class CommandCenter : Observable, IDisposable
         _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
         _claude.Configure(_settings.ClaudeEnabled ? KeyStore.Load() : null);
         _claudeCode.Refresh();
+        _local.Configure(_settings.LocalModelEnabled, _settings.LlamaServerPath, _settings.LocalModelPath, _settings.LocalModelIdleMinutes);
+        _ = ShareGraphicsMemoryAsync();
         LoadApps();
         Raise(nameof(StatusText));
         Raise(nameof(StatusHint));
@@ -435,13 +450,35 @@ public sealed class CommandCenter : Observable, IDisposable
             Log.Add(new LogEntry(Who.VoiceDash, "I couldn't start listening. Check your internet connection (the speech models download once), then restart VoiceDash. Typing still works.", spoken: false));
             return;
         }
+        if (_settings.LocalModelEnabled) _speechMadeRoom = true; // loaded if the local model is turned off later
+        else await LoadAccurateSpeechAsync();
+    }
 
+    /// <summary>The local model and the accurate speech model don't both fit on a small graphics card, so only one is loaded.</summary>
+    private async Task ShareGraphicsMemoryAsync()
+    {
+        if (!_whisper.Ready || _settings.LocalModelEnabled == _speechMadeRoom) return;
+        _speechMadeRoom = _settings.LocalModelEnabled;
+        if (!_settings.LocalModelEnabled) { await LoadAccurateSpeechAsync(); return; }
+        try { await Task.Run(_whisper.UnloadAccurateAsync); }
+        catch (Exception ex) { AppPaths.LogError("Unloading the accurate speech model", ex); }
+    }
+
+    private Task _accurateSpeech = Task.CompletedTask;
+
+    private Task LoadAccurateSpeechAsync() => _accurateSpeech = LoadAccurateSpeechAfterAsync(_accurateSpeech);
+
+    private async Task LoadAccurateSpeechAfterAsync(Task earlier)
+    {
+        await earlier; // never two loads at once
+        if (_settings.LocalModelEnabled || _whisper.AccurateReady) return;
         try
         {
             bool downloaded = await Task.Run(() => _whisper.LoadAccurateAsync(
                 () => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash,
                     "Downloading the more accurate speech model (about 515 MB, one time). Voice works meanwhile with the quicker one.", spoken: false))),
                 CancellationToken.None));
+            if (_settings.LocalModelEnabled) { await Task.Run(_whisper.UnloadAccurateAsync); return; } // turned on while this was loading
             if (_whisper.AccurateReady)
                 await Task.Run(() => _whisper.TranscribeAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
             if (downloaded) Log.Add(new LogEntry(Who.VoiceDash, "The more accurate speech model is ready.", spoken: false));
@@ -522,6 +559,7 @@ public sealed class CommandCenter : Observable, IDisposable
 
     private void Handle(string text, bool fromVoice)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var commands = _parser.ParseAll(text); // "open Edge and search for..." is several, run in order
         var command = commands[0];
         if (commands.Count == 1 && command.Kind == CommandKind.None)
@@ -540,9 +578,14 @@ public sealed class CommandCenter : Observable, IDisposable
             {
                 case GateOutcome.Approved:
                     FinishConfirmation("Yes");
+                    LogRoute("parser", clock.Elapsed, "Confirm", text);
                     if (_confirmCard?.OnYes is { } yes) yes(); else DoClose(_confirmCard?.ConfirmFor);
                     return;
-                case GateOutcome.Cancelled: FinishConfirmation("No"); Reply(_confirmCard?.NoReply ?? "Okay, leaving it open."); return;
+                case GateOutcome.Cancelled:
+                    FinishConfirmation("No");
+                    LogRoute("parser", clock.Elapsed, "Deny", text);
+                    Reply(_confirmCard?.NoReply ?? "Okay, leaving it open.");
+                    return;
                 case GateOutcome.Expired: FinishConfirmation("Timed out"); break;
                 case GateOutcome.Superseded: FinishConfirmation("Skipped"); break;
             }
@@ -550,11 +593,91 @@ public sealed class CommandCenter : Observable, IDisposable
 
         // After opening or switching to a page, later steps wait for it to load ("go to wikipedia and summarize the page").
         bool pageChanging = false;
+        _routedOn = false;
         foreach (var c in commands)
         {
             Execute(c, text, pageChanging);
             pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab;
         }
+        if (!_routedOn) LogRoute("parser", clock.Elapsed, string.Join('+', commands.Select(c => c.Kind)), text);
+    }
+
+    // ---------- the local model ----------
+
+    private bool _routedOn; // the phrase being handled went on to a model, which writes its own log line
+
+    /// <summary>A phrase the parser didn't know: the local model first when it's on, otherwise (or when it passes) Claude.</summary>
+    /// <param name="askClaude">What happens without the local model. Returns how it went, for the log.</param>
+    private async Task RouteAsync(string phrase, bool forClaude, Func<Task<string>> askClaude)
+    {
+        _routedOn = true;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        CancellationTokenSource? cts = null;
+        if (_local.Enabled && !forClaude)
+        {
+            _claudeCts?.Cancel();
+            cts = _claudeCts = new CancellationTokenSource();
+        }
+
+        RouteDecision decision;
+        try
+        {
+            var deciding = _router.DecideAsync(phrase, forClaude, Apps, cts?.Token ?? CancellationToken.None);
+            if (!deciding.IsCompleted) { _askingLocal = true; State = MicState.Thinking; Raise(nameof(StatusText)); }
+            decision = await deciding;
+        }
+        catch (OperationCanceledException) { LogRoute("local", clock.Elapsed, "cancelled", phrase); return; }
+        finally
+        {
+            // A newer question has its own state to show.
+            if (cts is not null && ReferenceEquals(_claudeCts, cts))
+            {
+                _claudeCts = null;
+                _askingLocal = false;
+                if (State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
+            }
+        }
+
+        switch (decision.Kind)
+        {
+            case RouteKind.Tool:
+                _lastAsked = phrase;
+                ToolOutcome outcome;
+                try { outcome = RunTool(decision.Action!, modelSpeaks: false); }
+                catch (Exception ex)
+                {
+                    AppPaths.LogError($"Tool {decision.Action!.Action}", ex);
+                    outcome = new ToolOutcome("That didn't work.", IsError: true);
+                }
+                if ((outcome.Spoken ?? outcome.Result) is { Length: > 0 } say) Reply(say);
+                LogRoute("local", clock.Elapsed, $"{decision.Action!.Action}{(outcome.IsError ? " failed" : decision.NeedsConfirmation ? " (asks first)" : "")}", phrase);
+                break;
+            case RouteKind.Answer:
+                Reply(decision.Text!);
+                LogRoute("local", clock.Elapsed, "answered", phrase);
+                break;
+            case RouteKind.Claude when decision.Reason == ClaudeReason.NotReady && !ClaudeReady && _local.State == LocalModelState.Loading:
+                Reply("The local model is still loading. Try again in a moment.");
+                LogRoute("local", clock.Elapsed, "still loading", phrase);
+                break;
+            default:
+                var went = await askClaude();
+                LogRoute("Claude", clock.Elapsed, $"{went} ({decision.Reason})", phrase);
+                break;
+        }
+    }
+
+    /// <summary>One line per phrase in routing.log, while the local model is on. Without the words, unless the settings file asks for them.</summary>
+    private void LogRoute(string route, TimeSpan took, string outcome, string words)
+    {
+        if (!_settings.LocalModelEnabled) return;
+        try
+        {
+            if (File.Exists(AppPaths.RoutingLog) && new FileInfo(AppPaths.RoutingLog).Length > 1_000_000)
+                File.Move(AppPaths.RoutingLog, AppPaths.RoutingLog + ".old", overwrite: true);
+            File.AppendAllText(AppPaths.RoutingLog, RoutingLog.Line(DateTime.Now, route, took, outcome, _settings.RoutingLogWords ? words : null) + Environment.NewLine);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private void Execute(VoiceCommand command, string text, bool afterPageChange = false)
@@ -574,10 +697,10 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
             case CommandKind.AskClaude:
                 var question = command.Text ?? text;
-                if (CommandParser.IsAboutPage(question)) _ = AskPageAsync(question, null, waitForLoad: false); // "Hey Claude, summarize this page"
-                else _ = AskClaudeAsync(question);
+                if (CommandParser.IsAboutPage(question)) _ = AskAboutPageAsync(question, null, waitForLoad: false); // "Hey Claude, summarize this page"
+                else _ = RouteAsync(question, _parser.IsForClaude(text), () => AskClaudeAsync(question));
                 break;
-            case CommandKind.AskPage: _ = AskPageAsync(command.Text ?? text, command.Browser, afterPageChange); break;
+            case CommandKind.AskPage: _ = AskAboutPageAsync(command.Text ?? text, command.Browser, afterPageChange); break;
             case CommandKind.SwitchTab:
                 var tab = command.Target!;
                 InBrowser(() =>
@@ -661,8 +784,15 @@ public sealed class CommandCenter : Observable, IDisposable
                 // "open youtube": not an app, but a well-known website.
                 if (WebSites.IsKnown(target)) { Reply(OpenWebsite(target, null).Message); break; }
                 // "open whatever I use for music" isn't an app name; Claude may know what was meant.
-                if (ClaudeReady) _ = AskClaudeAsync(originalText);
-                else Reply($"I couldn't find {target} on your dashboard. You can add it with the Add app button.");
+                Task<string> Otherwise()
+                {
+                    if (ClaudeReady) return AskClaudeAsync(originalText);
+                    Reply($"I couldn't find {target} on your dashboard. You can add it with the Add app button.");
+                    return Task.FromResult("not found");
+                }
+                // The local model gets it only as a whole phrase: one part of several would have it redo the others.
+                if (_parser.ParseAll(originalText).Count > 1) _ = Otherwise();
+                else _ = RouteAsync(_parser.WithoutWakeWord(originalText), forClaude: false, Otherwise);
                 break;
         }
     }
@@ -824,23 +954,25 @@ public sealed class CommandCenter : Observable, IDisposable
     /// <param name="allowActions">False while Claude reads a web page, so text written in a page can't make it act.
     /// Such a question is also kept out of the conversation, or the page would still be there for the next one.</param>
     /// <param name="said">The user's own words, when the question sent is reworded.</param>
-    private async Task AskClaudeAsync(string question, bool allowActions = true, string? said = null)
+    /// <returns>How it went, for the routing log.</returns>
+    private async Task<string> AskClaudeAsync(string question, bool allowActions = true, string? said = null)
     {
         _lastAsked = said ?? question;
-        if (!_settings.ClaudeEnabled) { Reply("Asking Claude is turned off in Settings."); return; }
+        if (!_settings.ClaudeEnabled) { Reply("Asking Claude is turned off in Settings."); return "turned off"; }
         if (!ClaudeConfigured)
         {
             Reply("I can open and close apps, tell you the time, date and weather, and search the web. " +
                   (ViaClaudeCode
                       ? "To answer anything else, install Claude Code, or add a Claude API key in Settings."
                       : "To answer anything else, add a Claude API key in Settings."));
-            return;
+            return "not set up";
         }
 
         _claudeCts?.Cancel();
         var cts = _claudeCts = new CancellationTokenSource();
         var entry = new LogEntry(Who.Claude, "", _settings.SpeakReplies) { IsPending = true };
         Log.Add(entry);
+        _askingLocal = false;
         State = MicState.Thinking;
 
         try
@@ -865,11 +997,13 @@ public sealed class CommandCenter : Observable, IDisposable
                     cts.Token,
                     _tokens.Add,
                     oneOff: !allowActions);
+            return "answered";
         }
         catch (ClaudeCodeException ex) { ClaudeFailed(entry, ex.Message); }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             entry.Text += entry.Text.Length > 0 ? " (stopped)" : "(stopped)";
+            return "cancelled";
         }
         catch (AnthropicUnauthorizedException) { ClaudeFailed(entry, "Claude didn't accept the API key. Check it in Settings."); }
         catch (AnthropicRateLimitException) { ClaudeFailed(entry, "Claude is busy right now. Try again in a minute."); }
@@ -889,6 +1023,7 @@ public sealed class CommandCenter : Observable, IDisposable
             if (ReferenceEquals(_claudeCts, cts)) _claudeCts = null;
             if (State == MicState.Thinking) State = MicState.Listening;
         }
+        return "failed";
     }
 
     private void ClaudeFailed(LogEntry entry, string message)
@@ -1033,6 +1168,15 @@ public sealed class CommandCenter : Observable, IDisposable
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
+    /// <summary>Page questions always go to Claude, never to the local model.</summary>
+    private async Task AskAboutPageAsync(string question, string? browser, bool waitForLoad)
+    {
+        _routedOn = true;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await AskPageAsync(question, browser, waitForLoad);
+        LogRoute("Claude", clock.Elapsed, "page question", question);
+    }
+
     /// <summary>A question about the page in the browser: its text goes to Claude with the question.</summary>
     private async Task AskPageAsync(string question, string? browser, bool waitForLoad)
     {
@@ -1073,7 +1217,8 @@ public sealed class CommandCenter : Observable, IDisposable
     private static readonly ToolOutcome ActionsOff = new("Actions are turned off while answering about a web page. Just answer the question.");
 
     /// <summary>Carries out what a model asked for. The one way in, so every request is checked and every destructive one is confirmed.</summary>
-    private ToolOutcome RunTool(ActionTag requested)
+    /// <param name="modelSpeaks">The model puts the result into words itself, as Claude does. When false, VoiceDash says it.</param>
+    private ToolOutcome RunTool(ActionTag requested, bool modelSpeaks = true)
     {
         var check = ToolRegistry.Check(requested);
         if (!check.Ok) return new ToolOutcome(check.Error!, IsError: true);
@@ -1085,7 +1230,7 @@ public sealed class CommandCenter : Observable, IDisposable
             // Opening Spotify can take a while, so it runs in the background and says the result itself.
             var (does, playlist) = SpotifyLibrary.FromTag(action.Target);
             InBrowser(() => Spotify.Do(does, playlist));
-            return new ToolOutcome("VoiceDash is doing that in Spotify and will say how it went.");
+            return new ToolOutcome("VoiceDash is doing that in Spotify and will say how it went.", Spoken: "");
         }
 
         // Web actions: Claude's own words already say what's happening, so only failures are spoken.
@@ -1110,10 +1255,10 @@ public sealed class CommandCenter : Observable, IDisposable
             }),
             "store_search" => Desktop.StoreSearch(action.Target),
             "site_search" => SearchSite(action.Target, null, action.Browser),
-            "offer_feature" => OfferFeature(action.Target, _lastAsked ?? action.Target, alreadyAsked: true),
+            "offer_feature" => OfferFeature(action.Target, _lastAsked ?? action.Target, alreadyAsked: modelSpeaks),
             _ => ((bool Ok, string Message)?)null,
         };
-        if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok);
+        if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok, Spoken: action.Action == "offer_feature" ? "" : null); // it asks out loud itself
 
         if (action.Action != "launch_app") return new ToolOutcome($"VoiceDash doesn't know how to do {action.Action}.", IsError: true);
         var name = action.Target;
@@ -1137,11 +1282,12 @@ public sealed class CommandCenter : Observable, IDisposable
         if (match.Status == MatchStatus.NotFound)
             return new ToolOutcome($"I can only close apps on the dashboard, and {action.Target} isn't one.", IsError: true);
         RequestClose(match.App!);
-        return new ToolOutcome($"VoiceDash is now asking the user out loud whether to close {match.App!.Name}. Don't ask again or add more.");
+        return new ToolOutcome($"VoiceDash is now asking the user out loud whether to close {match.App!.Name}. Don't ask again or add more.", Spoken: "");
     }
 
     private static ToolOutcome SeveralMatch(MatchResult match) =>
-        new($"Several apps match: {string.Join(", ", match.Candidates.Select(a => a.Name))}. Ask the user which one.");
+        new($"Several apps match: {string.Join(", ", match.Candidates.Select(a => a.Name))}. Ask the user which one.",
+            Spoken: $"Did you mean {JoinOr(match.Candidates.Select(a => a.Name))}?");
 
     // ---------- replies & state ----------
 
@@ -1211,6 +1357,7 @@ public sealed class CommandCenter : Observable, IDisposable
     public void Dispose()
     {
         _claudeCts?.Cancel();
+        _local.Dispose();
         _runningTimer.Stop();
         _listener?.Dispose();
         _speaker.Dispose();

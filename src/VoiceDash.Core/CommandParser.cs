@@ -212,6 +212,12 @@ public sealed class CommandParser
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
+    /// <summary>Did the user ask for Claude by name ("hey Claude, ...")?</summary>
+    public bool IsForClaude(string? transcript) => ClaudePrefix.IsMatch(WithoutWakeWord(transcript));
+
+    /// <summary>The words as said, minus the wake word at the start.</summary>
+    public string WithoutWakeWord(string? transcript) => _wakePrefix.Replace(transcript ?? "", "", 1).Trim();
+
     public VoiceCommand Parse(string? transcript)
     {
         if (string.IsNullOrWhiteSpace(transcript)) return VoiceCommand.Nothing;

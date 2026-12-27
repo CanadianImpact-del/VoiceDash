@@ -19,6 +19,15 @@ public sealed class AppSettings
     /// <summary>Where "what's the weather" means. Empty until the user sets it.</summary>
     public string HomeCity { get; set; } = "";
 
+    /// <summary>Try a small model on this PC before Claude, for phrases that aren't a known command.</summary>
+    public bool LocalModelEnabled { get; set; }
+    public string LlamaServerPath { get; set; } = "";
+    public string LocalModelPath { get; set; } = "";
+    /// <summary>The model is unloaded after this long without a question, to give the graphics memory back.</summary>
+    public int LocalModelIdleMinutes { get; set; } = 5;
+    /// <summary>Also write the words said to routing.log. Only here in the file, not in the Settings window.</summary>
+    public bool RoutingLogWords { get; set; }
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public static AppSettings Load()

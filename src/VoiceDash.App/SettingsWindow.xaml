@@ -65,6 +65,27 @@
 
                 <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                     <StackPanel>
+                        <TextBlock Text="Local model" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="LocalEnabled" Content="Try a small model on this PC first, then Claude"/>
+                        <Label Content="llama-server.exe" Target="{Binding ElementName=LlamaPath}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseLlama_Click"/>
+                            <TextBox x:Name="LlamaPath"/>
+                        </DockPanel>
+                        <Label Content="Model file (.gguf)" Target="{Binding ElementName=ModelPath}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseModel_Click"/>
+                            <TextBox x:Name="ModelPath"/>
+                        </DockPanel>
+                        <Label Content="Unload after this many minutes without a question" Target="{Binding ElementName=IdleMinutes}" Margin="0,8,0,0"/>
+                        <TextBox x:Name="IdleMinutes" Width="80" HorizontalAlignment="Left"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="For phrases that aren't a known command. It opens things and handles small talk, and passes the rest to Claude; “Hey Claude” and questions about a web page always go to Claude. To leave it room on the graphics card, speech recognition uses its quicker model while this is on."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
                         <TextBlock Text="Weather" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
                         <Label Content="Your city" Target="{Binding ElementName=CityBox}"/>
                         <TextBox x:Name="CityBox" Width="300" HorizontalAlignment="Left"/>

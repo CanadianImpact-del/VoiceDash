@@ -9,7 +9,8 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Services;
 
 /// <summary>What a tool call did, told back to Claude.</summary>
-public sealed record ToolOutcome(string Result, bool IsError = false);
+/// <param name="Spoken">What the user hears when no model puts it into words: null for the result itself, empty when VoiceDash already said it.</param>
+public sealed record ToolOutcome(string Result, bool IsError = false, string? Spoken = null);
 
 /// <summary>
 /// Talks to Claude for anything that isn't a built-in command. Streams the reply so speech starts early,

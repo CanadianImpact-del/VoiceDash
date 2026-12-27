@@ -93,6 +93,7 @@ public partial class MainWindow : Window
         Readouts.ItemsSource = new[]
         {
             new Readout(BrainIcon, "AI MODEL", _center.AiModelState, _center.AiModelText),
+            new Readout(BrainIcon, "LOCAL MODEL", _center.LocalModelDetail, _center.LocalModelText),
             new Readout(WaveIcon, "SPEECH", "Recognition", _center.SpeechText),
             new Readout(SpeakerIcon, "VOICE", "Replies", _center.VoiceText),
             new Readout(WakeIcon, "WAKE WORD", _settings.WakeWordEnabled ? "Listening" : "Hotkey only", _center.WakeWordText),

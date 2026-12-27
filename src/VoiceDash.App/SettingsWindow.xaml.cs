@@ -35,6 +35,10 @@ public partial class SettingsWindow : Window
         StartWithWindows.IsChecked = autoStart.State != AutoStartState.Off;
         StartMinimized.IsChecked = settings.StartMinimized;
         CityBox.Text = settings.HomeCity;
+        LocalEnabled.IsChecked = settings.LocalModelEnabled;
+        LlamaPath.Text = settings.LlamaServerPath;
+        ModelPath.Text = settings.LocalModelPath;
+        IdleMinutes.Text = settings.LocalModelIdleMinutes.ToString();
         UpdateKeyStatus();
         // A voice previewed with Test voice goes back to the saved one if the window closes without saving.
         Closed += (_, _) => { if (DialogResult != true) _center.ApplyVoice(); };
@@ -56,6 +60,15 @@ public partial class SettingsWindow : Window
         _removeKey = true;
         KeyBox.Clear();
         UpdateKeyStatus();
+    }
+
+    private void BrowseLlama_Click(object sender, RoutedEventArgs e) => Browse(LlamaPath, "llama-server.exe|llama-server.exe|Programs|*.exe");
+    private void BrowseModel_Click(object sender, RoutedEventArgs e) => Browse(ModelPath, "Models (*.gguf)|*.gguf");
+
+    private void Browse(System.Windows.Controls.TextBox box, string filter)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter };
+        if (dialog.ShowDialog(this) == true) box.Text = dialog.FileName;
     }
 
     private void TestVoice_Click(object sender, RoutedEventArgs e)
@@ -90,6 +103,19 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var (llama, model) = (LocalModelServer.CleanPath(LlamaPath.Text), LocalModelServer.CleanPath(ModelPath.Text));
+        if (LocalEnabled.IsChecked == true && LocalModelServer.PathProblem(llama, model) is { } problem)
+        {
+            MessageBox.Show(this, problem + " Fix it, or turn the local model off.", "Local model", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (!int.TryParse(IdleMinutes.Text.Trim(), out var idle) || idle is < 1 or > LocalModelServer.MaxIdleMinutes)
+        {
+            MessageBox.Show(this, $"The minutes before unloading must be a number from 1 to {LocalModelServer.MaxIdleMinutes}.", "Local model",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         var newKey = KeyBox.Password.Trim();
         if (newKey.Length > 0 && !newKey.StartsWith("sk-ant-", StringComparison.Ordinal))
         {
@@ -108,6 +134,10 @@ public partial class SettingsWindow : Window
         _settings.ClaudeVia = ViaApi.IsChecked == true ? "api" : "code";
         _settings.StartMinimized = StartMinimized.IsChecked == true;
         _settings.HomeCity = CityBox.Text.Trim();
+        _settings.LocalModelEnabled = LocalEnabled.IsChecked == true;
+        _settings.LlamaServerPath = llama;
+        _settings.LocalModelPath = model;
+        _settings.LocalModelIdleMinutes = idle;
 
         try
         {

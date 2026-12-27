@@ -10,6 +10,9 @@ namespace VoiceDash.App.Services;
 /// Offline speech-to-text with Whisper. base.en (~150 MB) is always loaded, and is the only model on a PC
 /// without a usable graphics card. With one (through Vulkan), medium.en (~515 MB) is downloaded too and
 /// writes the final words of each phrase in under a second, while base.en shows words as they're spoken.
+/// While the local language model is on, medium.en stays unloaded: a 4 GB card can't hold both. The PC's integrated
+/// graphics can't take it instead: whisper.cpp's Vulkan code leaves integrated graphics out whenever there's a separate card,
+/// and WhisperFactoryOptions.GpuDevice only picks from what's left.
 /// </summary>
 public sealed class WhisperTranscriber : IDisposable
 {
@@ -55,6 +58,18 @@ public sealed class WhisperTranscriber : IDisposable
         return downloaded;
     }
 
+    /// <summary>Gives medium.en's graphics memory back; base.en takes over. Waits for a transcription that's running.</summary>
+    public async Task UnloadAccurateAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            _accurate?.Dispose();
+            _accurate = null;
+        }
+        finally { _gate.Release(); }
+    }
+
     private static async Task DownloadAsync(GgmlType type, QuantizationType quantization, string path, CancellationToken ct)
     {
         Directory.CreateDirectory(Models);
@@ -69,19 +84,21 @@ public sealed class WhisperTranscriber : IDisposable
 
     /// <summary>The final words of a phrase, with the most accurate model loaded. Null when no words came out.</summary>
     public Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) =>
-        RunAsync(_accurate ?? _fast, wav, prompt, wait: true, ct);
+        RunAsync(accurate: true, wav, prompt, wait: true, ct);
 
     /// <summary>A quick guess at the words so far; null (rather than waiting) when a transcription is already running.</summary>
     public Task<string?> PreviewAsync(byte[] wav, string prompt, CancellationToken ct) =>
-        RunAsync(_fast, wav, prompt, wait: false, ct);
+        RunAsync(accurate: false, wav, prompt, wait: false, ct);
 
-    private async Task<string?> RunAsync(WhisperFactory? factory, byte[] wav, string prompt, bool wait, CancellationToken ct)
+    private async Task<string?> RunAsync(bool accurate, byte[] wav, string prompt, bool wait, CancellationToken ct)
     {
-        if (factory is null) return null;
+        if (_fast is null) return null;
         if (wait) await _gate.WaitAsync(ct);
         else if (!await _gate.WaitAsync(0, ct)) return null;
         try
         {
+            // Picked here, where it can't be unloaded meanwhile.
+            var factory = accurate ? _accurate ?? _fast : _fast;
             var builder = factory.CreateBuilder().WithLanguage("en");
             if (prompt.Length > 0) builder = builder.WithPrompt(prompt); // names it should expect: the wake word and the apps
             using var processor = builder.Build();
