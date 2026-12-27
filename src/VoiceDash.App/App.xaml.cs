@@ -58,6 +58,7 @@ public partial class App : Application
         _center.ShowRequested += ShowDashboard;
         _center.HideRequested += () => _window.Hide();
         _center.NoticeRequested += ShowNotice;
+        _center.ExitRequested += ExitApp;
         _center.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(CommandCenter.MicLive)) ShowMicOnTray(); };
         _window.HiddenToTray += TellAboutTray;
         if (AppPaths.Override is not null)
@@ -121,6 +122,11 @@ public partial class App : Application
         menu.Items.Add("Show dashboard", null, (_, _) => ShowDashboard());
         menu.Items.Add("Mute / unmute microphone", null, (_, _) => _center?.ToggleMute());
         menu.Items.Add("Settings", null, (_, _) => { ShowDashboard(); _window?.Dispatcher.BeginInvoke(OpenSettings); });
+        if (_center?.CanInstallUpdates == true)
+        {
+            menu.Items.Add("Check for updates", null, async (_, _) => { ShowDashboard(); await _center.InstallPublishedAsync(previous: false); });
+            menu.Items.Add("Go back to the previous version", null, async (_, _) => { ShowDashboard(); await _center.InstallPublishedAsync(previous: true); });
+        }
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit VoiceDash", null, (_, _) => ExitApp());
 

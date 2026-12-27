@@ -882,7 +882,7 @@ public sealed class CommandCenter : Observable, IDisposable
                 return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", source, w), said);
             case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
-            case CommandKind.UpdateSelf: return await UpdateSelfAsync(source);
+            case CommandKind.UpdateSelf: return await UpdateSelfAsync(command.Target == "previous", source);
             case CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.NavigateTab or CommandKind.FindInPage
                 or CommandKind.WindowSize or CommandKind.SiteSearch or CommandKind.Spotify or CommandKind.NewTab or CommandKind.FocusApp:
                 Execute(command, text, afterPageChange);
@@ -1410,16 +1410,57 @@ public sealed class CommandCenter : Observable, IDisposable
         static string Lower(string s) => s.Length > 0 ? char.ToLowerInvariant(s[0]) + s[1..] : s;
     }
 
-    private async Task<bool> UpdateSelfAsync(CommandSource source)
+    private async Task<bool> UpdateSelfAsync(bool previous, CommandSource source)
     {
+        if (CanInstallUpdates) return await InstallPublishedAsync(previous, source);
+        if (previous) { Reply("This copy is built from source, so going back is done with Git. An installed copy can do it by itself."); return false; }
         if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Rules)).Decision != PolicyDecision.Allow
             && !await ApproveAsync(PolicyAction.UpdateSelf, "Update VoiceDash: test and build the source code on this PC, then restart with it.")) return false;
         var (ok, message) = _features.PrepareUpdate();
         _history.Job(JobKind.Update, ok);
         if (ok) await _history.FlushAsync(); // VoiceDash is about to quit
         Reply(message);
-        if (ok) _ = Task.Delay(2500).ContinueWith(_ => ((App)System.Windows.Application.Current).ExitApp(), TaskScheduler.FromCurrentSynchronizationContext());
+        if (ok) _ = Task.Delay(2500).ContinueWith(_ => ExitRequested?.Invoke(), TaskScheduler.FromCurrentSynchronizationContext());
         return ok;
+    }
+
+    /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
+    public bool CanInstallUpdates => _services.Updates.IsInstalled;
+
+    /// <summary>VoiceDash has to quit, so that another version can take its place.</summary>
+    public event Action? ExitRequested;
+
+    /// <summary>Installs the newest published version, or the one before this. Always after a click.</summary>
+    public async Task<bool> InstallPublishedAsync(bool previous, CommandSource source = CommandSource.Typed)
+    {
+        var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Rules));
+        if (decision.Decision == PolicyDecision.Block) { Reply(decision.Reason); return false; }
+        bool ok = false;
+        try
+        {
+            if (await _services.Updates.FindAsync(previous) is not { } found)
+            {
+                Reply(previous ? "There's no earlier version to go back to." : $"This is the newest version, {AppVersion.Current}.");
+                return false;
+            }
+            var question = (previous ? "Go back" : "Update") + $" from VoiceDash {AppVersion.Current} to {found.Version}, downloaded from its GitHub page, and restart.";
+            if (!await ApproveAsync(PolicyAction.UpdateSelf, question)) return false;
+            Reply($"Downloading VoiceDash {found.Version}. I'll restart when it's ready.");
+            await _services.Updates.DownloadAsync(found);
+            _services.Updates.InstallAfterExit(found);
+            ok = true;
+        }
+        catch (Exception ex)
+        {
+            // Offline, no such release, or a file that isn't what the release says: this version simply stays.
+            AppPaths.LogError("Installing another version", ex);
+            Reply("That didn't work, so I'm staying on this version. Details are in errors.log.");
+        }
+        _history.Job(JobKind.Update, ok);
+        if (!ok) return false;
+        await _history.FlushAsync();
+        ExitRequested?.Invoke();
+        return true;
     }
 
     /// <summary>Scrolls the window you were using (or the browser named) like a mouse wheel.</summary>

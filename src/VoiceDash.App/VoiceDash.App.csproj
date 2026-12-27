@@ -15,6 +15,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>VoiceDash</AssemblyName>
     <RootNamespace>VoiceDash.App</RootNamespace>
+    <StartupObject>VoiceDash.App.Program</StartupObject>
+    <!-- The version comes from the Git tag, see VersionFromGit below. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -39,9 +42,28 @@
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="System.Speech" Version="8.0.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Whisper.net" Version="1.8.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.8.1" />
     <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.8.1" />
   </ItemGroup>
+
+  <!-- v1.2.0 becomes 1.2.0, and five commits later 1.2.0+5.g1a2b3c4. Without a tag, or without Git, it's 0.0.0 and the commit if known. -->
+  <Target Name="VersionFromGit" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo">
+    <Exec Command="git describe --tags --match &quot;v[0-9]*&quot; --always" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" Condition="'$(ReleaseVersion)' == ''">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitVersion"/>
+      <Output TaskParameter="ExitCode" PropertyName="GitExitCode"/>
+    </Exec>
+    <PropertyGroup>
+      <GitVersion Condition="'$(ReleaseVersion)' != ''">v$(ReleaseVersion)</GitVersion>
+      <GitVersion Condition="'$(ReleaseVersion)' == '' and '$(GitExitCode)' != '0'"></GitVersion>
+      <InformationalVersion>0.0.0</InformationalVersion>
+      <InformationalVersion Condition="'$(GitVersion)' != ''">0.0.0+$(GitVersion)</InformationalVersion>
+      <InformationalVersion Condition="$(GitVersion.StartsWith('v'))">$([System.Text.RegularExpressions.Regex]::Replace($(GitVersion.Substring(1)), '-(\d+)-(g[0-9a-f]+)$', '+$1.$2'))</InformationalVersion>
+      <FileVersion>$([System.Text.RegularExpressions.Regex]::Match($(InformationalVersion), '^\d+\.\d+\.\d+')).0</FileVersion>
+      <AssemblyVersion>$(FileVersion)</AssemblyVersion>
+    </PropertyGroup>
+  </Target>
 
 </Project>

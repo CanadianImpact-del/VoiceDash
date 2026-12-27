@@ -237,6 +237,11 @@
           "System.Text.Encodings.Web": "10.0.16"
         }
       },
+      "Velopack": {
+        "type": "Transitive",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
+      },
       "Whisper.net": {
         "type": "Transitive",
         "resolved": "1.8.1",
@@ -303,6 +308,7 @@
           "NAudio.WinMM": "[2.2.1, )",
           "System.Security.Cryptography.ProtectedData": "[8.0.0, )",
           "System.Speech": "[8.0.0, )",
+          "Velopack": "[1.2.161, )",
           "VoiceDash.Core": "[1.0.0, )",
           "Whisper.net": "[1.8.1, )",
           "Whisper.net.Runtime": "[1.8.1, )",

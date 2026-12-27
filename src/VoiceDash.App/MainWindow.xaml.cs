@@ -51,7 +51,7 @@ public partial class MainWindow : Window
 
         SystemPanel.DataContext = _stats;
         NetText.SetBinding(TextBlock.TextProperty, new Binding(nameof(SystemStats.Network)) { Source = _stats });
-        VersionText.Text = "v" + (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0");
+        VersionText.Text = "v" + AppVersion.Current.Split('+')[0];
         _clock.Tick += (_, _) => Tick();
         // Animate and read the PC only while the window is showing: hidden in the tray, VoiceDash stays idle.
         IsVisibleChanged += (_, _) =>

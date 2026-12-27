@@ -217,6 +217,17 @@ internal sealed class FakeFeatures : IFeatures
     public (bool Ok, string Message) PrepareUpdate() { Did.Add("update"); return Update; }
 }
 
+internal sealed class FakeUpdates : IUpdates
+{
+    public List<string> Did { get; } = [];
+    public bool IsInstalled { get; set; }
+    public string? Newer, Older;
+    public Exception? Fault;
+    public Task<PublishedVersion?> FindAsync(bool previous) => Task.FromResult((previous ? Older : Newer) is { } v ? new PublishedVersion(v) : null);
+    public Task DownloadAsync(PublishedVersion version) { if (Fault is not null) throw Fault; Did.Add("download " + version.Version); return Task.CompletedTask; }
+    public void InstallAfterExit(PublishedVersion version) => Did.Add("install " + version.Version);
+}
+
 internal sealed class FakeClock : TimeProvider
 {
     public DateTimeOffset Time = new(2026, 12, 27, 14, 30, 0, TimeSpan.Zero);
@@ -238,6 +249,7 @@ internal sealed class Rig : IDisposable
     public FakeDesktop Desktop { get; } = new();
     public FakePrograms Programs { get; } = new();
     public FakeFeatures Features { get; } = new();
+    public FakeUpdates Updates { get; } = new();
     public FakeClock Clock { get; } = new();
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
@@ -296,6 +308,7 @@ internal sealed class Rig : IDisposable
         Desktop = Desktop,
         Programs = Programs,
         Features = Features,
+        Updates = Updates,
         Pages = Pages,
         Clock = Clock,
         SendDelay = TimeSpan.FromMilliseconds(20),

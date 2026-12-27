@@ -69,6 +69,17 @@ public class AutoStartManagerTests
     }
 
     [Fact]
+    public void Uninstalling_one_copy_leaves_another_copys_entry()
+    {
+        var key = new FakeRunKey();
+        new AutoStartManager(key, @"D:\Other\VoiceDash.exe").Enable();
+        new AutoStartManager(key, Exe).DisableIfThisCopy();
+        Assert.Single(key.Values);
+        new AutoStartManager(key, @"D:\Other\VoiceDash.exe").DisableIfThisCopy();
+        Assert.Empty(key.Values);
+    }
+
+    [Fact]
     public void Moved_app_needs_repair_and_repair_fixes_it()
     {
         var key = new FakeRunKey();

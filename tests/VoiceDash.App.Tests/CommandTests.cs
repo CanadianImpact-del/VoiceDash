@@ -177,6 +177,47 @@ public class CommandTests
     });
 
     [Fact]
+    public void An_installed_copy_changes_version_only_after_a_click() => Rig.Run(async rig =>
+    {
+        int exits = 0;
+        rig.Center.ExitRequested += () => exits++;
+        await rig.Say("Dwayne, update yourself");
+        Assert.Contains("newest version", rig.Last);
+
+        rig.Updates.Newer = "9.1.0";
+        await rig.Say("Dwayne, update yourself");
+        Assert.Contains("9.1.0", rig.Card!.Text);
+        await rig.Say("Dwayne, yes");
+        await rig.Click(approve: false);
+        Assert.Empty(rig.Updates.Did);
+
+        rig.Updates.Fault = new InvalidDataException("wrong hash");
+        await rig.Say("Dwayne, update yourself");
+        await rig.Click(approve: true);
+        Assert.Contains("staying on this version", rig.Last);
+        Assert.Equal(0, exits);
+        rig.Updates.Fault = null;
+        await rig.Say("Dwayne, update yourself");
+        await rig.Click(approve: true);
+        Assert.Equal(["download 9.1.0", "install 9.1.0"], rig.Updates.Did);
+        Assert.Equal(1, exits);
+        Assert.Empty(rig.Features.Did); // nothing built from source
+
+        await rig.Say("Dwayne, go back to the previous version");
+        Assert.Contains("no earlier version", rig.Last);
+        rig.Updates.Older = "0.9.0";
+        await rig.Say("Dwayne, undo the update");
+        Assert.Contains("0.9.0", rig.Card!.Text);
+        await rig.Click(approve: true);
+        Assert.Contains("install 0.9.0", rig.Updates.Did);
+
+        rig.Policy.Values["Profile"] = "Restricted";
+        rig.Center.ApplySettings();
+        Assert.False(await rig.Center.InstallPublishedAsync(previous: false));
+        Assert.Null(rig.Card);
+    }, rig => rig.Updates.IsInstalled = true);
+
+    [Fact]
     public void Approving_code_needs_a_click_and_the_right_window() => Rig.Run(async rig =>
     {
         await rig.Say("Dwayne, approve");

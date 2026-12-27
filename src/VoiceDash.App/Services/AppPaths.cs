@@ -23,7 +23,7 @@ public static class AppPaths
         try
         {
             Directory.CreateDirectory(Folder);
-            File.AppendAllText(ErrorLog, $"[{DateTimeOffset.Now:u}] {VoiceDash.Core.LogCleaner.ForErrorLog($"{where}: {ex}", Privacy.Filter)}{Environment.NewLine}");
+            File.AppendAllText(ErrorLog, $"[{DateTimeOffset.Now:u}] {AppVersion.Current} {VoiceDash.Core.LogCleaner.ForErrorLog($"{where}: {ex}", Privacy.Filter)}{Environment.NewLine}");
         }
         catch
         {

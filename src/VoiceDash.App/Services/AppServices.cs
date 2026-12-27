@@ -127,6 +127,7 @@ public sealed class AppServices
     public IDesktop Desktop { get; init; } = new RealDesktop();
     public IPrograms Programs { get; init; } = new RealPrograms();
     public IFeatures Features { get; init; } = new RealFeatures();
+    public IUpdates Updates { get; init; } = new PublishedReleases();
     public PageFetcher Pages { get; init; } = new();
     public TimeProvider Clock { get; init; } = TimeProvider.System;
     /// <summary>How long the final words show before they're carried out.</summary>

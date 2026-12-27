@@ -35,6 +35,9 @@ public partial class SettingsWindow : Window
         StartMinimized.IsChecked = settings.StartMinimized;
         CityBox.Text = settings.HomeCity;
         ShowRules(settings);
+        VersionNote.Text = $"VoiceDash {AppVersion.Current}. " + (center.CanInstallUpdates
+            ? "To update, say “update yourself”. To return to the version before, say “go back to the previous version”. Both ask for a click first."
+            : "Built from source on this PC: “update yourself” tests, builds and restarts it, after a click.");
         BlockedSites.Text = string.Join(Environment.NewLine, settings.BlockedSites);
         LlamaPath.Text = settings.LlamaServerPath;
         ModelPath.Text = settings.LocalModelPath;

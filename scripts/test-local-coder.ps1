@@ -61,7 +61,7 @@ function New-TaskTree($Task) {
     }
     Copy-Item -LiteralPath $Task.TestFile.FullName (Join-Path $root 'tests\VoiceDash.Core.Tests')
     $null = Invoke-Git $root -c core.safecrlf=false add -A
-    $null = Invoke-Git $root commit -q -m "Local coder experiment: $($Task.Name)"
+    $null = Invoke-Git $root -c user.name=local-coder -c user.email=local-coder@localhost commit -q -m "Local coder experiment: $($Task.Name)"
     $root
 }
 

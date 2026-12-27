@@ -1,0 +1,33 @@
+# Changelog
+
+What changed for people who use VoiceDash. The version is the Git tag, for example `v1.0.0`. Each release needs a heading
+here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as the release notes.
+
+## Unreleased
+
+### Added
+
+- An installer. Installed copies update from the published releases, and "go back to the previous version" undoes it.
+- A privacy notice before the first listening, and a MIC ON sign and a red dot on the tray icon while the microphone is live.
+- Settings for what VoiceDash may do: a Restricted profile, blocked sites, Windows Hello for approvals, how long the history
+  is kept, and "Delete my data".
+- Machine policy for organizations, with ADMX templates. See `docs/policy.md`.
+- A history of what VoiceDash did, without your words, in `history.db`. It replaces `routing.log`.
+
+### Changed
+
+- Some things now need a click on Approve, because anyone near the microphone could say them: pressing Enter outside a
+  browser, approving code, building features and updating.
+- VoiceDash doesn't type into terminals, password boxes or windows that run as administrator.
+- With the wake word off, nothing you say is turned into words until you press the hotkey or VoiceDash asks you something.
+- The words it hears are no longer written to `voice.log`, unless you turn that on. Old logs are cleaned once.
+- Things that look like passwords, keys and card numbers are taken out before anything goes to Claude. A question that holds
+  one isn't sent.
+- Page questions can't act on your PC, aren't kept in the conversation, don't go through a proxy, and refuse pages on your
+  own network unless you allow them.
+- Every download is checked against a known hash. The Mike voice needs Python 3.11 or newer and is set up again once.
+
+### Fixed
+
+- VoiceDash starts on a PC without a sound device.
+- No voice is downloaded while spoken replies are off.

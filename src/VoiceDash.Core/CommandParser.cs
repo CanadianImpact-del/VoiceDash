@@ -206,6 +206,9 @@ public sealed class CommandParser
         return tries.Select(v => v + rest).FirstOrDefault(v => Real(Parse(v)));
     }
 
+    private static readonly HashSet<string> RollBackPhrases =
+        ["go back to the previous version", "go back to the last version", "go back to the old version", "undo the update", "undo the last update"];
+
     private static readonly HashSet<string> UpdatePhrases =
         ["update yourself",
             "rebuild yourself",
@@ -386,6 +389,7 @@ public sealed class CommandParser
         if (KeyPhrase.Match(text) is { Success: true } key)
             return new VoiceCommand(CommandKind.PressKey, key.Groups["k"].Value switch { "return" => "enter", "esc" => "escape", "spacebar" => "space", var k => k });
         if (UpdatePhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf);
+        if (RollBackPhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf, "previous");
         if (CodeWindowPhrase.Match(text) is { Success: true } code)
         {
             if (code.Groups["approve"].Success) return new VoiceCommand(CommandKind.CodeWindow, "approve");
