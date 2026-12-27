@@ -7,10 +7,11 @@ namespace VoiceDash.App;
 /// <summary>"Make a website about ...": Claude writes one page, VoiceDash saves it in a new folder and opens it.</summary>
 public sealed partial class CommandCenter
 {
-    /// <summary>With the user's own documents, because it's theirs to keep. "Delete my data" leaves it alone.</summary>
+    /// <summary>In the user's own folder, because it's theirs to keep. "Delete my data" leaves it alone.</summary>
+    // Not in Documents: ransomware protection in Windows keeps VoiceDash and Claude Code out of there, and OneDrive often syncs it.
     public static string WebsitesFolder => AppPaths.Override is { } data
         ? Path.Combine(data, "websites")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "VoiceDash websites");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "VoiceDash websites");
 
     private CancellationTokenSource? _websiteStop;
 
@@ -34,7 +35,7 @@ public sealed partial class CommandCenter
         if (!Rules.Claude || !ViaClaudeCode) { Reply("Planning a website needs Claude Code, and that's turned off."); return false; }
         if (_features.Window() is not null) { Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
         if (!await ApproveAsync(PolicyAction.PlanWebsite,
-            $"Start planning a website?\n\nYou said: “{wish}”\n\nThis makes a new folder in {(AppPaths.Override is null ? "Documents, under VoiceDash websites" : "the websites folder")}, " +
+            $"Start planning a website?\n\nYou said: “{wish}”\n\nThis makes a new folder in {(AppPaths.Override is null ? "your user folder, under VoiceDash websites" : "the websites folder")}, " +
             "puts your design template and the UI UX Pro Max design helper in it (from GitHub, one fixed version, every file checked), and opens Claude Code there. " +
             "Claude Code asks you questions and writes the design. It doesn't build the site until you say so. What you tell it goes to Claude."))
             return false;
@@ -45,6 +46,12 @@ public sealed partial class CommandCenter
             if (ok) Handled("a website plan, with Claude Code", "what you asked for, to Claude");
             Reply(message);
             return ok;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppPaths.LogError("Planning a website", ex);
+            Reply("I couldn't make the folder for the website. Windows may have blocked it. The details are in errors.log.");
+            return false;
         }
         catch (Exception ex) { AppPaths.LogError("Planning a website", ex); Reply("I couldn't start planning the website."); return false; }
     }
@@ -85,13 +92,13 @@ public sealed partial class CommandCenter
             stop.Token.ThrowIfCancellationRequested();
             var file = await Task.Run(() => page.Save(WebsitesFolder));
             var (opened, problem) = _desktop.OpenPage(file);
-            Reply($"Your website “{page.Title}” is ready. It's in {(AppPaths.Override is null ? "your Documents, under VoiceDash websites" : "the websites folder")}, and only on this PC. " +
+            Reply($"Your website “{page.Title}” is ready. It's in {(AppPaths.Override is null ? "your user folder, under VoiceDash websites" : "the websites folder")}, and only on this PC. " +
                 (opened ? "Parts in square brackets are for you to fill in." : problem));
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (FormatException) { Reply("The website didn't come out right. Try again, perhaps with something simpler."); }
         catch (ClaudeCodeException ex) { Reply(ex.Message); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Saving a website", ex); Reply("I made the website, but I couldn't save it in your Documents folder."); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Saving a website", ex); Reply("I made the website, but I couldn't save it. The details are in errors.log."); }
         catch (Exception ex) { AppPaths.LogError("Making a website", ex); Reply("I couldn't make that website."); }
         finally
         {
