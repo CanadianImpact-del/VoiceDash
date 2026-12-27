@@ -9,6 +9,7 @@ public sealed class SpeakerTests : IDisposable
     {
         public List<string> Spoken { get; } = [];
         public Exception? Fault;
+        public int Faults = int.MaxValue; // how often it goes wrong
         public int Unloads, Prepares, DelayMs;
         public ManualResetEventSlim? Hold;
         public string Name => name;
@@ -17,7 +18,7 @@ public sealed class SpeakerTests : IDisposable
         public Task PrepareAsync(string voice, int rate, Action<string> notice, CancellationToken ct) { Prepares++; Ready = true; return Task.CompletedTask; }
         public void Speak(string text, Action<AudioPart> sound, CancellationToken ct)
         {
-            if (Fault is not null) throw Fault;
+            if (Fault is not null && Faults-- > 0) throw Fault;
             lock (Spoken) Spoken.Add(text);
             Hold?.Wait(ct);
             Thread.Sleep(DelayMs);
@@ -131,6 +132,36 @@ public sealed class SpeakerTests : IDisposable
         _speaker.Say("Five.");
         await Until(() => !_speaker.IsSpeaking);
         Assert.Equal("Five.", _pocket.Spoken[^1]);
+    }
+
+    [Fact]
+    public async Task Marks_without_words_never_reach_a_voice()
+    {
+        await Choose(_pocket);
+        foreach (var text in new[] { "?", "One.", "...", "?!" }) _speaker.Say(text);
+        await Until(() => !_speaker.IsSpeaking);
+        Assert.Equal(["One."], _pocket.Spoken);
+        Assert.Empty(_notices);
+    }
+
+    [Fact]
+    public async Task One_hiccup_doesnt_cost_the_chosen_voice()
+    {
+        await Choose(_pocket);
+        _piper.Ready = true;
+        (_pocket.Fault, _pocket.Faults) = (new IOException("The speech process didn't answer."), 1);
+        foreach (var text in new[] { "One.", "Two." }) _speaker.Say(text);
+        await Until(() => !_speaker.IsSpeaking);
+        Assert.Equal(["One.", "Two."], _pocket.Spoken);
+        Assert.Empty(_piper.Spoken);
+        Assert.Empty(_notices);
+        Assert.Equal(2, _pocket.Prepares);
+
+        _pocket.Faults = 1; // again so soon: now it's replaced
+        _speaker.Say("Three.");
+        await Until(() => !_speaker.IsSpeaking);
+        Assert.Equal(["Three."], _piper.Spoken);
+        Assert.Contains("stopped working", Assert.Single(_notices));
     }
 
     [Fact]

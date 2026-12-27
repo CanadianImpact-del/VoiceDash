@@ -25,6 +25,7 @@ The line above the dashboard's panels says what left the PC for the last request
 | --- | --- | --- |
 | Anthropic (Claude) | Your question or request, the earlier ones of that conversation, and the names of your dashboard's apps | You say something that isn't a known command, and Claude is on |
 | Anthropic (Claude) | The text, title and address of a web page, without the part after `?` or `#` | You ask about the page; VoiceDash shows which site it's sending |
+| Anthropic (Claude) | What you asked for | You ask for a website |
 | Anthropic (Claude) | A skill's steps, what you said, what you answer, and what its tools find: commit subjects, file names, calendar entries, GitHub titles, the weather | You run a skill that Claude carries out. With `model: local` nothing goes to Claude |
 | Anthropic (Claude) | Up to four of your own notes that fit your question, at most 1,200 characters, shown on screen each time. Up to 20 notes when you ask it to tidy them without the local model | You ask Claude something your notes help with. Never when "Keep memory on this PC" is on |
 | The website itself | A normal request for that page, without your sign-in | You ask about the page |
@@ -62,6 +63,7 @@ In `%AppData%\VoiceDash`:
 | `outputs` in your memory folder | The morning brief and what scheduled skills found, as files. Not encrypted. A brief can have titles from your calendar and GitHub in it. No model gets the brief | Until you delete them |
 | `history.db`, if you turn on History | Encrypted. What you asked out loud with the wake word or right after an answer, the answer, the time and which model it was. Never sound, what you type, questions about pages, skills with your calendar, answers that used your notes, or anything that looks like a secret. The switch "Don't save this conversation" pauses it | 30 days, or 1 to 365. Deleted words are overwritten, also in the search index |
 | `memory` | What you asked it to remember, as plain files. **Not encrypted**, so they can be opened in Obsidian; a folder in OneDrive is copied there. An index is in `history.db` | Until you say "forget" and click, or delete them. OneDrive and backups can still have copies |
+| `VoiceDash websites` in your Documents, not in this folder | The websites you had made, as plain files. If OneDrive copies your Documents, it copies them too | Until you delete them. "Delete my data" leaves them |
 | `skills` | The skills you made | Until you delete them |
 | `piper`, `piper-py`, `voices`, `models`, `speech` | Downloaded programs, voices and speech models | Until you delete them |
 

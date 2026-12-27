@@ -124,7 +124,7 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
         }
     }
 
-    public ISkillTalk Begin(Action<long> onTokens)
+    public ISkillTalk Begin(Action<long> onTokens, bool longReply = false)
     {
         var client = _client ?? throw new InvalidOperationException("Claude isn't configured.");
         var lines = new List<BetaMessageParam>();
@@ -134,7 +134,7 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
             var parameters = new MessageCreateParams
             {
                 Model = Model,
-                MaxTokens = 8000,
+                MaxTokens = longReply ? 32000 : 8000,
                 System = system,
                 Messages = [.. lines],
                 OutputConfig = new BetaOutputConfig { Effort = Effort.Low },

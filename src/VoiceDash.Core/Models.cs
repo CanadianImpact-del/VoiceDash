@@ -22,6 +22,8 @@ public sealed record AppEntry(
 public enum CommandKind
 {
     None,
+    /// <summary>Have Claude write a one-page website. Text: the wish as said, or null when it doesn't say about what.</summary>
+    MakeWebsite,
     /// <summary>The morning brief and what runs by itself. Target: more, on, off or list. Text: about what, or the time.</summary>
     Brief,
     /// <summary>Earlier questions. Target: again, asked, said, forget, clear, pause or resume. Text: the question, or about what.</summary>

@@ -28,6 +28,9 @@ public sealed class Speaker : ISpeaker
     private CancellationTokenSource _speaking = new(), _preparing = new();
     private ISpeechEngine? _chosen; // null: a Windows voice
     private Task _setup = Task.CompletedTask;
+    private static readonly TimeSpan RestartAgain = TimeSpan.FromMinutes(5);
+    private long _restarted; // when the chosen voice was last started again; 0: not yet
+    private string _voice = "";
     private int _queued, _volume = 100, _rate, _slow;
     private bool _givenUp;
     private readonly bool _hasSound;
@@ -71,6 +74,7 @@ public sealed class Speaker : ISpeaker
         voice ??= NaturalVoice.Default.Name;
         _chosen = _engines.FirstOrDefault(e => e.Voices.Contains(voice));
         if (_chosen is null && NaturalVoice.Find(voice) is { } allowed) (_chosen, voice) = (_piper, allowed.Name); // one that isn't allowed here
+        (_voice, _restarted) = (voice, 0);
         _preparing.Cancel();
         var ct = (_preparing = new CancellationTokenSource()).Token;
         foreach (var other in _engines) if (other != _chosen && !_comparing) other.Unload();
@@ -149,6 +153,9 @@ public sealed class Speaker : ISpeaker
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 AppPaths.LogError("Speaking with " + chosen.Name, ex);
+                if (StartAgain(chosen, sentence.Stop))
+                    try { return Make(chosen, text, sentence.Stop); }
+                    catch (Exception again) when (again is not OperationCanceledException) { AppPaths.LogError("Speaking again with " + chosen.Name, again); }
                 GiveUp(chosen, "stopped working");
             }
         }
@@ -156,6 +163,24 @@ public sealed class Speaker : ISpeaker
             try { return Make(_piper, text, sentence.Stop); }
             catch (Exception ex) when (ex is not OperationCanceledException) { AppPaths.LogError("Speaking with Piper", ex); }
         return _windows is null ? null : Make(_windows, text, sentence.Stop);
+    }
+
+    /// <summary>One hiccup shouldn't cost the voice that was picked: it's started again, unless that was needed a moment ago too.</summary>
+    private bool StartAgain(ISpeechEngine engine, CancellationToken stop)
+    {
+        if (_restarted != 0 && Stopwatch.GetElapsedTime(_restarted) < RestartAgain) return false;
+        _restarted = Stopwatch.GetTimestamp();
+        try
+        {
+            engine.Unload();
+            engine.PrepareAsync(_voice, _rate, _ => { }, _preparing.Token).WaitAsync(stop).GetAwaiter().GetResult();
+            return engine.Ready && engine == _chosen;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !stop.IsCancellationRequested)
+        {
+            AppPaths.LogError("Starting " + engine.Name + " again", ex);
+            return false;
+        }
     }
 
     private void GiveUp(ISpeechEngine engine, string why)
@@ -185,6 +210,7 @@ public sealed class Speaker : ISpeaker
         // Engines that need a while for a long sentence get it in parts, so the first words come sooner.
         foreach (var piece in engine is LocalSpeechEngine ? ClearSpeech.Pieces(text) : [text])
         {
+            if (!piece.Any(char.IsLetterOrDigit)) continue; // Pocket TTS makes 40 seconds of noise out of a lone "?"
             AudioPart? held = null; // the last part of a piece ends softly, so it's known only when nothing follows
             bool begins = true;
             engine.Speak(piece, part =>

@@ -83,6 +83,8 @@ internal static class SpeechWorker
                 {
                     (how.ReferenceAudio, how.ReferenceSampleRate) = (sample, sampleRate);
                     how.NumSteps = 1;
+                    // 12.5 a second. Without a limit it can go on for 40 seconds after a few letters.
+                    how.Extra["max_frames"] = Math.Clamp(50 + text.Length * 2, 50, 500);
                     how.Extra["seed"] = 1; // the same sentence sounds the same every time
                 }
                 else (how.Sid, how.Speed) = (int.Parse(start.Voice), (float)start.Speed);

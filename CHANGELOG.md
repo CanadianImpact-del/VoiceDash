@@ -20,6 +20,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - Morning brief, if you turn it on: ready at the time and on the days you choose, put together without a model, and read only when you say so. Skills with a `schedule` now run by themselves, and may then only look things up.
 - History: questions you ask out loud and their answers, if you turn it on. The same question gets the earlier answer when it can't have changed.
 - Memory: notes you ask it to remember, in plain Markdown files that also open in Obsidian. A model can never save one.
+- "Make a website about my bakery": Claude writes one page, which is saved in a new folder in your Documents and opened. It can't load or send anything.
 - Skills: routines in a text file, or made by voice, that may only use the tools they list. See `docs/skills.md`.
 - Skills can look at your Git projects, GitHub, your calendar, the weather, and counts of what VoiceDash did.
 - Much more natural voices, made entirely on this PC: Pocket TTS and Kokoro. Settings has a page that plays the same replies in
@@ -48,6 +49,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 
 ### Fixed
 
+- A natural voice isn't given up after one hiccup: it's started again first. Pocket TTS no longer gets marks without words, which made it stall.
 - VoiceDash starts on a PC without a sound device.
 - Closing VoiceDash waits for the last things to be written, also when the PC is busy.
 - No voice is downloaded while spoken replies are off.

@@ -406,6 +406,8 @@ public sealed class CommandParser
                 if (skill.Groups[does].Success)
                     return new VoiceCommand(CommandKind.Skill, does, Text: does == "list" ? null : does == "make" ? AsSaid(original, skill.Groups[does].Value) : skill.Groups[does].Value);
         }
+        if (WebsitePhrase.Match(text) is { Success: true } website)
+            return new VoiceCommand(CommandKind.MakeWebsite, Text: website.Groups["what"].Success || website.Groups["kind"].Success ? AsSaid(original, text) : null);
         if (UpdatePhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf);
         if (RollBackPhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf, "previous");
         if (CodeWindowPhrase.Match(text) is { Success: true } code)
@@ -590,7 +592,8 @@ public sealed class CommandParser
         if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText
             or CommandKind.FeatureCheck or CommandKind.FeatureRequest or CommandKind.CodeWindow or CommandKind.StoreSearch or CommandKind.WindowSize
             or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads or CommandKind.Spotify
-            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder or CommandKind.Skill or CommandKind.Memory or CommandKind.Earlier or CommandKind.Brief) return [whole];
+            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder or CommandKind.Skill or CommandKind.Memory or CommandKind.Earlier or CommandKind.Brief
+            or CommandKind.MakeWebsite) return [whole];
 
         var clauses = new List<string>();
         string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back
@@ -689,6 +692,12 @@ public sealed class CommandParser
         @"|(?:turn|switch) off (?:the |my )?(?<off>.+?) skill|(?:turn|switch) (?:the |my )?(?<off>.+?) skill off|disable (?:the |my )?(?<off>.+?) skill" +
         @"|(?:make|create|build|write|add)(?: me)? (?:a |another )?(?:new )?skill (?:for |to |that |which )?(?<make>.+))$",
         RegexOptions.CultureInvariant);
+
+    // Not "make a summary of this website" or "make this website bigger": those are about a page that's there.
+    private static readonly Regex WebsitePhrase = new(
+        @"^(?:(?:i (?:want|need|would like) you to|help me(?: to)?) )?(?:make|create|build|design|write|code|generate|develop)(?: me| us)? (?:an? |another |some )?(?:new )?" +
+        @"(?<kind>(?:(?!(?:to|for|from|of|on|in|at|about|with|this|that|the|my|your|and|skill|feature|command)\b)\S+ ){1,4}?)?(?:web ?sites?|web ?pages?|home ?page|landing page|site)" +
+        @"(?<what> (?:for|about|that|which|where|with|to|on|in|of|called|named|showing|selling|like|and) .+)?$", RegexOptions.CultureInvariant);
 
     /// <summary>The last part of the sentence as it was said, with its capitals and marks.</summary>
     private static string AsSaid(string original, string normalized)

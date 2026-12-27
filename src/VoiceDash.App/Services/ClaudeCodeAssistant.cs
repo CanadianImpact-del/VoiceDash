@@ -137,14 +137,14 @@ public sealed class ClaudeCodeAssistant(string? exe = null, TimeSpan? timeout = 
         }
     }
 
-    public ISkillTalk Begin(Action<long> onTokens)
+    public ISkillTalk Begin(Action<long> onTokens, bool longReply = false)
     {
         var exe = ExePath ?? throw new ClaudeCodeException("Claude Code isn't installed on this PC.");
         Conversation? talk = null;
         return new ClaudeSkillTalk(async (system, message, ct) =>
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(_timeout);
+            limit.CancelAfter(longReply ? _timeout * 5 : _timeout);
             try
             {
                 talk ??= new Conversation(exe, system, []);

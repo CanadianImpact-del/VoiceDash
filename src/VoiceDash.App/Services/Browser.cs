@@ -59,6 +59,14 @@ public static class Browser
         if (Policies.SiteProblem(uri) is { } problem) return (false, problem);
         var kind = spokenBrowser is null ? InUse() : Named(spokenBrowser);
         if (spokenBrowser is not null && kind is null) return (false, $"I don't know a browser called {spokenBrowser}.");
+        return Open(kind, uri, "Opening a page on " + PageRules.SiteName(uri));
+    }
+
+    /// <summary>Opens a web page that VoiceDash saved. Nothing else on the PC is opened this way.</summary>
+    public static (bool Ok, string Message) OpenPage(string file) => Open(InUse(), new Uri(Path.GetFullPath(file)), "Opening a website made here");
+
+    private static (bool Ok, string Message) Open(Kind? kind, Uri uri, string doing)
+    {
         if (kind is not null && ExePath(kind.Process) is not null)
             return Start(kind, [.. kind.UrlArgs ?? [], uri.AbsoluteUri]) is { } error ? (false, error) : (true, kind.Name);
 
@@ -69,7 +77,7 @@ public static class Browser
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            AppPaths.LogError("Opening a page on " + PageRules.SiteName(uri), ex);
+            AppPaths.LogError(doing, ex);
             return (false, "I couldn't open your browser.");
         }
     }

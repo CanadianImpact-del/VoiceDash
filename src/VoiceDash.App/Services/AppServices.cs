@@ -61,7 +61,8 @@ public interface IClaude
     Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false);
     /// <summary>A session of its own for a skill: no tools, nothing of other conversations, and nothing kept.</summary>
-    ISkillTalk Begin(Action<long> onTokens);
+    /// <param name="longReply">A reply may be a whole file, and take minutes.</param>
+    ISkillTalk Begin(Action<long> onTokens, bool longReply = false);
 }
 
 public interface ILocalServer : ILocalModel, IDisposable
@@ -93,6 +94,8 @@ public interface IDesktop
     (bool Ok, string Message) RecentDownloads();
     (bool Ok, string Message) StoreSearch(string words);
     (bool Ok, string Message) Open(Uri address, string? browser);
+    /// <summary>A page VoiceDash saved itself.</summary>
+    (bool Ok, string Message) OpenPage(string file);
     (bool Ok, string Message) Navigate(Uri address, string? browser);
     (bool Ok, string Message) NewTab(string? browser);
     (bool Ok, string Message) CloseTab(string? browser = null);
@@ -174,6 +177,7 @@ public sealed class RealDesktop : IDesktop
     public (bool Ok, string Message) RecentDownloads() => Services.Desktop.RecentDownloads();
     public (bool Ok, string Message) StoreSearch(string words) => Services.Desktop.StoreSearch(words);
     public (bool Ok, string Message) Open(Uri address, string? browser) => Browser.Open(address, browser);
+    public (bool Ok, string Message) OpenPage(string file) => Browser.OpenPage(file);
     public (bool Ok, string Message) Navigate(Uri address, string? browser) => Browser.Navigate(address, browser);
     public (bool Ok, string Message) NewTab(string? browser) => Browser.NewTab(browser);
     public (bool Ok, string Message) CloseTab(string? browser = null) => Browser.CloseTab(browser);

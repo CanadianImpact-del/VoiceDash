@@ -212,7 +212,7 @@ public sealed partial class CommandCenter
         Raise(nameof(RunningNow));
     });
 
-    private ISkillTalk BeginClaude() => (ViaClaudeCode ? _claudeCode : _claude).Begin(tokens => OnUi(() => _tokens.Add(tokens, unsaved: ViaClaudeCode)));
+    private ISkillTalk BeginClaude(bool longReply = false) => (ViaClaudeCode ? _claudeCode : _claude).Begin(tokens => OnUi(() => _tokens.Add(tokens, unsaved: ViaClaudeCode)), longReply);
 
     /// <summary>Everything a skill does goes through here: the policy decides, with what the run has read so far.</summary>
     private async Task<SkillToolResult> SkillToolAsync(SkillRun run, ActionTag action, CancellationToken ct)

@@ -38,6 +38,7 @@ public sealed partial class CommandCenter
     public string RunningNow =>
         _skillRun is { } run ? $"Running: {run.Skill.SpokenName}{(run.Model is { } m ? $", with {m}" : "")}"
         : _preparing ? "Running: morning brief, without a model"
+        : _websiteStop is not null ? "Making a website, with Claude"
         : State == MicState.Thinking ? _askingLocal ? "Asking the local model" : _claudeCts is not null ? "Asking Claude" : "Working"
         : "Nothing is running";
 
@@ -82,7 +83,7 @@ public sealed partial class CommandCenter
                 Handled(held ? "no model" : "Claude", held ? [] : [outcome.StartsWith("page question", StringComparison.Ordinal) ? "your question and the page, to Claude" : "your question, to Claude"]);
                 break;
             // Skills and the brief say it themselves.
-            default: if (!words.Contains(nameof(CommandKind.Skill), StringComparison.Ordinal) && !words.Contains(nameof(CommandKind.Brief), StringComparison.Ordinal)) Handled("a command, without a model", words.Split('+').SelectMany(SentBy)); break;
+            default: if (!words.Contains(nameof(CommandKind.Skill), StringComparison.Ordinal) && !words.Contains(nameof(CommandKind.Brief), StringComparison.Ordinal) && !words.Contains(nameof(CommandKind.MakeWebsite), StringComparison.Ordinal)) Handled("a command, without a model", words.Split('+').SelectMany(SentBy)); break;
         }
     }
 

@@ -259,6 +259,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         EndFollowUp();
         _speaker.StopAll();
         StopSkill();
+        StopWebsite();
         _sequence++; // steps still to come don't run
         CancelApproval("Stopped");
         if (!_muted) ToggleMute();
@@ -388,6 +389,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     public async Task<bool> DeleteDataAsync()
     {
         _claudeCts?.Cancel();
+        StopWebsite();
         _claude.Reset();
         _claudeCode.Reset();
         bool files = Privacy.DeleteFiles() & await Task.Run(() => Privacy.Delete(_memory.Folder.Own()));
@@ -741,6 +743,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var commands = _parser.ParseAll(text); // "open Edge and search for..." is several, run in order
         if (_gate.Pending is null && !Desktop.Gate.Pending && SkillCommand(text) is { } trigger) commands = [trigger];
         var command = commands[0];
+        // Only when nothing else is waiting for a "no".
+        if (_websiteStop is not null && _skillRun is null && _gate.Pending is null && !Desktop.Gate.Pending && TextNormalizer.Normalize(text).Contains("stop", StringComparison.Ordinal)
+            && (command.Kind == CommandKind.Deny || FollowUp.IsDone(_parser.WithoutWakeWord(text))) && StopWebsite())
+        {
+            Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
+            Reply("Okay, I stopped making the website.");
+            return;
+        }
         if (_skillRun is not null && (command.Kind == CommandKind.Deny || FollowUp.IsDone(_parser.WithoutWakeWord(text))) && StopSkill())
         {
             Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
@@ -1003,6 +1013,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
+            case CommandKind.MakeWebsite: return MakeWebsite(command.Text);
             case CommandKind.Brief: return await BriefCommandAsync(command, text);
             case CommandKind.Earlier: return await EarlierAsync(command);
             case CommandKind.Memory: return await MemoryCommandAsync(command, text);
@@ -1880,6 +1891,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     public void Dispose()
     {
         _claudeCts?.Cancel();
+        StopWebsite();
         _local.Dispose();
         _wikipedia.Dispose();
         _runningTimer.Stop();

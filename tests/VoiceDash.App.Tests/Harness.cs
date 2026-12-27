@@ -170,7 +170,7 @@ internal sealed class FakeClaude : IClaude
     /// <summary>What it says while it carries out a skill.</summary>
     public Queue<string> SkillReplies { get; } = new();
     public List<string> SkillHeard { get; } = [];
-    public ISkillTalk Begin(Action<long> onTokens) => new ScriptedTalk(SkillReplies, SkillHeard);
+    public ISkillTalk Begin(Action<long> onTokens, bool longReply = false) => new ScriptedTalk(SkillReplies, SkillHeard);
     public async Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false)
     {
@@ -246,6 +246,7 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget
     public (bool Ok, string Message) RecentDownloads() => Do("recent downloads");
     public (bool Ok, string Message) StoreSearch(string words) => Do("store " + words);
     public (bool Ok, string Message) Open(Uri address, string? browser) => Do("open " + address);
+    public (bool Ok, string Message) OpenPage(string file) => Do("page " + file);
     public (bool Ok, string Message) Navigate(Uri address, string? browser) => Do("navigate " + address);
     public (bool Ok, string Message) NewTab(string? browser) => Do("new tab");
     public (bool Ok, string Message) CloseTab(string? browser = null) => Do("close tab");
