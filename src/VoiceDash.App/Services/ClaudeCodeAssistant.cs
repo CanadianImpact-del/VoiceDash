@@ -78,9 +78,10 @@ public sealed class ClaudeCodeAssistant
         foreach (var arg in new[]
                  {
                      "-p", "--output-format", "json", "--tools", "", "--strict-mcp-config",
-                     "--setting-sources", "project", "--effort", "low", "--system-prompt", system,
+                     "--setting-sources", "project", "--effort", "low", "--system-prompt", Privacy.Clean(system),
                  })
             psi.ArgumentList.Add(arg);
+        if (oneOff) psi.ArgumentList.Add("--no-session-persistence"); // or Claude Code would keep the page's text on disk
         if (!oneOff && _sessionId is { } id && Guid.TryParse(id, out _)) { psi.ArgumentList.Add("--resume"); psi.ArgumentList.Add(id); }
 
         using var process = new Process { StartInfo = psi };
@@ -97,7 +98,7 @@ public sealed class ClaudeCodeAssistant
 
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        await process.StandardInput.WriteAsync(question);
+        await process.StandardInput.WriteAsync(Privacy.Clean(question));
         process.StandardInput.Close();
         await process.WaitForExitAsync(CancellationToken.None);
         var output = await stdout;
@@ -122,7 +123,8 @@ public sealed class ClaudeCodeAssistant
         if (isError || string.IsNullOrWhiteSpace(result))
         {
             var detail = (result ?? "") + " " + errors;
-            AppPaths.LogError("Claude Code", new InvalidOperationException($"exit {process.ExitCode}: {detail.Trim()}"));
+            // Not what it printed: that can hold the question or the answer.
+            AppPaths.LogError("Claude Code", new InvalidOperationException($"exit {process.ExitCode}, {Explain(detail)}"));
             if (session is null && !oneOff) _sessionId = null; // a resume that failed: start fresh next time
             throw new ClaudeCodeException(Explain(detail));
         }
@@ -146,6 +148,6 @@ public sealed class ClaudeCodeAssistant
             return "You've reached your Claude plan's usage limit for now. It resets after a while.";
         if (d.Contains("network") || d.Contains("connect") || d.Contains("enotfound") || d.Contains("timed out"))
             return "I can't reach Claude. Check your internet connection.";
-        return "Claude Code had a problem with that request. The details are in errors.log.";
+        return "Claude Code had a problem with that request. Try again, or run claude in a terminal to see what it says.";
     }
 }

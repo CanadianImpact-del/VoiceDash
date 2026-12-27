@@ -1,0 +1,19 @@
+<Window x:Class="VoiceDash.App.NoticeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Before VoiceDash listens" Width="620" SizeToContent="Height" ResizeMode="NoResize"
+        Background="{StaticResource BlackBrush}" Foreground="{StaticResource NeonBrush}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="24">
+        <TextBlock Text="Before VoiceDash listens" Style="{StaticResource Heading}" FontSize="20" Margin="0,0,0,14"/>
+        <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"><Bold>What it hears.</Bold><Run Text=" "/><Run x:Name="Hears"/></TextBlock>
+        <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"><Bold>What stays on this PC.</Bold><Run Text=" "/>Sound is turned into words here, never online, and isn't recorded. VoiceDash keeps a history of what it did, without your words, what it typed or what a page said.</TextBlock>
+        <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"><Bold>What goes to Claude.</Bold><Run Text=" "/>Questions and requests that aren't a known command, and the text of a web page when you ask about it. VoiceDash shows which site it's sending. It takes out things that look like passwords, keys and card numbers, but it can miss some. You can turn Claude off in Settings.</TextBlock>
+        <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"><Bold>Where files are kept.</Bold><Run Text=" "/><Run x:Name="Where"/> Settings has a button that deletes the history and logs.</TextBlock>
+        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,18"
+                   Text="A red “MIC ON” sign shows at the top of the window, and a red dot on the tray icon, whenever VoiceDash is listening. Other people in the room can be heard too, so tell them."/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="NotNow" Content="Not now, I'll type" IsCancel="True" Margin="0,0,10,0"/>
+            <Button x:Name="Accept" Content="Start listening" Style="{StaticResource PrimaryButton}" Click="Accept_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

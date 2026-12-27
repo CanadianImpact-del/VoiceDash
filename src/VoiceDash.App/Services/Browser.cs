@@ -68,7 +68,7 @@ public static class Browser
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            AppPaths.LogError("Opening " + uri, ex);
+            AppPaths.LogError("Opening a page on " + PageRules.SiteName(uri), ex);
             return (false, "I couldn't open your browser.");
         }
     }

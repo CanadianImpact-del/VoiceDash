@@ -14,14 +14,16 @@ public static class AppPaths
     public static string Settings => Path.Combine(Folder, "settings.json");
     public static string ClaudeKey => Path.Combine(Folder, "claude.key");
     public static string RoutingLog => Path.Combine(Folder, "routing.log");
+    public static string History => Path.Combine(Folder, "history.db");
     public static string ErrorLog => Path.Combine(Folder, "errors.log");
 
+    /// <summary>Writes to errors.log, without secrets, page addresses or quoted words.</summary>
     public static void LogError(string where, Exception ex)
     {
         try
         {
             Directory.CreateDirectory(Folder);
-            File.AppendAllText(ErrorLog, $"[{DateTimeOffset.Now:u}] {where}: {ex}{Environment.NewLine}");
+            File.AppendAllText(ErrorLog, $"[{DateTimeOffset.Now:u}] {VoiceDash.Core.LogCleaner.ForErrorLog($"{where}: {ex}", Privacy.Filter)}{Environment.NewLine}");
         }
         catch
         {

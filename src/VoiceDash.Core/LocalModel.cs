@@ -277,5 +277,15 @@ public static class RoutingLog
         string.Join('\t', new[] { when.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), route, $"{(long)took.TotalMilliseconds} ms", outcome, words }
             .OfType<string>().Select(OneLine));
 
+    /// <summary>Reads a line back, leaving out any words it holds. Null when it isn't one.</summary>
+    public static (DateTimeOffset When, string Route, TimeSpan Took, string Outcome)? Parse(string line)
+    {
+        var parts = line.Split('\t');
+        return parts.Length >= 4 && parts[2].EndsWith(" ms", StringComparison.Ordinal) && long.TryParse(parts[2][..^3], out var ms)
+            && DateTime.TryParseExact(parts[0], "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var when)
+            ? (new DateTimeOffset(when), parts[1], TimeSpan.FromMilliseconds(ms), parts[3])
+            : null;
+    }
+
     private static string OneLine(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

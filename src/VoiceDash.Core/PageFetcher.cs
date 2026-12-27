@@ -1,0 +1,121 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
+
+namespace VoiceDash.Core;
+
+/// <summary>A page VoiceDash won't read, with why in words for the user.</summary>
+public sealed class PageRefusedException(string message) : IOException(message);
+
+/// <param name="Address">Where the page was in the end, after any redirects.</param>
+public sealed record FetchedPage(Uri Address, string Title, string Text);
+
+/// <summary>
+/// Downloads a web page and keeps its readable text. Pages behind a sign-in come back as their sign-in page.
+/// It only talks to addresses on the public internet. That's checked on the address each connection really goes to,
+/// so a name that leads to the home or office network, or a page that redirects there, doesn't get through.
+/// </summary>
+public sealed class PageFetcher : IDisposable
+{
+    private const int MaxBytes = 4_000_000, MaxRedirects = 10;
+    private readonly HttpClient _http;
+
+    /// <summary>Also read pages on this PC and the local network.</summary>
+    public bool AllowPrivate { get; set; }
+
+    /// <param name="resolve">For tests: names to addresses.</param>
+    /// <param name="connect">For tests: opens the connection to an address that passed the check.</param>
+    public PageFetcher(Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null, Func<IPEndPoint, CancellationToken, Task<Stream>>? connect = null)
+    {
+        resolve ??= Dns.GetHostAddressesAsync;
+        connect ??= ConnectAsync;
+        _http = new HttpClient(new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            AllowAutoRedirect = false,
+            UseProxy = false, // through a proxy, the address behind it couldn't be checked
+            UseCookies = false,
+            PooledConnectionLifetime = TimeSpan.Zero, // so a change of the setting counts at once
+            ConnectCallback = async (context, ct) =>
+            {
+                var found = await resolve(context.DnsEndPoint.Host, ct);
+                var allowed = AllowPrivate ? found : found.Where(PageRules.IsPublic).ToArray();
+                if (found.Length > 0 && allowed.Length == 0)
+                    throw new PageRefusedException("That page is on this PC or your own network, so I didn't read it. You can allow that in Settings.");
+                Exception? last = null;
+                foreach (var address in allowed)
+                    try { return await connect(new IPEndPoint(address, context.DnsEndPoint.Port), ct); }
+                    catch (SocketException ex) { last = ex; }
+                throw last ?? new SocketException((int)SocketError.HostNotFound);
+            },
+        }) { Timeout = TimeSpan.FromSeconds(15) };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36");
+        _http.DefaultRequestHeaders.AcceptLanguage.Add(new StringWithQualityHeaderValue("en"));
+    }
+
+    private static async Task<Stream> ConnectAsync(IPEndPoint to, CancellationToken ct)
+    {
+        var socket = new Socket(to.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try { await socket.ConnectAsync(to, ct); return new NetworkStream(socket, ownsSocket: true); }
+        catch { socket.Dispose(); throw; }
+    }
+
+    /// <param name="blocked">Sites that must not be read, also not after a redirect.</param>
+    public async Task<FetchedPage> ReadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct)
+    {
+        var (final, body, type) = await DownloadAsync(address, blocked, ct);
+        var (title, text) = type.Contains("html", StringComparison.OrdinalIgnoreCase) || type.Contains("xml", StringComparison.OrdinalIgnoreCase)
+            ? PageText.Extract(body)
+            : ("", body.Length > PageText.MaxChars ? body[..PageText.MaxChars] : body);
+        return new FetchedPage(final, title, text);
+    }
+
+    /// <summary>The page's HTML as served (before any scripts run).</summary>
+    public async Task<string> HtmlAsync(Uri address, CancellationToken ct) => (await DownloadAsync(address, [], ct)).Body;
+
+    private async Task<(Uri Address, string Body, string Type)> DownloadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct)
+    {
+        for (int i = 0; i <= MaxRedirects; i++)
+        {
+            if (address.Scheme is not ("http" or "https")) throw new PageRefusedException("That page sent me to an address I can't read.");
+            if (PageRules.IsBlocked(address, blocked)) throw new PageRefusedException($"{PageRules.SiteName(address)} is on your list of sites I don't read.");
+            HttpResponseMessage response;
+            try { response = await _http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, ct); }
+            catch (HttpRequestException ex) when (ex.InnerException is PageRefusedException refused) { throw refused; }
+            using (response)
+            {
+                if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } next)
+                {
+                    var to = new Uri(address, next);
+                    if (address.Scheme == "https" && to.Scheme == "http") throw new PageRefusedException("That page sent me to an address that isn't secure, so I stopped.");
+                    address = to;
+                    continue;
+                }
+                response.EnsureSuccessStatusCode();
+                return await BodyAsync(address, response, ct);
+            }
+        }
+        throw new PageRefusedException("That page kept sending me somewhere else.");
+    }
+
+    private static async Task<(Uri, string, string)> BodyAsync(Uri address, HttpResponseMessage response, CancellationToken ct)
+    {
+        var type = response.Content.Headers.ContentType?.MediaType ?? "text/html";
+        if (!type.StartsWith("text/", StringComparison.OrdinalIgnoreCase) && !type.Contains("xml", StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException(type);
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0 && buffer.Length < MaxBytes) buffer.Write(chunk, 0, read);
+
+        Encoding encoding;
+        try { encoding = response.Content.Headers.ContentType?.CharSet is { Length: > 0 } cs ? Encoding.GetEncoding(cs.Trim('"')) : Encoding.UTF8; }
+        catch (ArgumentException) { encoding = Encoding.UTF8; }
+        return (address, encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length), type);
+    }
+
+    public void Dispose() => _http.Dispose();
+}

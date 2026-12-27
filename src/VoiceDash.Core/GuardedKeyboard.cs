@@ -21,7 +21,7 @@ public enum StepStatus { Done, Failed, Refused, NeedsClick }
 /// <param name="Message">For the user. For NeedsClick, exactly what will happen.</param>
 /// <param name="Window">For NeedsClick: the window the approval is for.</param>
 /// <param name="Secret">The words were meant for a password or code box: remove them from the screen too.</param>
-public sealed record StepResult(StepStatus Status, string Message, WindowInfo? Window = null, bool Secret = false);
+public sealed record StepResult(StepStatus Status, string Message, WindowInfo? Window = null, bool Secret = false, PolicyAction Action = PolicyAction.PressKey);
 
 /// <summary>
 /// Types and presses keys one step at a time. Each step asks the policy when it runs, about the window and box that
@@ -66,7 +66,7 @@ public sealed class GuardedKeyboard(IKeyboardTarget target, Func<PolicyProfile>?
         var decision = Ask(now, field);
         if (decision.Decision == PolicyDecision.Block) return Refuse(decision);
         if (decision.Decision != PolicyDecision.Allow && approvedFor is null)
-            return new(StepStatus.NeedsClick, $"{describe(now)} {decision.Reason}", now);
+            return new(StepStatus.NeedsClick, $"{describe(now)} {decision.Reason}", now, Action: action);
 
         if (text is not null) target.Type(now, text);
         else target.Press(now, key!);

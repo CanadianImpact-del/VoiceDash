@@ -32,8 +32,18 @@ public sealed class AppSettings
     public bool LookUpEnabled { get; set; }
     public string KiwixServePath { get; set; } = "";
     public string WikipediaPath { get; set; } = "";
-    /// <summary>Also write the words said to routing.log. Only here in the file, not in the Settings window.</summary>
-    public bool RoutingLogWords { get; set; }
+
+    /// <summary>The version of the privacy notice the user accepted. The microphone stays off until it's the current one.</summary>
+    public int NoticeAccepted { get; set; }
+    /// <summary>Write the words heard to voice.log, to find out why something was misunderstood.</summary>
+    public bool LogHeardWords { get; set; }
+    /// <summary>The logs from before VoiceDash stopped writing words down have been cleaned.</summary>
+    public bool OldLogsCleaned { get; set; }
+    public int HistoryDays { get; set; } = Core.History.DefaultDays;
+    /// <summary>Sites whose pages never go to Claude.</summary>
+    public List<string> BlockedSites { get; set; } = [];
+    /// <summary>Let page questions read pages on this PC and the local network.</summary>
+    public bool ReadPrivatePages { get; set; }
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 

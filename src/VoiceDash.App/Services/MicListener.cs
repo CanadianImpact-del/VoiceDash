@@ -163,18 +163,3 @@ public sealed class MicListener : IDisposable
         _vad?.Dispose();
     }
 }
-
-/// <summary>voice.log in %AppData%\VoiceDash: what was heard and what was done with it. Kept on this PC only.</summary>
-public static class VoiceLog
-{
-    public static void Write(string line)
-    {
-        try
-        {
-            var path = Path.Combine(AppPaths.Folder, "voice.log");
-            if (File.Exists(path) && new FileInfo(path).Length > 1_000_000) File.Delete(path);
-            File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
-        }
-        catch (IOException) { }
-    }
-}

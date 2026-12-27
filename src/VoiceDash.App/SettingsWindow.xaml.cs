@@ -36,6 +36,10 @@ public partial class SettingsWindow : Window
         StartMinimized.IsChecked = settings.StartMinimized;
         CityBox.Text = settings.HomeCity;
         ApproveWithHello.IsChecked = settings.ApproveWithHello;
+        BlockedSites.Text = string.Join(Environment.NewLine, settings.BlockedSites);
+        ReadPrivatePages.IsChecked = settings.ReadPrivatePages;
+        LogHeardWords.IsChecked = settings.LogHeardWords;
+        HistoryDays.Text = settings.HistoryDays.ToString();
         LocalEnabled.IsChecked = settings.LocalModelEnabled;
         LlamaPath.Text = settings.LlamaServerPath;
         ModelPath.Text = settings.LocalModelPath;
@@ -76,6 +80,18 @@ public partial class SettingsWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter };
         if (dialog.ShowDialog(this) == true) box.Text = dialog.FileName;
+    }
+
+    private async void DeleteData_Click(object sender, RoutedEventArgs e)
+    {
+        var sure = MessageBox.Show(this,
+            "Delete VoiceDash's history, logs, feature request list and its saved conversations with Claude Code from this PC?\n\n" +
+            "Your settings, apps, API key and downloaded voices stay. This can't be undone.",
+            "Delete my data", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (sure != MessageBoxResult.Yes) return;
+        var all = await _center.DeleteDataAsync();
+        MessageBox.Show(this, all ? "Deleted." : "Most of it is deleted, but a file was in use. Close VoiceDash and try again.", "Delete my data", MessageBoxButton.OK,
+            all ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
     private void TestVoice_Click(object sender, RoutedEventArgs e)
@@ -129,6 +145,18 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var sites = BlockedSites.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (sites.FirstOrDefault(s => PageRules.CleanSite(s) is null) is { } bad)
+        {
+            MessageBox.Show(this, $"“{bad}” isn't a website address. Write it like example.com.", "Privacy", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (!int.TryParse(HistoryDays.Text.Trim(), out var days) || days is < 1 or > 3650)
+        {
+            MessageBox.Show(this, "The days to keep the history must be a number from 1 to 3650.", "Privacy", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         var newKey = KeyBox.Password.Trim();
         if (newKey.Length > 0 && !newKey.StartsWith("sk-ant-", StringComparison.Ordinal))
         {
@@ -148,6 +176,10 @@ public partial class SettingsWindow : Window
         _settings.StartMinimized = StartMinimized.IsChecked == true;
         _settings.HomeCity = CityBox.Text.Trim();
         _settings.ApproveWithHello = ApproveWithHello.IsChecked == true;
+        _settings.BlockedSites = [.. sites.Select(s => PageRules.CleanSite(s)!).Distinct()];
+        _settings.ReadPrivatePages = ReadPrivatePages.IsChecked == true;
+        _settings.LogHeardWords = LogHeardWords.IsChecked == true;
+        _settings.HistoryDays = days;
         _settings.LocalModelEnabled = LocalEnabled.IsChecked == true;
         _settings.LlamaServerPath = llama;
         _settings.LocalModelPath = model;

@@ -40,7 +40,7 @@ public static class FeatureBuilder
 
         var when = DateTime.Now;
         File.AppendAllText(RequestList,
-            $"## {when:yyyy-MM-dd HH:mm}  {feature}\n\nYou said: “{spoken.Trim()}”\n\nSent to Claude Code.\n\n", Encoding.UTF8);
+            $"## {when:yyyy-MM-dd HH:mm}  {feature}\n\nSent to Claude Code.\n\n", Encoding.UTF8);
 
         File.WriteAllText(Brief, $"""
             # A feature request for VoiceDash

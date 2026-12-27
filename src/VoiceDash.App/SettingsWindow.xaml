@@ -106,6 +106,21 @@
 
                 <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                     <StackPanel>
+                        <TextBlock Text="Privacy" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <Label Content="Sites whose pages never go to Claude, one per line" Target="{Binding ElementName=BlockedSites}"/>
+                        <TextBox x:Name="BlockedSites" AcceptsReturn="True" MinLines="3" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                        <CheckBox x:Name="ReadPrivatePages" Content="Let page questions read pages on this PC and my own network" Margin="0,10,0,0"/>
+                        <CheckBox x:Name="LogHeardWords" Content="Write down the words it hears in voice.log, to find out why something was misunderstood"/>
+                        <Label Content="Keep the history for this many days" Target="{Binding ElementName=HistoryDays}" Margin="0,8,0,0"/>
+                        <TextBox x:Name="HistoryDays" Width="80" HorizontalAlignment="Left"/>
+                        <Button Content="Delete my data…" HorizontalAlignment="Left" Margin="0,12,0,0" Click="DeleteData_Click"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="The history says when VoiceDash did what, on this PC only, without your words, what it typed or what a page said. Things that look like passwords, keys and card numbers are taken out before anything goes to Claude, but unusual ones can be missed."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
                         <TextBlock Text="Weather" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
                         <Label Content="Your city" Target="{Binding ElementName=CityBox}"/>
                         <TextBox x:Name="CityBox" Width="300" HorizontalAlignment="Left"/>

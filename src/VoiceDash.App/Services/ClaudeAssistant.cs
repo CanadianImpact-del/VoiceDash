@@ -46,7 +46,7 @@ public sealed class ClaudeAssistant
         if (_client is null) throw new InvalidOperationException("Claude isn't configured.");
 
         List<BetaMessageParam> history = oneOff ? [] : _history;
-        history.Add(new BetaUserMessageParam { Content = question });
+        history.Add(new BetaUserMessageParam { Content = Privacy.Clean(question) });
         var chunker = new SentenceChunker();
 
         try
@@ -82,7 +82,7 @@ public sealed class ClaudeAssistant
                     onTokens?.Invoke(usage.InputTokens + usage.OutputTokens + (usage.CacheCreationInputTokens ?? 0) + (usage.CacheReadInputTokens ?? 0));
                 history.Add(new BetaAssistantMessageParam
                 {
-                    Content = message.Content.Select(b => new BetaContentBlockParam(b.Json)).ToList(),
+                    Content = message.Content.Select(ForHistory).ToList(),
                 });
 
                 var stop = message.StopReason?.Raw();
@@ -106,7 +106,7 @@ public sealed class ClaudeAssistant
                     results.Add(new BetaToolResultBlockParam
                     {
                         ToolUseID = use.ID,
-                        Content = outcome.Result,
+                        Content = Privacy.Clean(outcome.Result),
                         IsError = outcome.IsError,
                     });
                 }
@@ -173,8 +173,14 @@ public sealed class ClaudeAssistant
             var aliases = app.Aliases is { Count: > 0 } ? $" (also called: {string.Join(", ", app.Aliases)})" : "";
             sb.AppendLine($"- {app.Name}{aliases}");
         }
-        return sb.ToString();
+        return Privacy.Clean(sb.ToString());
     }
+
+    /// <summary>A block of Claude's reply as it goes back with the next question. By now it's whole, however it was cut up while streaming.</summary>
+    private static BetaContentBlockParam ForHistory(BetaContentBlock block) =>
+        block.TryPickText(out var text) && Privacy.Filter.Clean(text.Text) is { Found: true } clean
+            ? new BetaTextBlockParam { Text = clean.Text }
+            : new BetaContentBlockParam(block.Json);
 
     private static List<BetaToolUnion> Tools()
     {

@@ -279,7 +279,7 @@ public sealed class LocalModelServer : ILocalModel, IDisposable
         var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            var error = new HttpRequestException($"llama-server answered {(int)response.StatusCode}: {(text.Length > 500 ? text[..500] : text)}");
+            var error = new HttpRequestException($"llama-server answered {(int)response.StatusCode}");
             AppPaths.LogError("Asking the local model", error);
             throw error;
         }
