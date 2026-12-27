@@ -24,9 +24,13 @@ public partial class App : Application
     private AutoStartManager? _autoStart;
     private bool _toldAboutTray;
 
+    /// <summary>For tests: only the colors and styles. WPF calls OnStartup by itself for any App object.</summary>
+    internal bool ResourcesOnly { get; init; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (ResourcesOnly) return;
 
         // One copy only: a second launch just brings the first one's window up.
         _mutex = new Mutex(initiallyOwned: true, MutexName, out bool first);
@@ -56,6 +60,12 @@ public partial class App : Application
         _center.NoticeRequested += ShowNotice;
         _center.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(CommandCenter.MicLive)) ShowMicOnTray(); };
         _window.HiddenToTray += TellAboutTray;
+        if (AppPaths.Override is not null)
+        {
+            // A test run ends with its window.
+            _window.AllowClose = true;
+            _window.Closed += (_, _) => Shutdown();
+        }
 
         // The hotkey needs a window handle even while the window is hidden.
         var handle = new WindowInteropHelper(_window).EnsureHandle();

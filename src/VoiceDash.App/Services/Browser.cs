@@ -64,7 +64,7 @@ public static class Browser
 
         try // a browser VoiceDash doesn't know: Windows opens the address in the default one
         {
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+            Processes.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
             return (true, "your browser");
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -85,7 +85,7 @@ public static class Browser
             // With several profiles and no window open, Chrome would ask "Who's using Chrome?": use the last one.
             if (LastProfile(kind) is { } profile) psi.ArgumentList.Add("--profile-directory=" + profile);
             foreach (var a in args) psi.ArgumentList.Add(a);
-            Process.Start(psi)?.Dispose();
+            Processes.Start(psi)?.Dispose();
             return null;
         }
         catch (System.ComponentModel.Win32Exception ex)

@@ -21,7 +21,7 @@ public static class Launcher
             UseShellExecute = true,   // lets .lnk shortcuts, URLs and folders open too
             Arguments = app.Arguments ?? string.Empty,
         };
-        Process.Start(info)?.Dispose();
+        Processes.Start(info)?.Dispose();
     }
 
     public static string? ProcessName(AppEntry app)

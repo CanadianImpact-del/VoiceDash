@@ -27,7 +27,7 @@ public static class Spotify
             if (Window() == IntPtr.Zero)
             {
                 if (!mayOpen) return (false, NotOpen);
-                Process.Start(new ProcessStartInfo("spotify:") { UseShellExecute = true })?.Dispose();
+                Processes.Start(new ProcessStartInfo("spotify:") { UseShellExecute = true })?.Dispose();
             }
             if (WaitFor(PlayerButtons, StartTimeout) is null) return (false, NoControls);
 

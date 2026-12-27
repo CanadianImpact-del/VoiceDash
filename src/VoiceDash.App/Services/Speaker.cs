@@ -7,13 +7,14 @@ namespace VoiceDash.App.Services;
 /// Speaks replies with a natural Piper voice (downloaded once) or a built-in Windows voice.
 /// Raises Started/Finished so the mic can pause. Until a natural voice is ready, the Windows voice fills in.
 /// </summary>
-public sealed class Speaker : IDisposable
+public sealed class Speaker : ISpeaker
 {
     private readonly SpeechSynthesizer _synth = new();
     private readonly PiperVoice _piper = new();
     private NaturalVoice? _natural;
     private Task _setup = Task.CompletedTask;
     private int _queued;
+    private readonly bool _hasSound;
 
     public event Action? Started;
     public event Action? Finished;
@@ -22,7 +23,11 @@ public sealed class Speaker : IDisposable
 
     public Speaker()
     {
-        _synth.SetOutputToDefaultAudioDevice();
+        try { _synth.SetOutputToDefaultAudioDevice(); _hasSound = true; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or PlatformNotSupportedException)
+        {
+            AppPaths.LogError("Finding the speakers", ex); // no sound device: replies show as text
+        }
         _synth.SpeakCompleted += (_, _) => OneDone();
         _piper.SentenceDone += OneDone;
     }
@@ -39,6 +44,7 @@ public sealed class Speaker : IDisposable
     /// <summary>voice is a name from Voices; null means the default natural voice.</summary>
     public void Configure(string? voice, int rate, int volume)
     {
+        if (!_hasSound || !Enabled) return; // nothing to download or start for a voice that isn't used
         _synth.Rate = Math.Clamp(rate, -10, 10);
         _synth.Volume = Math.Clamp(volume, 0, 100);
         _piper.SetVolume(volume);
@@ -82,7 +88,7 @@ public sealed class Speaker : IDisposable
 
     public void Say(string? text)
     {
-        if (!Enabled) return;
+        if (!Enabled || !_hasSound) return;
         var clean = SpeechText.Clean(text);
         if (clean.Length == 0) return;
 

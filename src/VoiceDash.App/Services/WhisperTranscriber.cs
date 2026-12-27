@@ -13,7 +13,7 @@ namespace VoiceDash.App.Services;
 /// graphics can't take it instead: whisper.cpp's Vulkan code leaves integrated graphics out whenever there's a separate card,
 /// and WhisperFactoryOptions.GpuDevice only picks from what's left.
 /// </summary>
-public sealed class WhisperTranscriber : IDisposable
+public sealed class WhisperTranscriber : ITranscriber
 {
     private static readonly string Models = Path.Combine(AppPaths.Folder, "models");
     private static readonly string FastPath = Path.Combine(Models, "ggml-base.en.bin");

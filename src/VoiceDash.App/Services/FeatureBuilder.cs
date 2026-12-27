@@ -62,7 +62,8 @@ public static class FeatureBuilder
                src/VoiceDash.App/CommandCenter.cs). If it can, tell them exactly what to say, and stop.
             2. Otherwise make a short plan: what they'll be able to say, what it will do, which files change. Wait for approval.
             3. Work on a new branch from the current one, named feature/voice-<short-name>. Never commit to main, and never merge.
-            4. Add tests in tests/VoiceDash.Core.Tests for the new phrases, and run `dotnet test -c Release`.
+            4. Add tests in tests/VoiceDash.Core.Tests for the new phrases, and run `dotnet test tests/VoiceDash.Core.Tests -c Release`
+               (not the whole solution, because of point 5).
             5. VoiceDash is running, so its build folder is locked: check the app compiles with
                `dotnet build src/VoiceDash.App -c Release -o <a temporary folder>`.
             6. Commit (ending the message with the usual Co-Authored-By line), and push the branch.
@@ -78,14 +79,14 @@ public static class FeatureBuilder
             foreach (var arg in new[] { "-w", "new", "new-tab", "--title", WindowTitle, "--suppressApplicationTitle", "-d", source,
                          claude, "--permission-mode", "plan", prompt })
                 wt.ArgumentList.Add(arg);
-            Process.Start(wt);
+            Processes.Start(wt);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             // No Windows Terminal: a plain console window.
             var plain = new ProcessStartInfo(claude) { UseShellExecute = false, WorkingDirectory = source };
             foreach (var arg in new[] { "--permission-mode", "plan", prompt }) plain.ArgumentList.Add(arg);
-            Process.Start(plain);
+            Processes.Start(plain);
             // Its title isn't ours, so voice commands can't find it.
             return (true, "Opening Claude Code to build it. Windows Terminal isn't installed, so please answer in that window with the keyboard.");
         }
@@ -151,7 +152,7 @@ public static class FeatureBuilder
         var script = Path.Combine(AppPaths.Folder, "update.cmd");
         var backup = Path.Combine(AppPaths.Folder, "previous-version");
         File.WriteAllText(script, UpdateScript.Create(source, AppContext.BaseDirectory, backup, exe, pid), new UTF8Encoding(false));
-        Process.Start(new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", script }, UseShellExecute = false });
+        Processes.Start(new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", script }, UseShellExecute = false });
         return (true, "Updating. I'll test the new version first, so give me a minute or two.");
     }
 }

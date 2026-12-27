@@ -13,15 +13,18 @@ public sealed class ClaudeCodeException(string message) : Exception(message);
 /// so no API key or API billing is needed. Claude gets no tools; it can only answer, and ask for apps to be
 /// opened or closed with [[open: ...]] tags that VoiceDash handles.
 /// </summary>
-public sealed class ClaudeCodeAssistant
+/// <param name="exe">For tests: a stand-in for claude.exe.</param>
+/// <param name="timeout">How long an answer may take.</param>
+public sealed class ClaudeCodeAssistant(string? exe = null, TimeSpan? timeout = null) : IClaude
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
+    private readonly TimeSpan _timeout = timeout ?? TimeSpan.FromSeconds(90);
     private string? _sessionId;
 
-    public string? ExePath { get; private set; } = Find();
+    public string? ExePath { get; private set; } = exe ?? Find();
     public bool IsConfigured => ExePath is not null;
 
-    public void Refresh() => ExePath = Find();
+    /// <summary>Looks for Claude Code again; it has no key.</summary>
+    public void Configure(string? apiKey) => ExePath = exe ?? Find();
     public void Reset() => _sessionId = null;
 
     /// <summary>The claude.exe from the native installer or from npm. Run directly, never through cmd.exe.</summary>
@@ -46,7 +49,7 @@ public sealed class ClaudeCodeAssistant
     /// For questions that carry a web page's text, which must not be around when actions are allowed again.</param>
     public async Task AskAsync(
         string question,
-        IReadOnlyCollection<AppEntry> apps,
+        IReadOnlyList<AppEntry> apps,
         Func<ActionTag, ToolOutcome> runTool,
         Action<string> onText,
         Action<string> onSentence,
@@ -93,13 +96,17 @@ public sealed class ClaudeCodeAssistant
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(Timeout);
+        timeout.CancelAfter(_timeout);
         using var kill = timeout.Token.Register(() => { try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } });
 
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        await process.StandardInput.WriteAsync(Privacy.Clean(question));
-        process.StandardInput.Close();
+        try
+        {
+            await process.StandardInput.WriteAsync(Privacy.Clean(question));
+            process.StandardInput.Close();
+        }
+        catch (IOException) { } // it ended already, or was stopped: what follows says why
         await process.WaitForExitAsync(CancellationToken.None);
         var output = await stdout;
         var errors = await stderr;

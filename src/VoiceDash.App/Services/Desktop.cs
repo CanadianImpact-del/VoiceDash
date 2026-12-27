@@ -237,7 +237,7 @@ public static class Desktop
         if (path is null || !Directory.Exists(path)) return (false, $"I couldn't find your {folder} folder.");
         try
         {
-            System.Diagnostics.Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false })?.Dispose();
+            Processes.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false })?.Dispose();
             return (true, $"Opening your {folder} folder.");
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -276,7 +276,7 @@ public static class Desktop
         if (Policies.AppProblem("ms-windows-store:") is { } problem) return (false, problem);
         try
         {
-            System.Diagnostics.Process.Start(new ProcessStartInfo("ms-windows-store://search/?query=" + Uri.EscapeDataString(words)) { UseShellExecute = true })?.Dispose();
+            Processes.Start(new ProcessStartInfo("ms-windows-store://search/?query=" + Uri.EscapeDataString(words)) { UseShellExecute = true })?.Dispose();
             return (true, $"Searching the Microsoft Store for {words}.");
         }
         catch (System.ComponentModel.Win32Exception ex)

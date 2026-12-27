@@ -10,7 +10,7 @@ namespace VoiceDash.App.Services;
 /// Finds articles in a copy of Wikipedia on this PC (a .zim file) through Kiwix's kiwix-serve, which does the searching.
 /// Starts it for the first question and stops it after a while without any. Nothing is sent over the internet.
 /// </summary>
-public sealed class WikipediaServer : ILookUpSource, IDisposable
+public sealed class WikipediaServer : IWikipedia
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
 

@@ -10,7 +10,7 @@ namespace VoiceDash.App.Services;
 /// downloaded once, ~2 MB). Raises PhraseStarted while someone talks and PhraseEnded with the audio when
 /// they stop. What the words are, and whether they were meant for VoiceDash, is decided by the caller.
 /// </summary>
-public sealed class MicListener : IDisposable
+public sealed class MicListener : IMicrophone
 {
     private static readonly string ModelPath = Path.Combine(AppPaths.Folder, "models", "silero_vad.onnx");
     private const int Context = 64; // Silero v5 looks at the end of the previous frame too

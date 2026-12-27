@@ -1,0 +1,327 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Windows.Threading;
+using VoiceDash.App.Services;
+using VoiceDash.Core;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)] // the app has one data folder and one set of rules
+
+namespace VoiceDash.App.Tests;
+
+internal static class TestData
+{
+    public static string Folder { get; private set; } = "";
+
+    /// <summary>Before anything of the app runs: its data goes to a temporary folder, never to the user's own.</summary>
+    [ModuleInitializer]
+    internal static void Init()
+    {
+        Folder = Directory.CreateTempSubdirectory("voicedash-tests").FullName;
+        Environment.SetEnvironmentVariable("VOICEDASH_DATA", Folder);
+        Environment.SetEnvironmentVariable("VOICEDASH_TEST_WAV", null);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(Folder, recursive: true); } catch (Exception) { } };
+        Processes.Start = _ => throw new InvalidOperationException("A test tried to start a program."); // nothing real opens
+    }
+
+    public static void Clear()
+    {
+        Assert.Equal(Folder, AppPaths.Folder); // never the user's data
+        foreach (var file in Directory.EnumerateFiles(Folder)) File.Delete(file);
+    }
+}
+
+internal sealed class NoPolicy : IPolicySource
+{
+    public Dictionary<string, object> Values { get; } = [];
+    public object? Value(string name) => Values.GetValueOrDefault(name);
+    public IReadOnlyList<object?>? List(string name) => (Values.GetValueOrDefault(name) as string[])?.Cast<object?>().ToList();
+}
+
+internal sealed class FakeSpeaker : ISpeaker
+{
+    public List<string> Said { get; } = [];
+#pragma warning disable CS0067
+    public event Action? Started, Finished;
+    public event Action<string>? Notice;
+#pragma warning restore CS0067
+    public bool Enabled { get; set; }
+    public bool IsSpeaking { get; set; }
+    public IReadOnlyList<string> Voices => ["Test voice"];
+    public bool NaturalVoiceLoading => false;
+    public int Stops;
+    public void Configure(string? voice, int rate, int volume) { }
+    public Task WaitUntilReadyAsync() => Task.CompletedTask;
+    public void Say(string? text) => Said.Add(text ?? "");
+    public void StopAll() => Stops++;
+    public void Dispose() { }
+}
+
+/// <summary>What's "said" is passed along as text instead of sound; <see cref="FakeTranscriber"/> reads it back.</summary>
+internal sealed class FakeMic : IMicrophone
+{
+#pragma warning disable CS0067
+    public event Action? PhraseStarted;
+    public event Action<byte[]>? PhraseEnded;
+    public event Action<int>? Level;
+    public event Action<string>? Failed;
+#pragma warning restore CS0067
+    public bool Started, Disposed;
+    public bool InSpeech => false;
+    public bool Paused { get; set; }
+    public byte[]? CurrentPhrase() => null;
+    public Task StartAsync() { Started = true; return Task.CompletedTask; }
+    /// <summary>Also while paused, to show that nothing gets through then.</summary>
+    public void Say(string words) { PhraseStarted?.Invoke(); PhraseEnded?.Invoke(Encoding.UTF8.GetBytes(words)); }
+    public void Dispose() => Disposed = true;
+}
+
+internal sealed class FakeTranscriber : ITranscriber
+{
+    public List<string> Heard { get; } = [];
+    public bool Ready { get; private set; }
+    public bool OnGpu => false;
+    public bool AccurateReady => false;
+    public Exception? Fault;
+    public Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { if (Fault is not null) throw Fault; Ready = true; return Task.FromResult(false); }
+    public Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct) => Task.FromResult(false);
+    public Task UnloadAccurateAsync() => Task.CompletedTask;
+    public Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) { var words = Encoding.UTF8.GetString(wav); lock (Heard) Heard.Add(words); return Task.FromResult<string?>(words); }
+    public Task<string?> PreviewAsync(byte[] wav, string prompt, CancellationToken ct) => Task.FromResult<string?>(null);
+    public void Dispose() { }
+}
+
+/// <summary>Says what a test tells it to, and asks for the actions the test wants, like a model that obeys an attack.</summary>
+internal sealed class FakeClaude : IClaude
+{
+    public bool IsConfigured { get; set; } = true;
+    public string? Key;
+    public int Resets;
+    public string Reply = "Sure.";
+    public List<ActionTag> Actions { get; } = [];
+    public Exception? Fault;
+    public TaskCompletionSource? Hold;
+    public List<(string Question, bool OneOff)> Asked { get; } = [];
+    public List<ToolOutcome> Outcomes { get; } = [];
+    public void Configure(string? apiKey) => Key = apiKey;
+    public void Reset() => Resets++;
+    public async Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool, Action<string> onText, Action<string> onSentence,
+        CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false)
+    {
+        Asked.Add((question, oneOff));
+        await Task.Yield();
+        if (Hold is not null) await Hold.Task.WaitAsync(ct);
+        if (Fault is not null) throw Fault;
+        foreach (var action in Actions) Outcomes.Add(runTool(action));
+        onText(Reply);
+        onSentence(Reply);
+        onTokens?.Invoke(10);
+    }
+}
+
+internal sealed class FakeLocal : ILocalServer
+{
+#pragma warning disable CS0067
+    public event Action<string>? Problem;
+#pragma warning restore CS0067
+    public bool Enabled { get; private set; }
+    public bool Ready { get; set; } = true;
+    public LocalModelState State => Ready ? LocalModelState.Ready : LocalModelState.Loading;
+    public Func<IReadOnlyList<LocalRequest>>? WarmUp { get; set; }
+    public Func<Task<string>> Reply = () => Task.FromResult("""{"kind":"escalate"}""");
+    public List<string> Asked { get; } = [];
+    public void Configure(bool enabled, string exe, string model, int idleMinutes) => Enabled = enabled;
+    public void BeginLoading() { }
+    public Task<string> CompleteAsync(string system, string phrase, JsonObject schema, CancellationToken ct) { Asked.Add(phrase); return Reply(); }
+    public void Dispose() { }
+}
+
+internal sealed class FakeWikipedia : IWikipedia
+{
+#pragma warning disable CS0067
+    public event Action<string>? Problem;
+#pragma warning restore CS0067
+    public bool Enabled { get; private set; }
+    public List<Passage> Found { get; } = [];
+    public void Configure(bool enabled, string exe, string file, int idleMinutes) => Enabled = enabled;
+    public Task<IReadOnlyList<Passage>> FindAsync(string topic, string question, CancellationToken ct) => Task.FromResult<IReadOnlyList<Passage>>(Found);
+    public void Dispose() { }
+}
+
+/// <summary>Writes down what would have happened to the windows on screen.</summary>
+internal sealed class FakeDesktop : IDesktop, IKeyboardTarget
+{
+    public List<string> Did { get; } = [];
+    public WindowInfo Front = new(1, "notepad", "Notepad", "Untitled - Notepad");
+    public FieldInfo Box = new(FieldKind.Text);
+    public (Uri? Address, string Title, string Browser)? Page;
+    public (bool Ok, string Message) Result = (true, "Done.");
+    public Exception? Fault;
+
+    private (bool, string) Do(string what) { if (Fault is not null) throw Fault; Did.Add(what); return Result; }
+    private Desktop.AppWindow Window => new((IntPtr)Front.Handle, Front.Title, Front.Process, "");
+
+    public IKeyboardTarget Keyboard => this;
+    WindowInfo? IKeyboardTarget.Top() => Front;
+    public WindowInfo? Foreground() => Front;
+    public bool Focus(WindowInfo window) => true;
+    public FieldInfo Field() => Box;
+    public void Type(WindowInfo window, string text) => Do("type " + text);
+    public void Press(WindowInfo window, string key) => Do("press " + key);
+
+    public Desktop.AppWindow? Top() => Window;
+    public Desktop.AppWindow? Find(string spoken) => Front.Title.Contains(spoken, StringComparison.OrdinalIgnoreCase) ? Window : null;
+    public WindowInfo? Inspect(IntPtr window) => Front;
+    public void WaitForNewTop(IntPtr before, TimeSpan timeout) { }
+    public (bool Ok, string Message) BringToFront(Desktop.AppWindow window) => Do("front " + window.Process);
+    public (bool Ok, string Message) Size(Desktop.AppWindow window, string action) => Do("size " + action);
+    public (bool Ok, string Message) Scroll(Desktop.AppWindow window, string direction, string? amount) => Do("scroll " + direction);
+    public (bool Ok, string Message) OpenFolder(string folder) => Do("folder " + folder);
+    public (bool Ok, string Message) RecentDownloads() => Do("recent downloads");
+    public (bool Ok, string Message) StoreSearch(string words) => Do("store " + words);
+    public (bool Ok, string Message) Open(Uri address, string? browser) => Do("open " + address);
+    public (bool Ok, string Message) Navigate(Uri address, string? browser) => Do("navigate " + address);
+    public (bool Ok, string Message) NewTab(string? browser) => Do("new tab");
+    public (bool Ok, string Message) CloseTab(string? browser = null) => Do("close tab");
+    public (bool Ok, string Message) SwitchTab(string target, string? browser) => Do("tab " + target);
+    public (bool Ok, string Message) ListTabs(string? browser, bool countOnly) => Do("list tabs");
+    public (bool Ok, string Message) FindInPage(string words, string? browser) => Do("find " + words);
+    public (Uri? Address, string Title, string Browser)? CurrentPage(string? browser) => Page;
+    public (bool Ok, string Message) Spotify(string action, string? playlist) => Do("spotify " + action);
+}
+
+internal sealed class FakePrograms : IPrograms
+{
+    public List<string> Did { get; } = [];
+    public HashSet<string> Running { get; } = [];
+    public Exception? Fault;
+    public AppEntry? Installed;
+    public void Preload() { }
+    public AppEntry? FindInstalled(string spoken) => Installed is { } app && app.Name.Equals(spoken, StringComparison.OrdinalIgnoreCase) ? app : null;
+    public bool CanTellIfRunning(AppEntry app) => true;
+    public bool IsRunning(AppEntry app) => Running.Contains(app.Name);
+    public void Launch(AppEntry app) { if (Fault is not null) throw Fault; Did.Add("launch " + app.Name); }
+    public CloseOutcome Close(AppEntry app) { Did.Add("close " + app.Name); return CloseOutcome.Closed; }
+}
+
+internal sealed class FakeFeatures : IFeatures
+{
+    public List<string> Did { get; } = [];
+    public string? Source = "source";
+    public Desktop.AppWindow? BuildWindow;
+    public (bool Ok, string Message) Update = (false, "It didn't build.");
+    public string? SourceFolder() => Source;
+    public Desktop.AppWindow? Window() => BuildWindow;
+    public (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved) { Did.Add($"drive {what} {text} {approved}"); return (true, "Told it."); }
+    public (bool Ok, string Message) Start(string feature, string spoken) { Did.Add("build " + feature); return (true, "Opening Claude Code."); }
+    public (bool Ok, string Message) PrepareUpdate() { Did.Add("update"); return Update; }
+}
+
+internal sealed class FakeClock : TimeProvider
+{
+    public DateTimeOffset Time = new(2026, 12, 27, 14, 30, 0, TimeSpan.Zero);
+    public override DateTimeOffset GetUtcNow() => Time;
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+}
+
+/// <summary>A whole CommandCenter with a made-up world around it, on a UI thread of its own.</summary>
+internal sealed class Rig : IDisposable
+{
+    public AppSettings Settings { get; }
+    public FakeSpeaker Speaker { get; } = new();
+    public FakeMic Mic { get; } = new();
+    public FakeTranscriber Transcriber { get; } = new();
+    public FakeClaude Code { get; } = new();
+    public FakeClaude Api { get; } = new();
+    public FakeLocal Local { get; } = new();
+    public FakeWikipedia Wikipedia { get; } = new();
+    public FakeDesktop Desktop { get; } = new();
+    public FakePrograms Programs { get; } = new();
+    public FakeFeatures Features { get; } = new();
+    public FakeClock Clock { get; } = new();
+    public NoPolicy Policy { get; } = new();
+    public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
+    public string? HelloProblem;
+    public int HelloAsked;
+    public PageFetcher Pages { get; init; } = new();
+    public CommandCenter Center { get; private set; } = null!;
+
+    private Rig(AppSettings settings) => Settings = settings;
+
+    /// <summary>One UI thread for all tests, with the app's colors and styles, because WPF allows one Application only.</summary>
+    private static readonly Lazy<Dispatcher> Ui = new(() =>
+    {
+        var ready = new TaskCompletionSource<Dispatcher>();
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            new App { ResourcesOnly = true }.InitializeComponent();
+            ready.SetResult(Dispatcher.CurrentDispatcher);
+            Dispatcher.Run();
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return ready.Task.GetAwaiter().GetResult();
+    });
+
+    /// <summary>Runs a test on the UI thread, as the app does.</summary>
+    public static void Run(Func<Rig, Task> test, Action<Rig>? prepare = null, PageFetcher? pages = null, bool keepFiles = false)
+    {
+        var done = Ui.Value.InvokeAsync(async () =>
+        {
+            if (!keepFiles) TestData.Clear();
+            VoiceDash.App.Services.Desktop.Gate.Cancel();
+            var settings = keepFiles ? AppSettings.Load() : new AppSettings { NoticeAccepted = Privacy.NoticeVersion };
+            using var rig = new Rig(settings) { Pages = pages ?? new PageFetcher() };
+            Policies.Source = () => rig.Policy;
+            prepare?.Invoke(rig);
+            rig.Start(Dispatcher.CurrentDispatcher);
+            await rig.Idle();
+            await test(rig);
+        }).Task.Unwrap();
+        Assert.True(((IAsyncResult)done).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(40)), "The test didn't finish.");
+        done.GetAwaiter().GetResult();
+    }
+
+    private void Start(Dispatcher ui) => Center = new CommandCenter(ui, Settings, new AppServices
+    {
+        Speaker = () => Speaker, Microphone = () => Mic, Transcriber = Transcriber, ClaudeCode = Code, ClaudeByKey = Api, LocalModel = Local, Wikipedia = Wikipedia,
+        Desktop = Desktop, Programs = Programs, Features = Features, Pages = Pages, Clock = Clock, SendDelay = TimeSpan.FromMilliseconds(20),
+        Weather = (city, _, _) => Weather(city), Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },
+    });
+
+    /// <summary>Lets everything that's under way finish.</summary>
+    public async Task Idle(int ms = 60)
+    {
+        await Task.Delay(ms);
+        await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    public async Task Until(Func<bool> done, string what)
+    {
+        for (int i = 0; i < 400 && !done(); i++) await Task.Delay(20);
+        Assert.True(done(), $"{what}. On screen: {string.Join(" / ", Texts)}");
+    }
+
+    public async Task Type(string text) { Center.HandleTyped(text); await Idle(); }
+
+    /// <summary>Says something, and waits until it's handled. (The words show for a moment before they count.)</summary>
+    public async Task Say(string text) { Mic.Say(text); await Idle(200); }
+
+    public IEnumerable<string> Texts => Center.Log.Select(e => e.Text);
+    public string Last => Center.Log.LastOrDefault()?.Text ?? "";
+    public LogEntry? Card => Center.Log.LastOrDefault(e => e.AwaitingClick);
+
+    public async Task Click(bool approve)
+    {
+        Assert.NotNull(Card);
+        Clock.Time += TimeSpan.FromSeconds(1); // a click counts once the card has been there for a moment
+        await Center.AnswerApprovalAsync(Card!, approve, IntPtr.Zero);
+        await Idle();
+    }
+
+    /// <summary>Everything that would have changed something outside VoiceDash.</summary>
+    public IEnumerable<string> Actions => Desktop.Did.Concat(Programs.Did).Concat(Features.Did);
+
+    public void Dispose() { Center?.Dispose(); Policies.Source = () => new NoPolicy(); }
+}

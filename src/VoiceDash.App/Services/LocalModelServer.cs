@@ -18,7 +18,7 @@ public enum LocalModelState { Off, Loading, Ready, Error }
 /// when VoiceDash exits. Ending the process, rather than the server's own sleep mode, gives all its graphics memory back.
 /// Only ever stops the process it started itself.
 /// </summary>
-public sealed class LocalModelServer : ILocalModel, IDisposable
+public sealed class LocalModelServer : ILocalServer
 {
     public const int MaxIdleMinutes = 240;
     private static readonly TimeSpan LoadLimit = TimeSpan.FromMinutes(3);

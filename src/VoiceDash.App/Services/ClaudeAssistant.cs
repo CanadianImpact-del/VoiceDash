@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using Anthropic;
@@ -16,7 +17,8 @@ public sealed record ToolOutcome(string Result, bool IsError = false, string? Sp
 /// Talks to Claude for anything that isn't a built-in command. Streams the reply so speech starts early,
 /// and gives Claude the tools in <see cref="ToolRegistry"/> (closing an app still asks the user).
 /// </summary>
-public sealed class ClaudeAssistant
+/// <param name="http">For tests. The real connection when left out.</param>
+public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
 {
     private const string Model = "claude-opus-5-5";
     private const int MaxToolRounds = 4;
@@ -27,7 +29,7 @@ public sealed class ClaudeAssistant
     public bool IsConfigured => _client is not null;
 
     public void Configure(string? apiKey) =>
-        _client = string.IsNullOrWhiteSpace(apiKey) ? null : new AnthropicClient { ApiKey = apiKey };
+        _client = string.IsNullOrWhiteSpace(apiKey) ? null : http is null ? new AnthropicClient { ApiKey = apiKey } : new AnthropicClient { ApiKey = apiKey, HttpClient = http, MaxRetries = 0 };
 
     public void Reset() => _history.Clear();
 
