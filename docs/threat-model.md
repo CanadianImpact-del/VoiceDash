@@ -1,0 +1,39 @@
+# Threat model
+
+What could go wrong with a program that hears a room, presses keys and asks an AI, what VoiceDash does about it, and what it
+doesn't solve. The rules are in `src/VoiceDash.Core/ActionPolicy.cs`; everything that acts goes through it.
+
+## What's worth protecting
+
+Control of the PC, what's on the screen and in the browser, passwords and keys, what people say near the microphone, and the
+VoiceDash program itself with its updates.
+
+## Who might attack, and how
+
+| Threat | What stops it | What's left |
+| --- | --- | --- |
+| **Someone near the microphone**, a video or a loudspeaker gives commands | Risky steps need a click: Enter outside a browser, approving code, building, updating. Nothing spoken or typed into VoiceDash can answer that. Closing an app asks for a yes | They can open apps and websites, search, scroll, pause music, type ordinary text into an ordinary window, and say yes to closing an app. VoiceDash doesn't recognize whose voice it is |
+| **A web page tells Claude to do something** (prompt injection) | A page question has no tools, starts no conversation and leaves nothing for the next question. The tests use models that obey the page | The answer itself can be wrong or misleading |
+| **A model asks for something harmful** by mistake or because it was tricked | It only has a short list of tools, each checked in code, not by the prompt. It can't type, press keys, approve or update. Addresses must be http or https | It can open an app from your list, or any website, without asking. An address can carry words from the conversation to that site |
+| **Typing where it's dangerous** | No typing into terminals, the Run box, password boxes, programs running as administrator, or a window that can't be recognized. The window is checked again right before every part | A program that doesn't tell Windows that a box is for a password. Unusual terminals inside other programs |
+| **A click that wasn't meant** | The card says exactly what will happen, ignores clicks in its first 0.6 seconds, can't be reached with the keyboard, and expires after 30 seconds. Windows Hello can be required too | Software already running as you can click it. Without Windows Hello, so can anyone at the keyboard |
+| **Secrets sent to Claude** | Patterns for keys, passwords and card numbers, on questions, pages, tool results and answers; blocked sites; private network pages refused, also after a redirect or a name that changes its address | Secrets that look like ordinary text |
+| **Downloads replaced on the way or at the source** | Fixed addresses and SHA-256 hashes for every file, checked before use and again when a file changed. Python packages are pinned by hash | The hashes were taken on 27 December 2026. If a file was already bad then, they'd confirm it. Piper's publisher gives no hash to compare with |
+| **A false update** | An update needs a click, comes from this repository's published releases over HTTPS, and is checked against the hash in the release. Releases need the owner's tag on `main` and are published by hand from a draft | Whoever controls the GitHub account can publish. The hash is in the same place as the file, so it doesn't help against that. Builds are unsigned until there's a certificate, so Windows can't show who made them |
+| **A bad package or build step** | Lock files, actions pinned to a commit, few permissions, dependency review, CodeQL, secret scan and a check for known problems. The job that builds can't write to the repository | A new kind of attack in a package that's updated in good faith |
+| **Someone with a user account changes the rules of a company PC** | Policy is read from a place only administrators can write to, and wins over settings. Values that can't be read count as the stricter choice | Policy limits VoiceDash, not Windows. The user can open the same things by hand |
+| **Another program on the PC reads the data** | The API key is encrypted for the Windows account. The logs and history leave out words | Any program running as the same user can read the files and decrypt the key |
+
+## Not covered
+
+- A PC that's already taken over, or an attacker who's an administrator.
+- What Claude Code does once you approve its plan. It's a separate program that changes code with your rights. Read what
+  it wants to do.
+- What the local model server, Kiwix or Piper do as programs. VoiceDash starts them for itself on this PC only. The Python
+  packages for the Mike voice run with your rights.
+- .NET 8 no longer gets security fixes since 10 November 2026. Moving to .NET 10 is still open.
+
+## Choices that make it safer
+
+Restricted profile, Windows Hello for approvals, wake word off, a list of blocked sites, Claude off. All are in Settings, and
+all can be enforced; see [policy.md](policy.md).

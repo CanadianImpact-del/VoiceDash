@@ -1,22 +1,53 @@
 # VoiceDash
 
-A Windows dashboard that launches apps by voice, replies out loud and in text, can hand questions to Claude, and starts when you sign in.
+A Windows dashboard you talk to or type into. It opens and closes apps, works your browser, answers out loud and in text, can
+hand questions to Claude, and starts when you sign in.
 
-## Layout
+Speech is turned into words on your own PC. See [PRIVACY.md](PRIVACY.md) for what's kept and what goes out.
 
-- `src/VoiceDash.Core`: the logic that doesn't need a window or a microphone, so it can be tested anywhere: command parsing, app matching, the apps.json store, auto-start, yes/no confirmations, and preparing text for speech.
-- `tests/VoiceDash.Core.Tests`: xUnit tests, mostly edge cases.
-- `.github/workflows/ci.yml`: builds and tests on Windows for every push to `main`, `feature/*`, `fix/*` and `experiment/*`, and for every pull request into `main`.
-- `.github/workflows/new-branch.yml`: creates a test branch from the Actions tab.
-- `scripts/new-branch.ps1`: does the same from your PC.
+## Getting it
 
-## Working on a feature
+There's no published release yet, so build it from source. You need Windows 10 (1809) or 11, and the
+[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
 
-1. Make a branch from `main`: `.\scripts\new-branch.ps1 "wake word tuning"` (or Actions › Create test branch › Run workflow).
-2. Commit and push. CI runs on each push.
-3. Open a pull request into `main`. Merge once CI is green.
+```powershell
+git clone https://github.com/CanadianImpact-del/VoiceDash
+cd VoiceDash
+dotnet build src/VoiceDash.App -c Release
+.\src\VoiceDash.App\bin\Release\net8.0-windows\VoiceDash.exe
+```
 
-Run the tests locally with `dotnet test`.
+The first start shows what VoiceDash hears and sends before it listens, then downloads a speech model (150 MB) and a voice.
+
+Once there are releases, the installer is on the [Releases](https://github.com/CanadianImpact-del/VoiceDash/releases) page.
+Builds are unsigned for now, so Windows warns about them; the release notes say how to check the download. "Dwayne, update
+yourself" then installs the newest one, and "go back to the previous version" undoes that.
+
+## What you can say
+
+Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt + Space. Typing the same things works too.
+
+- **Apps:** "open Spotify", "close Notepad", "bring Edge to the front", "make it fullscreen", "open my downloads"
+- **Browser:** "go to YouTube", "search for pancake recipes", "new tab", "next tab", "scroll down", "find pirates on this page"
+- **Typing:** "type hello", "press tab", "press enter"
+- **Music:** "play my latest playlist", "pause the music", "next song"
+- **Facts:** "what time is it", "what's the weather tomorrow", "summarize this page"
+- **Anything else** goes to Claude, or start with "hey Claude". It needs Claude Code signed in, or an API key.
+- **New features:** "add a feature to set timers" opens Claude Code on the source code, with a plan first. Only in a copy
+  built from source.
+
+## Safety
+
+- Some things need a click on Approve, because anyone near the microphone could say them: Enter outside a browser, approving
+  code, building features and updating. Windows Hello can be required too.
+- VoiceDash doesn't type into terminals, password boxes or programs running as administrator.
+- A question about a web page can't make VoiceDash do anything, whatever the page says.
+- Things that look like passwords, keys and card numbers are taken out before anything goes to Claude.
+- Every download is checked against a known hash.
+- The **Restricted** profile allows approved apps and sites only. Organizations can enforce it: [docs/policy.md](docs/policy.md).
+
+[docs/threat-model.md](docs/threat-model.md) says what this doesn't protect against. To report a security problem, see
+[SECURITY.md](SECURITY.md).
 
 ## Local model (optional, off by default)
 
@@ -26,7 +57,7 @@ VoiceDash can try a small model on your own PC before Claude, for phrases that a
 - The model can run one tool from `ToolRegistry`, answer small talk, or pass. Anything unexpected (a slow reply, bad JSON, an unknown tool, a server error) goes to Claude. Closing an app still asks first.
 - `llama-server` starts with the first phrase that needs it, and stops after 5 minutes without one. Claude answers while it loads.
 - While it's on, speech recognition uses only the quicker `base.en` model, to leave the graphics card's memory to the local model.
-- `%AppData%\VoiceDash\routing.log` gets a line per phrase: time, who handled it, how long it took, and the outcome. The words are left out unless you set `RoutingLogWords` to `true` in `settings.json`.
+- `history.db` notes who handled each phrase, how long it took and the outcome, without the words.
 
 ### Looking facts up without the internet
 
@@ -38,11 +69,38 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 
 `scripts/test-local-coder.ps1 -LlamaServer <path> -Model <path>` gives a large model three small tasks in `src/VoiceDash.Core`, runs the tests on what it writes, and prints a verdict. Each task has its own temporary worktree and branch; nothing is pushed. It shows every change and asks before running a task's code (`-AutoRun` skips the question). `scripts/test-local-coder.selftest.ps1` checks the script itself without a model.
 
-## Edge cases covered
+## Layout
 
-- **Commands:** wake word with or without "hey", punctuation and odd spacing, polite filler ("can you … please"), "the … app", curly quotes and apostrophes, the wake word inside an app name ("computer management"), "start over" not read as launching an app called "over", "stop" alone meaning no but "stop spotify" meaning close, "open" with nothing after it, "hey Claude" with no question, the wake word set to "Claude", very long input.
-- **App matching:** names vs aliases, spaces ignored ("vs code" = "VSCode"), one word of a long name, two apps sharing a word or alias (asks which instead of guessing), Notepad vs Notepad++, misheard words ("spotfy", "crome"), short words not fuzzed ("cod" never becomes "code"), empty lists, very short app names.
-- **apps.json:** missing, empty or `null` file, corrupt JSON (set aside as a backup, startup continues), half-filled entries skipped, hand edits with comments and trailing commas, Unicode and spaces in paths, saving into folders that don't exist, no half-written file if a save is interrupted, the same phrase on two apps.
-- **Auto-start:** path with spaces quoted, no double quoting, enabling twice, disabling when already off, app moved since auto-start was turned on (repaired), repair never turns it on by itself, path case differences.
-- **Confirmations:** yes approves only once, no cancels, yes with nothing pending, a late yes expires, yes right at the time limit, background noise keeps waiting, a new command drops the question, a newer question replaces an older one, clock going backwards.
-- **Speech:** markdown, links and URLs not read aloud, code blocks skipped, sentences split while a reply is still streaming in, decimals ("3.5") and "e.g." not treated as sentence ends, ellipses, streamed text split mid-word.
+- `src/VoiceDash.Core`: the logic that doesn't need a window or a microphone: understanding commands, the rules on what may
+  run (`ActionPolicy`), policy, the secret filter, checked downloads, page fetching and the history.
+- `src/VoiceDash.App`: the windows, microphone, speech, browser control, Claude and updates. `Services/AppServices.cs` lists
+  what the tests replace.
+- `tests/VoiceDash.Core.Tests`, `tests/VoiceDash.App.Tests`: the tests. The App tests run a whole VoiceDash with a made-up PC
+  around it, and one opens the real window with a data folder of its own. `tests/FakeClaude` stands in for Claude Code.
+- `tools/SpeechCheck`: measures word accuracy and missed and false wake-ups. See the top of its `Program.cs`.
+- `policy`: templates for Group Policy and Intune.
+- `scripts`: new branches, coverage, package checks, building the installer, and trying a local model on coding.
+- `.github/workflows`: CI, CodeQL, the monthly speech check, releases, and making a test branch.
+
+## Working on it
+
+1. Make a branch from `main`: `.\scripts\new-branch.ps1 "wake word tuning"` (or Actions › Create test branch › Run workflow).
+2. Commit and push. CI runs on each push.
+3. Open a pull request into `main`. Merge once CI is green.
+
+What CI checks, to run before pushing:
+
+```powershell
+dotnet build -c Release -warnaserror
+dotnet test -c Release --no-build --settings coverage.runsettings --collect "XPlat Code Coverage" --results-directory TestResults
+python scripts/check-coverage.py TestResults
+dotnet format --verify-no-changes
+.\scripts\check-packages.ps1
+```
+
+After changing a package, `dotnet restore` updates the `packages.lock.json` files; commit them too. Close a VoiceDash that runs
+from the same folder first, because its files are locked. To try a build without touching your own data, set `VOICEDASH_DATA` to
+an empty folder before starting it.
+
+Releases: [docs/release-checklist.md](docs/release-checklist.md). What changed: [CHANGELOG.md](CHANGELOG.md). What VoiceDash uses
+from others, and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). VoiceDash itself has no license yet.
