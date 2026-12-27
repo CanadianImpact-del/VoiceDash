@@ -42,6 +42,8 @@ public sealed class ClaudeCodeAssistant
         return candidates.FirstOrDefault(File.Exists);
     }
 
+    /// <param name="oneOff">Asks in a session of its own: it sees nothing said before, and is never resumed.
+    /// For questions that carry a web page's text, which must not be around when actions are allowed again.</param>
     public async Task AskAsync(
         string question,
         IReadOnlyCollection<AppEntry> apps,
@@ -49,7 +51,8 @@ public sealed class ClaudeCodeAssistant
         Action<string> onText,
         Action<string> onSentence,
         CancellationToken ct,
-        Action<long>? onTokens = null)
+        Action<long>? onTokens = null,
+        bool oneOff = false)
     {
         if (ExePath is null) throw new ClaudeCodeException("Claude Code isn't installed on this PC.");
 
@@ -78,7 +81,7 @@ public sealed class ClaudeCodeAssistant
                      "--setting-sources", "project", "--effort", "low", "--system-prompt", system,
                  })
             psi.ArgumentList.Add(arg);
-        if (_sessionId is { } id && Guid.TryParse(id, out _)) { psi.ArgumentList.Add("--resume"); psi.ArgumentList.Add(id); }
+        if (!oneOff && _sessionId is { } id && Guid.TryParse(id, out _)) { psi.ArgumentList.Add("--resume"); psi.ArgumentList.Add(id); }
 
         using var process = new Process { StartInfo = psi };
         try { process.Start(); }
@@ -120,11 +123,11 @@ public sealed class ClaudeCodeAssistant
         {
             var detail = (result ?? "") + " " + errors;
             AppPaths.LogError("Claude Code", new InvalidOperationException($"exit {process.ExitCode}: {detail.Trim()}"));
-            if (session is null) _sessionId = null; // a resume that failed: start fresh next time
+            if (session is null && !oneOff) _sessionId = null; // a resume that failed: start fresh next time
             throw new ClaudeCodeException(Explain(detail));
         }
 
-        _sessionId = session;
+        if (!oneOff) _sessionId = session;
         var (spoken, actions) = ActionTags.Extract(result);
         if (spoken.Length > 0) { onText(spoken); onSentence(spoken); }
         foreach (var action in actions)

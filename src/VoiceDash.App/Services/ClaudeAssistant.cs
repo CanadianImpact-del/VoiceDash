@@ -30,6 +30,8 @@ public sealed class ClaudeAssistant
 
     public void Reset() => _history.Clear();
 
+    /// <param name="oneOff">Keeps the question out of the conversation: it sees nothing said before, and nothing of it is
+    /// remembered. For questions that carry a web page's text, which must not be around when actions are allowed again.</param>
     public async Task AskAsync(
         string question,
         IReadOnlyList<AppEntry> apps,
@@ -37,11 +39,13 @@ public sealed class ClaudeAssistant
         Action<string> onText,
         Action<string> onSentence,
         CancellationToken ct,
-        Action<long>? onTokens = null)
+        Action<long>? onTokens = null,
+        bool oneOff = false)
     {
         if (_client is null) throw new InvalidOperationException("Claude isn't configured.");
 
-        _history.Add(new BetaUserMessageParam { Content = question });
+        List<BetaMessageParam> history = oneOff ? [] : _history;
+        history.Add(new BetaUserMessageParam { Content = question });
         var chunker = new SentenceChunker();
 
         try
@@ -53,7 +57,7 @@ public sealed class ClaudeAssistant
                     Model = Model,
                     MaxTokens = 16000,
                     System = SystemPrompt(apps),
-                    Messages = [.. _history],
+                    Messages = [.. history],
                     Tools = Tools(),
                     // Spoken replies are short; low effort keeps the wait before the voice starts short.
                     OutputConfig = new BetaOutputConfig { Effort = Effort.Low },
@@ -75,7 +79,7 @@ public sealed class ClaudeAssistant
                 BetaMessage message = aggregator.Message();
                 if (message.Usage is { } usage)
                     onTokens?.Invoke(usage.InputTokens + usage.OutputTokens + (usage.CacheCreationInputTokens ?? 0) + (usage.CacheReadInputTokens ?? 0));
-                _history.Add(new BetaAssistantMessageParam
+                history.Add(new BetaAssistantMessageParam
                 {
                     Content = message.Content.Select(b => new BetaContentBlockParam(b.Json)).ToList(),
                 });
@@ -106,13 +110,13 @@ public sealed class ClaudeAssistant
                     });
                 }
                 // All results go back in one message, one per tool call.
-                _history.Add(new BetaUserMessageParam { Content = results });
+                history.Add(new BetaUserMessageParam { Content = results });
             }
         }
         catch
         {
             // Keep the history valid for the next question: drop this exchange if it didn't finish cleanly.
-            TrimToLastCompleteTurn();
+            TrimToLastCompleteTurn(history);
             throw;
         }
     }
@@ -142,14 +146,14 @@ public sealed class ClaudeAssistant
         onSentence(text.Trim());
     }
 
-    private void TrimToLastCompleteTurn()
+    private static void TrimToLastCompleteTurn(List<BetaMessageParam> history)
     {
         // A complete turn ends with an assistant message that isn't waiting on tool results.
-        while (_history.Count > 0)
+        while (history.Count > 0)
         {
-            var last = _history[^1];
+            var last = history[^1];
             if (last.Role.Raw() == "assistant" && !WaitsOnTools(last)) return;
-            _history.RemoveAt(_history.Count - 1);
+            history.RemoveAt(history.Count - 1);
         }
     }
 

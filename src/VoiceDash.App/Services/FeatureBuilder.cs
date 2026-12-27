@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
@@ -83,19 +84,23 @@ public static class FeatureBuilder
             var plain = new ProcessStartInfo(claude) { UseShellExecute = false, WorkingDirectory = source };
             foreach (var arg in new[] { "--permission-mode", "plan", prompt }) plain.ArgumentList.Add(arg);
             Process.Start(plain);
+            // Its title isn't ours, so voice commands can't find it.
+            return (true, "Opening Claude Code to build it. Windows Terminal isn't installed, so please answer in that window with the keyboard.");
         }
         return (true, "Opening Claude Code to build it. It'll show you a plan first. Say “scroll down” to read it, and “approve” when it looks right.");
     }
 
-    /// <summary>The Claude Code window opened for a request, or null.</summary>
+    /// <summary>
+    /// The Claude Code window opened for a request, or null. Only that exact title: "approve" presses Enter in it, so
+    /// another Claude Code session, or a browser tab with these words in its title, must never match.
+    /// </summary>
     public static Desktop.AppWindow? Window() =>
-        Desktop.Windows().FirstOrDefault(w => w.Title.Contains(WindowTitle, StringComparison.OrdinalIgnoreCase))
-        ?? Desktop.Windows().FirstOrDefault(w => w.Title.Contains("Claude Code", StringComparison.OrdinalIgnoreCase));
+        Desktop.Windows().FirstOrDefault(w => w.Title.Trim().Equals(WindowTitle, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Approve, reject, pick an option, show the changes or type a reply, in the Claude Code window.</summary>
     public static (bool Ok, string Message) Drive(string what, string? text)
     {
-        if (Window() is not { } w) return (false, "Claude Code isn't open. Ask me to build a feature first.");
+        if (Window() is not { } w) return (false, "I don't see a Claude Code window that I opened. Ask me to build a feature first.");
         if (!Desktop.Focus(w.Hwnd)) return (false, "Windows wouldn't let me switch to Claude Code. Click it and try again.");
         Thread.Sleep(150);
         switch (what)
@@ -125,7 +130,8 @@ public static class FeatureBuilder
     }
 
     /// <summary>
-    /// Rebuilds VoiceDash from its source and starts it again. Returns false (with why) when it can't; on true the
+    /// Tests and rebuilds VoiceDash from its source, then starts it again; a version that fails its tests or doesn't
+    /// build is never left in place. Returns false (with why) when it can't; on true the
     /// caller quits so the build can replace the files.
     /// </summary>
     public static (bool Ok, string Message) PrepareUpdate()
@@ -135,23 +141,9 @@ public static class FeatureBuilder
         var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "VoiceDash.exe");
         int pid = Environment.ProcessId;
         var script = Path.Combine(AppPaths.Folder, "update.cmd");
-        File.WriteAllText(script, $"""
-            @echo off
-            title Updating VoiceDash
-            echo Waiting for VoiceDash to close...
-            :wait
-            tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)
-            cd /d "{source}"
-            echo Building the new version...
-            dotnet build src\VoiceDash.App -c Release
-            if errorlevel 1 (
-              echo.
-              echo The build failed, so VoiceDash is starting without the update. Ask Claude Code to fix it.
-              pause
-            )
-            start "" "{exe}"
-            """, new UTF8Encoding(false));
+        var backup = Path.Combine(AppPaths.Folder, "previous-version");
+        File.WriteAllText(script, UpdateScript.Create(source, AppContext.BaseDirectory, backup, exe, pid), new UTF8Encoding(false));
         Process.Start(new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", script }, UseShellExecute = false });
-        return (true, "Updating. I'll be back in a moment.");
+        return (true, "Updating. I'll test the new version first, so give me a minute or two.");
     }
 }
