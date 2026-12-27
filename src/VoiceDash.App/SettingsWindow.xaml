@@ -48,6 +48,23 @@
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="What skills may look at" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="CalendarStatus" Margin="12,0,0,0" FontSize="12" Foreground="{StaticResource PaleGreenBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Label Content="Project folders (with Git), one per line" Target="{Binding ElementName=ProjectFolders}"/>
+                        <TextBox x:Name="ProjectFolders" AcceptsReturn="True" MinLines="2" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                        <Label Content="Private calendar link (iCal or .ics)" Target="{Binding ElementName=CalendarBox}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button x:Name="RemoveCalendarButton" DockPanel.Dock="Right" Content="Remove link" Margin="8,0,0,0" Click="RemoveCalendar_Click"/>
+                            <PasswordBox x:Name="CalendarBox" ToolTip="Paste a link to replace the saved one; leave empty to keep it"/>
+                        </DockPanel>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Anyone with this link can read your calendar, so it's stored encrypted for your Windows account only. It's never logged or sent to a model. When a skill uses your calendar, the titles, times and places go to the model that carries it out. GitHub is checked with the gh program, if you're signed in to it."/>
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource Card}" Margin="0,14,0,0" BorderBrush="{StaticResource AccentLineBrush}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">

@@ -5,40 +5,51 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Services;
 
 /// <summary>
-/// Keeps the Claude API key encrypted with Windows DPAPI: only this Windows user on this PC can read it.
-/// It is never written to settings.json.
+/// A short secret encrypted with Windows DPAPI: only this Windows user on this PC can read it.
+/// It is never written to settings.json, and its faults say nothing about it.
 /// </summary>
-public static class KeyStore
+public sealed class SecretFile(Func<string> path, string purpose, string what)
 {
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("VoiceDash.ClaudeKey.v1");
+    private readonly byte[] _entropy = Encoding.UTF8.GetBytes(purpose);
 
-    public static string? Load()
+    public string? Load()
     {
         try
         {
-            if (!File.Exists(AppPaths.ClaudeKey)) return null;
-            var bytes = ProtectedData.Unprotect(File.ReadAllBytes(AppPaths.ClaudeKey), Entropy, DataProtectionScope.CurrentUser);
-            var key = Encoding.UTF8.GetString(bytes).Trim();
-            return key.Length == 0 ? null : key;
+            if (!File.Exists(path())) return null;
+            var bytes = ProtectedData.Unprotect(File.ReadAllBytes(path()), _entropy, DataProtectionScope.CurrentUser);
+            var secret = Encoding.UTF8.GetString(bytes).Trim();
+            return secret.Length == 0 ? null : secret;
         }
         catch (Exception ex)
         {
-            AppPaths.LogError("Reading the Claude key", ex);
+            AppPaths.LogError("Reading " + what, ex);
             return null;
         }
     }
 
-    public static void Save(string key)
+    public void Save(string secret)
     {
         Directory.CreateDirectory(AppPaths.Folder);
-        var bytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), Entropy, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(AppPaths.ClaudeKey, bytes);
+        File.WriteAllBytes(path(), ProtectedData.Protect(Encoding.UTF8.GetBytes(secret.Trim()), _entropy, DataProtectionScope.CurrentUser));
     }
 
-    public static void Delete()
+    public void Delete()
     {
-        if (File.Exists(AppPaths.ClaudeKey)) File.Delete(AppPaths.ClaudeKey);
+        if (File.Exists(path())) File.Delete(path());
     }
+}
+
+public static class KeyStore
+{
+    /// <summary>The Claude API key.</summary>
+    private static readonly SecretFile Claude = new(() => AppPaths.ClaudeKey, "VoiceDash.ClaudeKey.v1", "the Claude key");
+    public static string? Load() => Claude.Load();
+    public static void Save(string key) => Claude.Save(key);
+    public static void Delete() => Claude.Delete();
+
+    /// <summary>The private link to the user's calendar. Whoever has it can read the calendar.</summary>
+    public static SecretFile Calendar { get; } = new(() => AppPaths.CalendarLink, "VoiceDash.CalendarLink.v1", "the calendar link");
 }
 
 /// <summary>

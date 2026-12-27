@@ -36,7 +36,8 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 - **The PC:** "volume to 40 percent", "mute", "dim the screen", "how much battery is left", "lock my computer"
 - **Timers and reminders:** "set a pasta timer for 12 minutes", "how long is left", "remind me at 4 to call Sam"
 - **Facts:** "what time is it", "what's the weather tomorrow", "summarize this page"
-- **Skills:** routines you make yourself: "make a skill for...", "what skills do you have". See [docs/skills.md](docs/skills.md)
+- **Skills:** routines you make yourself: "make a skill for...", "what skills do you have". See [docs/skills.md](docs/skills.md).
+  They can use your Git projects, GitHub and calendar once you choose them in Settings
 - **Anything else** goes to Claude, or start with "hey Claude". It needs Claude Code signed in, or an API key.
 - **New features:** "add a feature to rename files" opens Claude Code on the source code, with a plan first. Only in a copy
   built from source.

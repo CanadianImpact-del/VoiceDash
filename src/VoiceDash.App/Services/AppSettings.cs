@@ -11,6 +11,8 @@ public sealed class AppSettings
     public int FollowUpSeconds { get; set; } = Core.FollowUp.DefaultSeconds;
     public bool SpeakReplies { get; set; } = true;
     public string? Voice { get; set; }
+    /// <summary>Folders with Git repositories that skills may look in.</summary>
+    public List<string> ProjectFolders { get; set; } = [];
     /// <summary>Skills that are turned off, by name.</summary>
     public List<string> SkillsOff { get; set; } = [];
     /// <summary>The user's own skills that were approved: the name, and the SHA-256 of the file that was shown.</summary>

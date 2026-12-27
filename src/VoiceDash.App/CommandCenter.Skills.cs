@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Net.Http;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -230,8 +231,57 @@ public sealed partial class CommandCenter
     {
         "ask_owner" => await AskOwnerAsync(run, action.Target, ct),
         "offer_skill" => await OfferSkillAsync(action.Target, ct),
+        "git_activity" => Given(await GitAsync(action.Target, ct)),
+        "github_status" => Given(await _gitHub.StatusAsync(_settings.ProjectFolders, action.Target, ct)),
+        "calendar_today" => Given(await CalendarAsync(action.Target == "tomorrow" ? 1 : 0, ct)),
+        "weather_today" => Given(await WeatherFactAsync(action.Target, ct)),
+        "history_summary" => Given(await HistoryFactAsync(action.Target)),
         _ => null,
     };
+
+    // ---------- facts ----------
+
+    private readonly GitSource _git;
+    private readonly GitHubSource _gitHub;
+    private readonly CalendarSource _calendar;
+
+    /// <summary>Everything from these was, or could be, written by others.</summary>
+    private static SkillToolResult Given<T>(Fact<T> fact) where T : class => new(fact.ToJson(), fact.Status is FactStatus.Found or FactStatus.NothingFound, Untrusted: true);
+
+    private Task<Fact<IReadOnlyList<RepoActivity>>> GitAsync(string about, CancellationToken ct)
+    {
+        var (since, project) = Period.Read(about, Now);
+        return _git.ActivityAsync(_settings.ProjectFolders, project, since, ct);
+    }
+
+    private Task<Fact<CalendarDay>> CalendarAsync(int daysOn, CancellationToken ct) =>
+        _calendar.DayAsync(KeyStore.Calendar.Load(), DateOnly.FromDateTime(Now.LocalDateTime.Date.AddDays(daysOn)), Now, TimeZoneInfo.Local, ct);
+
+    private async Task<Fact<WeatherFact>> WeatherFactAsync(string when, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(_settings.HomeCity)) return Fact<WeatherFact>.Off("No city is set in Settings.");
+        try
+        {
+            return await _services.Weather(_settings.HomeCity, when.Trim().ToLowerInvariant() is "" or "today" ? null : when.Trim().ToLowerInvariant(), ct) is { } report
+                ? new(FactStatus.Found, new(report)) : Fact<WeatherFact>.NotChecked("The weather service doesn't know the city in Settings.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException && !ct.IsCancellationRequested)
+        {
+            AppPaths.LogError("Weather", ex);
+            return Fact<WeatherFact>.NotChecked("The weather couldn't be checked.");
+        }
+    }
+
+    private async Task<Fact<HistoryCounts>> HistoryFactAsync(string period)
+    {
+        var (since, _) = Period.Read(period.Length == 0 ? "today" : period, Now);
+        return await _history.CountsAsync(since, period.Length == 0 ? "today" : period) switch
+        {
+            null => Fact<HistoryCounts>.NotChecked("The history can't be read."),
+            { Requests: 0 } none => new(FactStatus.NothingFound, none),
+            var some => new(FactStatus.Found, some),
+        };
+    }
 
     private async Task<SkillToolResult> AskOwnerAsync(SkillRun run, string question, CancellationToken ct)
     {

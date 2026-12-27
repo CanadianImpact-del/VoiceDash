@@ -76,6 +76,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _history = new History(_database, settings.HistoryDays);
         _history.ImportRoutingLog(AppPaths.RoutingLog);
         _alarms = new Alarms(_database);
+        _git = new GitSource(_services.Commands);
+        _gitHub = new GitHubSource(_services.Commands, _git);
+        _calendar = new CalendarSource(_services.Calendar);
         _keyboard = new GuardedKeyboard(_desktop.Keyboard, () => Rules.Profile);
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);

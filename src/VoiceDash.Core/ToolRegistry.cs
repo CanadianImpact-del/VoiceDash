@@ -113,6 +113,16 @@ public static class ToolRegistry
             new("question", "One short question.")),
         new("offer_skill", "offer skill", "Drafts a new skill and shows it to the owner, who decides whether to keep it.", ToolRisk.Act,
             new("what it should do", "What the skill should do, in one sentence.")),
+        new("git_activity", "git activity", "The owner's own commits, the branch and uncommitted files in their projects.", ToolRisk.Read,
+            new("last working day", "since when (today, yesterday, last working day, this week, the last 14 days), a project's name, or both: voicedash this week. Without a time it's the last working day.", Required: false)),
+        new("github_status", "github status", "Failed workflow runs, open pull requests, and reviews waiting for the owner on GitHub.", ToolRisk.Read,
+            new("project", "a project's name, to get only that one and its last runs.", Required: false)),
+        new("calendar_today", "calendar today", "What's in the owner's calendar.", ToolRisk.Read,
+            new("today", "today or tomorrow.", Required: false, Allowed: ["today", "tomorrow"])),
+        new("weather_today", "weather today", "The weather where the owner lives.", ToolRisk.Read,
+            new("today", "today, tomorrow, week, weekend or a day's name.", Required: false)),
+        new("history_summary", "history summary", "Counts of what VoiceDash did: how many requests, which tools, and what failed. No words.", ToolRisk.Read,
+            new("today", "today, yesterday, this week or the last 30 days.", Required: false)),
     ];
 
     private static ToolTarget Window => new("app name", "The app whose window to change. Leave it out for the window in front.", Required: false);

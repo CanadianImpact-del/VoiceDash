@@ -50,6 +50,13 @@ public enum PolicyAction
     RunSkill,
     /// <summary>Saving a new skill.</summary>
     MakeSkill,
+    /// <summary>Looking in the project folders the owner chose.</summary>
+    ReadGit,
+    ReadGitHub,
+    ReadCalendar,
+    ReadWeather,
+    /// <summary>Counts of what VoiceDash did.</summary>
+    ReadHistory,
 }
 
 /// <summary>What's known about a skill that is to run.</summary>
@@ -198,7 +205,7 @@ public static partial class ActionPolicy
     };
 
     /// <summary>Finds something out, and changes nothing.</summary>
-    public static bool OnlyInforms(PolicyAction action) => action is PolicyAction.Inform;
+    public static bool OnlyInforms(PolicyAction action) => action is PolicyAction.Inform || PolicyRules.Sources.Contains(action);
 
     private static PolicyResult DecideDeveloper(PolicyRequest r) => r.Action switch
     {
@@ -352,6 +359,11 @@ public static partial class ActionPolicy
         "timer" or "reminder" => PolicyAction.Timers,
         "brightness" or "lock_pc" => PolicyAction.System,
         "battery" or "ask_owner" => PolicyAction.Inform,
+        "git_activity" => PolicyAction.ReadGit,
+        "github_status" => PolicyAction.ReadGitHub,
+        "calendar_today" => PolicyAction.ReadCalendar,
+        "weather_today" => PolicyAction.ReadWeather,
+        "history_summary" => PolicyAction.ReadHistory,
         "offer_skill" => PolicyAction.MakeSkill,
         "offer_feature" => PolicyAction.StartFeatureBuild,
         _ => null,

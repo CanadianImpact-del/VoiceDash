@@ -63,6 +63,15 @@ Only for skills:
 | `ask_owner` | Asks you one question out loud and uses the answer |
 | `offer_skill` | Drafts another skill and shows it to you |
 
+| `git_activity` | Your own commits, the branch and uncommitted files in the project folders chosen in Settings |
+| `github_status` | Failed workflow runs, open pull requests and reviews waiting for you, with the signed-in `gh` program |
+| `calendar_today` | Today or tomorrow, from the private calendar link in Settings |
+| `weather_today` | The weather in your city |
+| `history_summary` | Counts of what VoiceDash did, without words |
+
+These only look. They tell a skill whether there was nothing, or whether they couldn't check, and what they give counts as written
+by others.
+
 Everything you can ask for by voice, by these names: `launch_app`, `close_app`, `search`, `open_website`, `navigate_tab`, `new_tab`, `close_tab`,
 `switch_tab`, `scroll`, `find_in_page`, `site_search`, `focus_app`, `fullscreen`, `exit_fullscreen`, `maximize`, `minimize`,
 `open_folder`, `store_search`, `spotify`, `media`, `volume`, `brightness`, `battery`, `lock_pc`, `timer`, `reminder`.

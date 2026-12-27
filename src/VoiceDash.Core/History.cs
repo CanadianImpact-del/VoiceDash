@@ -101,6 +101,18 @@ public sealed class History
             ("calls", result.Calls), ("ms", (long)result.Took.TotalMilliseconds)));
     }
 
+    /// <summary>How much of what since then. Only VoiceDash's own labels, and numbers.</summary>
+    public Task<HistoryCounts?> CountsAsync(DateTimeOffset since, string period) => _db.ReadAsync<HistoryCounts?>(db =>
+    {
+        var from = ("since", (object?)Time(since));
+        int Count(string sql) => Convert.ToInt32(Scalar(db, sql, from), System.Globalization.CultureInfo.InvariantCulture);
+        Dictionary<string, int> Groups(string sql) => Rows(db, sql, r => (r.GetString(0), r.GetInt32(1)), from).ToDictionary(g => g.Item1, g => g.Item2);
+        return new HistoryCounts(period, Count("SELECT count(*) FROM event WHERE at >= $since"), Count("SELECT count(*) FROM event WHERE at >= $since AND source = 'Voice'"),
+            Groups("SELECT route, count(*) FROM route WHERE at >= $since GROUP BY route"), Groups("SELECT tool, count(*) FROM tool_call WHERE at >= $since GROUP BY tool ORDER BY 2 DESC LIMIT 12"),
+            Count("SELECT count(*) FROM tool_call WHERE at >= $since AND outcome <> 'ok'"), Count("SELECT count(*) FROM approval WHERE at >= $since AND outcome IN ('Approved', 'Yes')"),
+            Count("SELECT count(*) FROM approval WHERE at >= $since AND outcome NOT IN ('Approved', 'Yes')"));
+    }, null);
+
     /// <summary>When each skill last ran, and how that went.</summary>
     public Task<Dictionary<string, (DateTimeOffset At, string Outcome)>> LastRunsAsync() => _db.ReadAsync(db =>
         Rows(db, "SELECT skill, max(at), outcome FROM skill_run GROUP BY skill", r => (Skill: r.GetString(0), At: Moment(r.GetString(1)), Outcome: r.GetString(2)))

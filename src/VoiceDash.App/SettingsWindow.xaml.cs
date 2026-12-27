@@ -29,6 +29,8 @@ public partial class SettingsWindow : Window
         VoiceBox.SelectedItem = settings.Voice is not null && center.Voices.Contains(settings.Voice) ? settings.Voice : center.Voices.FirstOrDefault();
         RateSlider.Value = settings.Rate;
         VolumeSlider.Value = settings.Volume;
+        ProjectFolders.Text = string.Join(Environment.NewLine, settings.ProjectFolders);
+        UpdateCalendarStatus();
         Pronunciations.Text = string.Join(Environment.NewLine, settings.Pronunciations);
         ViaCode.IsChecked = settings.ClaudeVia != "api";
         ViaApi.IsChecked = settings.ClaudeVia == "api";
@@ -122,6 +124,22 @@ public partial class SettingsWindow : Window
         var hasKey = !_removeKey && KeyStore.Load() is not null;
         KeyStatus.Text = hasKey ? "Key saved" : "No key saved";
         RemoveKeyButton.IsEnabled = hasKey;
+    }
+
+    private bool _removeCalendar;
+
+    private void UpdateCalendarStatus()
+    {
+        bool has = !_removeCalendar && KeyStore.Calendar.Load() is not null;
+        CalendarStatus.Text = has ? "Calendar link saved" : "No calendar link";
+        RemoveCalendarButton.IsEnabled = has;
+    }
+
+    private void RemoveCalendar_Click(object sender, RoutedEventArgs e)
+    {
+        _removeCalendar = true;
+        CalendarBox.Clear();
+        UpdateCalendarStatus();
     }
 
     private void RemoveKey_Click(object sender, RoutedEventArgs e)
@@ -257,6 +275,19 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var folders = Lines(ProjectFolders).Select(f => Path.TrimEndingDirectorySeparator(f.Trim('"'))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (folders.Find(f => !Path.IsPathFullyQualified(f) || !Path.Exists(Path.Combine(f, ".git"))) is { } wrong)
+        {
+            MessageBox.Show(this, $"“{wrong}” isn't a folder with a Git project in it.", "Project folders", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var newCalendar = CalendarBox.Password.Trim();
+        if (newCalendar.Length > 0 && CalendarSource.Clean(newCalendar) is null)
+        {
+            MessageBox.Show(this, "That isn't a calendar link. It begins with https:// or webcal://.", "Calendar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         var newKey = KeyBox.Password.Trim();
         if (newKey.Length > 0 && !newKey.StartsWith("sk-ant-", StringComparison.Ordinal))
         {
@@ -273,6 +304,7 @@ public partial class SettingsWindow : Window
         _settings.Voice = VoiceBox.SelectedItem as string;
         _settings.Rate = (int)RateSlider.Value;
         _settings.Volume = (int)VolumeSlider.Value;
+        _settings.ProjectFolders = folders;
         _settings.Pronunciations = [.. Lines(Pronunciations)];
         if (ClaudeEnabled.IsEnabled) _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;
         _settings.ClaudeVia = ViaApi.IsChecked == true ? "api" : "code";
@@ -298,6 +330,8 @@ public partial class SettingsWindow : Window
         {
             if (newKey.Length > 0) KeyStore.Save(newKey);
             else if (_removeKey) KeyStore.Delete();
+            if (newCalendar.Length > 0) KeyStore.Calendar.Save(newCalendar);
+            else if (_removeCalendar) KeyStore.Calendar.Delete();
 
             if (StartWithWindows.IsChecked == true) _autoStart.Enable();
             else _autoStart.Disable();

@@ -147,6 +147,9 @@ public sealed class AppServices
     public TimeSpan AfterSpeaking { get; init; } = TimeSpan.FromMilliseconds(400);
     /// <summary>City, "tomorrow" and so on -> a report, or null when there's no such place.</summary>
     public Func<string, string?, CancellationToken, Task<string?>> Weather { get; init; } = WeatherService.ReportAsync;
+    /// <summary>Runs git and gh.</summary>
+    public ICommandRunner Commands { get; init; } = new CommandRunner();
+    public Func<Uri, CancellationToken, Task<string>> Calendar { get; init; } = CalendarDownload.GetAsync;
     /// <summary>Windows Hello: null when it was the user, otherwise why not.</summary>
     public Func<IntPtr, string, Task<string?>> Hello { get; init; } = HelloPrompt.VerifyAsync;
 }

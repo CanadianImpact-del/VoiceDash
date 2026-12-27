@@ -50,6 +50,10 @@ public sealed class PolicyRules
         PolicyAction.RunSkill,
     };
 
+    /// <summary>Where skills get facts from. In the Restricted profile each is off until the organization lists it in ApprovedCommands.</summary>
+    public static readonly IReadOnlySet<PolicyAction> Sources = new HashSet<PolicyAction>
+        { PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar, PolicyAction.ReadWeather, PolicyAction.ReadHistory };
+
     public PolicyProfile Profile { get; private init; }
     public bool Claude { get; private init; }
     /// <summary>Claude is only reached with an API key, not through Claude Code.</summary>
@@ -145,7 +149,7 @@ public sealed class PolicyRules
         catch (Exception) { managed.Add(HistoryDaysName); days = Math.Min(days, History.DefaultDays); }
 
         var blocked = Entries(BlockedSitesList, PageRules.CleanSite);
-        var commands = Entries(ApprovedCommandsList, s => Enum.TryParse<PolicyAction>(s.Trim(), ignoreCase: true, out var a) && !int.TryParse(s, out _) && RestrictedCommands.Contains(a) ? a.ToString() : null);
+        var commands = Entries(ApprovedCommandsList, s => Enum.TryParse<PolicyAction>(s.Trim(), ignoreCase: true, out var a) && !int.TryParse(s, out _) && (RestrictedCommands.Contains(a) || Sources.Contains(a)) ? a.ToString() : null);
         static string? CleanApp(string s) => s.Trim().Trim('"') is { Length: > 0 } app ? app : null;
 
         return new PolicyRules

@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -315,6 +316,8 @@ internal sealed class Rig : IDisposable
     public FakeWindows Windows { get; } = new();
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
+    public Func<Uri, Task<string>> Calendar = _ => throw new HttpRequestException("offline");
+    public FakeCommands Commands { get; } = new();
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20);
     public string? HelloProblem;
     public int HelloAsked;
@@ -378,6 +381,8 @@ internal sealed class Rig : IDisposable
         SendDelay = TimeSpan.FromMilliseconds(20),
         AfterSpeaking = AfterSpeaking,
         Weather = (city, _, _) => Weather(city),
+        Commands = Commands,
+        Calendar = (link, _) => Calendar(link),
         Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },
     });
 
@@ -421,4 +426,12 @@ internal sealed class Rig : IDisposable
     public IEnumerable<string> Actions => Desktop.Did.Concat(Programs.Did).Concat(Features.Did).Concat(Windows.Did);
 
     public void Dispose() { Center?.Dispose(); Policies.Source = () => new NoPolicy(); }
+}
+
+/// <summary>git and gh, which aren't on this PC unless a test says what they answer.</summary>
+public sealed class FakeCommands : ICommandRunner
+{
+    public Func<string, CommandOutput?> Answer = _ => null;
+    public Task<CommandOutput?> RunAsync(string program, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct) =>
+        Task.FromResult(Answer(program + " " + string.Join(' ', arguments)));
 }
