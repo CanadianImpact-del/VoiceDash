@@ -195,7 +195,9 @@ public sealed class CommandParser
     private string? Understands(string feature)
     {
         static bool Real(VoiceCommand c) => c.Kind is not (CommandKind.None or CommandKind.AskClaude or CommandKind.FeatureCheck or CommandKind.FeatureRequest);
-        if (Real(Parse(feature))) return feature;
+        string? Say(string way) => Parse(way) is var c && !Real(c) ? null
+            : c is { Kind: CommandKind.ClickPage, Target: null, Text: null, Detail: null } ? "click the first link" : way; // "click stuff on webpages"
+        if (Say(feature) is { } asIs) return asIs;
         var space = feature.IndexOf(' ');
         var first = space < 0 ? feature : feature[..space];
         var rest = space < 0 ? "" : feature[space..];
@@ -203,7 +205,7 @@ public sealed class CommandParser
         var stem = first[..^3];
         var tries = new List<string> { stem, stem + "e" };
         if (stem.Length > 2 && stem[^1] == stem[^2]) tries.Add(stem[..^1]); // setting -> set
-        return tries.Select(v => v + rest).FirstOrDefault(v => Real(Parse(v)));
+        return tries.Select(v => Say(v + rest)).FirstOrDefault(v => v is not null);
     }
 
     private static readonly HashSet<string> RollBackPhrases =
@@ -229,6 +231,19 @@ public sealed class CommandParser
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
     private static readonly Regex KeyPhrase = new(
         @"^(?:press|hit|push|tap)\s+(?:the\s+)?(?<k>enter|return|tab|escape|esc|backspace|space|spacebar|delete|up|down|left|right)(?:\s+(?:key|button|arrow))?$", RegexOptions.CultureInvariant);
+    private const string Ordinal = @"(?<o>first|second|third|fourth|fifth|sixth|seventh|eighth|last)";
+    private const string Says = @"(?:(?:that|which)\s+(?:says|is\s+called)|that's\s+called|saying|called|named|label+ed|titled|about|for|to|with)";
+    // "press" and "hit" need the word button or link, because of keys. "Play the last video" is for the media player.
+    private static readonly Regex ClickPhrase = new(
+        @"^(?:click|tap)(?:\s+on)?(?:\s+(?<what>.+))?$|^(?:press|hit|push|select|choose)\s+(?:on\s+)?(?<what>.+\s(?:button|link)|(?:the\s+)?(?:button|link)\s+" + Says + @"\s+.+)$" +
+        @"|^(?:open|watch)\s+(?<what>(?:the\s+)?" + Ordinal + @"\s+(?:link|video|result))$|^(?:play|start)\s+(?<what>(?:the\s+)?(?!last)" + Ordinal + @"\s+video)$" +
+        @"|^(?:open|watch|play)\s+(?<what>the\s+(?:link|video)\s+" + Says + @"\s+.+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex ClickPlace = new(
+        @"(?:\s+for\s+me|(?:^|\s+)(?:on|in)\s+(?:(?:the|this|my|that|a)\s+)?(?:current\s+)?(?:screen|web\s*pages?|pages?|websites?|site|tab))$", RegexOptions.CultureInvariant);
+    private static readonly Regex ClickWhat = new(
+        @"^(?:" + Ordinal + @"\s+)?(?:(?<k>link|button|video|result|one)(?:\s+" + Says + @"\s+(?<n>.+))?|(?<n>.+?)(?:\s+(?<k>link|button|video))?)$", RegexOptions.CultureInvariant);
+    private static readonly HashSet<string> Anything =
+        ["stuff", "things", "something", "anything", "it", "this", "that", "links", "buttons", "videos", "button", "link", "there", "here"];
     private static readonly Regex FindOnPage = new(
         @"^" + OnPage + @"\s+(?:search|look|find|check)\s+(?:for\s+)?(?:the\s+word\s+)?(?<q>.+)$" +
         @"|^(?:search|look|find|check)\s+(?:for\s+)?(?:the\s+word\s+)?(?<q>.+?)\s+" + OnPage + "$" +
@@ -421,10 +436,12 @@ public sealed class CommandParser
             var said = Regex.Match(original, @"claude\s+code\s+(?:to\s+)?(.+)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
             return new VoiceCommand(CommandKind.CodeWindow, "tell", Text: (said.Success ? said.Groups[1].Value : code.Groups["tell"].Value).Trim().TrimEnd('.'));
         }
+        if (TryClick(text, original) is { } click) return click;
         if (FeatureQuestion.Match(text) is { Success: true } fq
             && fq.Groups["x"].Captures.Select(c => c.Value.Trim()).FirstOrDefault(v => v.Length > 0) is { } wanted)
         {
             var feature = wanted.TrimEnd('?', ' ');
+            if (feature.StartsWith("you to ", StringComparison.Ordinal)) feature = feature["you to ".Length..]; // "is there a way for you to ..."
             return new VoiceCommand(CommandKind.FeatureCheck, feature, Text: Understands(feature));
         }
         if (CanYouYet.Match(original) is { Success: true } yet)
@@ -485,6 +502,29 @@ public sealed class CommandParser
             return closeTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Close, closeTarget);
 
         return new VoiceCommand(CommandKind.AskClaude, Text: original.Trim());
+    }
+
+    /// <summary>"click Sign in", "press the Subscribe button", "play the second video", "click the link that says Contact us".</summary>
+    private static VoiceCommand? TryClick(string text, string original)
+    {
+        // Only "in Chrome": "sign in with Google" and "search on Google" are names of buttons.
+        var (core, browser) = Browsers.SplitTrailing(text);
+        if (browser is not null && (!text[core.Length..].StartsWith(" in ", StringComparison.Ordinal) || text.EndsWith(" google", StringComparison.Ordinal))) (core, browser) = (text, null);
+        if (ClickPhrase.Match(core) is not { Success: true } click) return null;
+
+        var what = click.Groups["what"].Value;
+        while (ClickPlace.Match(what) is { Success: true } place) what = what[..place.Index];
+        foreach (var small in new[] { "the ", "a ", "an " })
+            if (what.StartsWith(small, StringComparison.Ordinal)) { what = what[small.Length..]; break; }
+        if (what.Length == 0 || Anything.Contains(what)) return new VoiceCommand(CommandKind.ClickPage, Browser: browser);
+
+        var m = ClickWhat.Match(what);
+        var kind = m.Groups["k"].Value switch { "link" or "result" => "link", "" or "one" => null, var k => k };
+        var name = m.Groups["n"] is { Success: true } n ? n.Value : null;
+        // "now" was taken off as a word that means nothing, but "Shop now" is a name. PageClicker tries it both ways.
+        if (name is not null && browser is null && core.EndsWith(name, StringComparison.Ordinal) && TextNormalizer.Normalize(original).EndsWith(name + " now", StringComparison.Ordinal)) name += " now";
+        return new VoiceCommand(CommandKind.ClickPage, name, Text: kind, Browser: browser,
+            Detail: m.Groups["o"] is { Success: true } o ? TabNumbers[o.Value] : null);
     }
 
     /// <summary>"pause", "next song", "play my latest playlist", "play my workout playlist".</summary>

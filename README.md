@@ -31,12 +31,13 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 
 - **Apps:** "open Spotify", "close Notepad", "bring Edge to the front", "make it fullscreen", "open my downloads"
 - **Browser:** "go to YouTube", "search for pancake recipes", "new tab", "next tab", "scroll down", "find pirates on this page"
+- **Clicking on web pages:** "click Sign in", "press the Subscribe button", "click the first video", "open the third link"
 - **Typing:** "type hello", "press tab", "press enter"
 - **Music and video:** "play my latest playlist", "pause the video", "next"
 - **The PC:** "volume to 40 percent", "mute", "dim the screen", "how much battery is left", "lock my computer"
 - **Timers and reminders:** "set a pasta timer for 12 minutes", "how long is left", "remind me at 4 to call Sam"
 - **Facts:** "what time is it", "what's the weather tomorrow", "summarize this page"
-- **Morning brief:** "give me my brief", "skip", "tell me more about the failed builds", "turn on the morning brief at 7:30 AM", "turn off the morning brief", "what's scheduled"
+- **Morning brief:** "what's today's brief", "skip", "tell me more about the news", "tell me more about the failed builds", "turn on the morning brief at 7:30 AM", "turn off the morning brief", "what's scheduled"
 - **History**, once you turn it on: "have I asked this before", "what did you say about Peru last week", "forget that answer", "ask again"
 - **Memory:** "remember that my dentist is on Queen Street", "what do you know about my dentist", "forget that...", "tidy my notes", "undo that"
 - **Websites:** "make a website about my bakery". Claude writes one page; it's saved in your Documents under `VoiceDash websites` and opens in your browser. It isn't put on the internet.
@@ -57,7 +58,7 @@ Doing things (opening, typing, closing...) always needs the word.
 ## Safety
 
 - Some things need a click on Approve, because anyone near the microphone could say them: Enter outside a browser, approving
-  code, building features and updating. Windows Hello can be required too.
+  code, building features, updating, and buttons on web pages that buy, send, delete, install or allow something. Windows Hello can be required too.
 - VoiceDash doesn't type into terminals, password boxes or programs running as administrator.
 - A question about a web page can't make VoiceDash do anything, whatever the page says.
 - Things that look like passwords, keys and card numbers are taken out before anything goes to Claude.

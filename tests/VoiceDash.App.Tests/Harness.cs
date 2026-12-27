@@ -215,7 +215,7 @@ internal sealed class FakeWikipedia : IWikipedia
 }
 
 /// <summary>Writes down what would have happened to the windows on screen.</summary>
-internal sealed class FakeDesktop : IDesktop, IKeyboardTarget
+internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
 {
     public List<string> Did { get; } = [];
     public WindowInfo Front = new(1, "notepad", "Notepad", "Untitled - Notepad");
@@ -228,6 +228,10 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget
     private Desktop.AppWindow Window => new((IntPtr)Front.Handle, Front.Title, Front.Process, "");
 
     public IKeyboardTarget Keyboard => this;
+    IPageTarget IDesktop.Page => this;
+    public List<PageItem> Items { get; } = [];
+    public PageView? Read(string? browser) => new(new WindowInfo(9, "msedge", "Chrome_WidgetWin_1", "Shop - Microsoft Edge"), "Edge", new Uri("https://shop.test/"), [.. Items]);
+    public bool Click(PageView page, PageItem item) { Do("click " + item.Name); return Result.Ok; }
     WindowInfo? IKeyboardTarget.Top() => Front;
     public WindowInfo? Foreground() => Front;
     public bool Focus(WindowInfo window) => true;
@@ -322,6 +326,7 @@ internal sealed class Rig : IDisposable
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
     public Func<Uri, Task<string>> Calendar = _ => throw new HttpRequestException("offline");
+    public Func<Task<string>> News = () => Task.FromResult("<rss><channel></channel></rss>");
     public FakeCommands Commands { get; } = new();
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20);
     public string? HelloProblem;
@@ -386,6 +391,7 @@ internal sealed class Rig : IDisposable
         SendDelay = TimeSpan.FromMilliseconds(20),
         AfterSpeaking = AfterSpeaking,
         Weather = (city, _, _) => Weather(city),
+        News = _ => News(),
         Commands = Commands,
         Calendar = (link, _) => Calendar(link),
         Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },

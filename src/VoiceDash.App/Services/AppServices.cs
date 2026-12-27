@@ -83,6 +83,7 @@ public interface IWikipedia : ILookUpSource, IDisposable
 public interface IDesktop
 {
     IKeyboardTarget Keyboard { get; }
+    IPageTarget Page { get; }
     Desktop.AppWindow? Top();
     Desktop.AppWindow? Find(string spoken);
     WindowInfo? Inspect(IntPtr window);
@@ -150,6 +151,8 @@ public sealed class AppServices
     public TimeSpan AfterSpeaking { get; init; } = TimeSpan.FromMilliseconds(400);
     /// <summary>City, "tomorrow" and so on -> a report, or null when there's no such place.</summary>
     public Func<string, string?, CancellationToken, Task<string?>> Weather { get; init; } = WeatherService.ReportAsync;
+    /// <summary>The news feed as it comes. Fetched the careful way calendars are: encrypted, without cookies, and only so much.</summary>
+    public Func<CancellationToken, Task<string>> News { get; init; } = ct => CalendarDownload.GetAsync(NewsFeed.Address, ct);
     /// <summary>Runs git and gh.</summary>
     public ICommandRunner Commands { get; init; } = new CommandRunner();
     public Func<Uri, CancellationToken, Task<string>> Calendar { get; init; } = CalendarDownload.GetAsync;
@@ -166,6 +169,7 @@ public static class Processes
 public sealed class RealDesktop : IDesktop
 {
     public IKeyboardTarget Keyboard { get; } = new DesktopKeyboard();
+    public IPageTarget Page { get; } = new BrowserPage();
     public Desktop.AppWindow? Top() => Services.Desktop.Top();
     public Desktop.AppWindow? Find(string spoken) => Services.Desktop.Find(spoken);
     public WindowInfo? Inspect(IntPtr window) => Services.Desktop.Inspect(window);

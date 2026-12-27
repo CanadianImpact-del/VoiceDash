@@ -25,6 +25,7 @@ account or a virtual machine keeps your own VoiceDash out of it.
 - [ ] "Press enter" in Notepad shows a card. Saying "yes" or "approve" does nothing; clicking does it. Leave one for 30
       seconds: it expires.
 - [ ] The same with Windows Hello turned on: it asks, and cancelling it means no.
+- [ ] In Edge, Chrome and Firefox: "click" with a link's name, and "click the first video" on YouTube. A Submit button shows a card first.
 - [ ] Nothing is typed into PowerShell, a password box, or a program running as administrator.
 
 ### Graphics card

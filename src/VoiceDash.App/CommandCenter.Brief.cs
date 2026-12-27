@@ -91,13 +91,14 @@ public sealed partial class CommandCenter
             }
             var calendar = From(PolicyAction.ReadCalendar, () => CalendarAsync(0, limit.Token));
             var weather = From(PolicyAction.ReadWeather, () => WeatherFactAsync("", limit.Token));
+            var news = From(PolicyAction.ReadNews, () => NewsAsync(limit.Token));
             var hub = From(PolicyAction.ReadGitHub, () => _settings.ProjectFolders.Count == 0 ? Task.FromResult(Fact<GitHubStatus>.Off("No project folders are chosen in Settings.")) : _gitHub.StatusAsync(_settings.ProjectFolders, "", limit.Token));
             var git = From(PolicyAction.ReadGit, () => GitAsync("last working day", limit.Token));
             var folder = _memory.Folder;
             var notes = MayReadMemory ? await Task.Run(() => Brief.FromMemory(folder.Notes().Where(n => !Privacy.Filter.Clean(n.Text).Found), Today)) : [];
             var due = _alarms.Of(AlarmKind.Reminder).Where(a => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.Due, _services.Clock.LocalTimeZone).DateTime) == Today)
                 .Select(a => $"{a.Text}, at {TimeZoneInfo.ConvertTime(a.Due, _services.Clock.LocalTimeZone).ToString("h:mm tt", CultureInfo.InvariantCulture)}");
-            var brief = Brief.Build(new(Today, Now, await calendar, await weather, await hub, await git, [.. due, .. notes]));
+            var brief = Brief.Build(new(Today, Now, await calendar, await weather, await hub, await git, [.. due, .. notes], await news));
             _brief = brief;
             try { await Task.Run(() => folder.SaveOutput($"{brief.Day:yyyy-MM-dd} morning brief", brief.Markdown)); }
             catch (MemoryException ex) { AppPaths.LogError("Saving the brief", ex); }
@@ -108,6 +109,17 @@ public sealed partial class CommandCenter
             return brief;
         }
         finally { _preparing = false; Raise(nameof(RunningNow)); }
+    }
+
+    private async Task<Fact<IReadOnlyList<Headline>>> NewsAsync(CancellationToken ct)
+    {
+        if (!_settings.BriefNews) return Fact<IReadOnlyList<Headline>>.Off("The news is turned off in Settings.");
+        try { return NewsFeed.Read(await _services.News(ct)); }
+        catch (Exception ex)
+        {
+            AppPaths.LogError("News", ex);
+            return Fact<IReadOnlyList<Headline>>.NotChecked("The news from CBC couldn't be reached.");
+        }
     }
 
     /// <summary>Offers a brief that's ready once somebody is there and nothing is going on. What's in it isn't said unasked.</summary>

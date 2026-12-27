@@ -15,6 +15,8 @@ public sealed class AppSettings
     public List<string> HiddenPanels { get; set; } = [];
     /// <summary>The morning brief: off until the user turns it on. As in a skill: "daily 07:00", "weekdays 07:30", "mon wed 08:00".</summary>
     public bool BriefOn { get; set; }
+    /// <summary>CBC's top headlines in the brief.</summary>
+    public bool BriefNews { get; set; } = true;
     public string BriefSchedule { get; set; } = "daily 07:00";
     /// <summary>Keep the questions asked out loud, and their answers. Off until the user turns it on.</summary>
     public bool SaveConversations { get; set; }

@@ -6,7 +6,7 @@ namespace VoiceDash.Core;
 
 /// <summary>What a morning brief is made from. Each part says whether it was found, empty, or couldn't be checked.</summary>
 public sealed record BriefFacts(DateOnly Day, DateTimeOffset Now, Fact<CalendarDay> Calendar, Fact<WeatherFact> Weather, Fact<GitHubStatus> GitHub,
-    Fact<IReadOnlyList<RepoActivity>> Git, IReadOnlyList<string> Reminders);
+    Fact<IReadOnlyList<RepoActivity>> Git, IReadOnlyList<string> Reminders, Fact<IReadOnlyList<Headline>> News);
 
 public sealed record BriefLine(string Text, string Link = "");
 
@@ -19,8 +19,8 @@ public sealed record BriefSection(string Id, string Title, string Spoken, IReadO
 /// </summary>
 public sealed record Brief(DateOnly Day, DateTimeOffset At, IReadOnlyList<BriefSection> Sections, IReadOnlyList<string> NotChecked, IReadOnlyList<string> NotSetUp)
 {
-    /// <summary>About 40 seconds at a normal pace.</summary>
-    public const int MostWords = 105;
+    /// <summary>About 50 seconds at a normal pace.</summary>
+    public const int MostWords = 130;
     private const int MostSpoken = 3;
 
     public static Brief Build(BriefFacts f)
@@ -44,6 +44,7 @@ public sealed record Brief(DateOnly Day, DateTimeOffset At, IReadOnlyList<BriefS
                 day.Events.Select(e => new BriefLine($"{e.Time}: {e.Title}{(e.Location is { } l ? $" ({l})" : "")}")));
         }
         if (f.Weather.Data is { } weather) Add("weather", "Weather", Short(weather.Report, 160), [new(weather.Report)]);
+        if (f.News.Data is { } news) Add("news", "News", $"In the news from CBC: {string.Join(" ", news.Take(MostSpoken).Select(h => Sentence(h.Title)))}", news.Select(h => new BriefLine(h.Title, h.Link)));
         // Open pull requests of the owner's own projects only need a look, so they're on the dashboard and not spoken.
         if (f.GitHub.Data is { } h) Add("pulls", "Open pull requests", "", h.OpenPullRequests.Select(p => new BriefLine($"{p.Project} #{p.Number}: {p.Title}", p.Link)));
         if (f.Git.Data is { } repos)
@@ -55,12 +56,12 @@ public sealed record Brief(DateOnly Day, DateTimeOffset At, IReadOnlyList<BriefS
         }
 
         (string Name, FactStatus Status, string? Problem)[] all =
-            [("your calendar", f.Calendar.Status, f.Calendar.Problem), ("the weather", f.Weather.Status, f.Weather.Problem), ("GitHub", f.GitHub.Status, f.GitHub.Problem), ("your projects", f.Git.Status, f.Git.Problem)];
+            [("your calendar", f.Calendar.Status, f.Calendar.Problem), ("the weather", f.Weather.Status, f.Weather.Problem), ("the news", f.News.Status, f.News.Problem), ("GitHub", f.GitHub.Status, f.GitHub.Problem), ("your projects", f.Git.Status, f.Git.Problem)];
         return new Brief(f.Day, f.Now, sections, [.. all.Where(a => a.Status == FactStatus.CouldNotCheck || a.Status != FactStatus.TurnedOff && a.Problem is not null).Select(a => a.Problem ?? $"I couldn't check {a.Name}.")],
             [.. all.Where(a => a.Status == FactStatus.TurnedOff).Select(a => a.Problem ?? a.Name)]);
     }
 
-    /// <summary>What's read out: no more than about 45 seconds, and it says what's left out and what couldn't be checked.</summary>
+    /// <summary>What's read out: no more than about 55 seconds, and it says what's left out and what couldn't be checked.</summary>
     public string Spoken
     {
         get
@@ -92,6 +93,7 @@ public sealed record Brief(DateOnly Day, DateTimeOffset At, IReadOnlyList<BriefS
             ["reminders"] = "reminder reminders",
             ["calendar"] = "calendar meeting meetings appointment appointments schedule day events event",
             ["weather"] = "weather rain forecast",
+            ["news"] = "news headline headlines cbc story stories",
             ["pulls"] = "pull request requests pr prs",
             ["commits"] = "commit commits work yesterday",
             ["changes"] = "uncommitted changes files",
@@ -161,6 +163,8 @@ public sealed record Brief(DateOnly Day, DateTimeOffset At, IReadOnlyList<BriefS
         int cut = s.LastIndexOf(' ', max);
         return s[..(cut > max / 2 ? cut : max)].TrimEnd(',', ' ') + (max > 100 ? "." : "");
     }
+    /// <summary>A headline, cut later than other titles: half of one can say something else.</summary>
+    private static string Sentence(string s) => s.Length <= 140 && s[^1] is '?' or '!' ? s : Short(s, 140);
     private static string Few(IEnumerable<string> items, string between = ", ")
     {
         var all = items.ToList();

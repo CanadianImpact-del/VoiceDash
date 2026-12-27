@@ -8,7 +8,7 @@ folder with the skill's name. The Skills page lists them all, and says what's wr
 
 | Skill | Say | What it does |
 | --- | --- | --- |
-| Morning brief | "give me my brief" | What needs you first, your calendar, the weather and your last working day, in under 45 seconds. Put together without a model |
+| Morning brief | "give me my brief", "what's today's brief" | What needs you first, your calendar, the weather, CBC's top headlines and your last working day, in under a minute. Put together without a model |
 | Standup | "run my standup" | Finished, in progress and blocked, from Git and GitHub |
 | Project status | "how is VoiceDash going" | The branch, uncommitted work, the last build and the next step you noted |
 | Wrap-up | "wrap up my day" | Sums up the day and asks for one priority for tomorrow, which is in the next morning's brief if you keep it |

@@ -836,7 +836,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
             if (!goOn || mine != _sequence) { outcome = " (stopped)"; break; }
             // "open Notepad and type hello": Notepad's window takes a moment.
             if (typesNext && c.Kind == CommandKind.Launch) await Task.Run(() => _desktop.WaitForNewTop(before, TimeSpan.FromSeconds(5)));
-            pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab;
+            pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab
+                or CommandKind.ClickPage;
         }
         if (!_routedOn) LogRoute("parser", clock.Elapsed, string.Join('+', commands.Select(c => c.Kind)) + outcome, started);
     }
@@ -1011,6 +1012,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 if (!await KeyboardStepAsync(w => _keyboard.Type(command.Target!, source, w), said, quiet: enter)) return false;
                 return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", source, w), said);
             case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
+            case CommandKind.ClickPage:
+                if (afterPageChange) await Task.Delay(2500); // the page loads
+                return await KeyboardStepAsync(new PageClicker(_desktop.Page, () => Rules).Prepare(command, source), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
             case CommandKind.MakeWebsite: return MakeWebsite(command.Text);

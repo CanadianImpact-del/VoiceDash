@@ -62,6 +62,11 @@ public enum CommandKind
     NavigateTab,
     /// <summary>Find words on the page (Ctrl+F). Target is the words.</summary>
     FindInPage,
+    /// <summary>
+    /// Click something on the page. Target is its name, Text is "link", "button" or "video", Detail is its position ("1" to "8" or "last").
+    /// Each may be null; all three are when it wasn't said what to click.
+    /// </summary>
+    ClickPage,
     /// <summary>Bring an app's window to the front. Target is the app, or null for "it" (the app opened last).</summary>
     FocusApp,
     /// <summary>Target is "fullscreen", "exit fullscreen", "maximize", "minimize" or "restore"; Text is the app, or null for the window in front.</summary>

@@ -210,6 +210,9 @@ public static class Browser
         return Named(spokenBrowser) is { } kind ? TopBrowserWindow(kind) : null;
     }
 
+    /// <summary>The window of the named browser, or of the one used last.</summary>
+    internal static (IntPtr Hwnd, string Name)? WindowOf(string? spokenBrowser) => FindWindow(spokenBrowser) is var (hwnd, kind) ? (hwnd, kind.Name) : null;
+
     /// <summary>Brings the browser window to the front. Focused is false when Windows didn't allow it.</summary>
     private static (IntPtr Hwnd, Kind Kind, bool Focused)? FocusBrowser(string? spokenBrowser)
     {

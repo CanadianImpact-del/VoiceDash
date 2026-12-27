@@ -30,6 +30,8 @@ public enum PolicyAction
     OpenWebsite,
     /// <summary>Tabs, scrolling and the find bar, in a browser window.</summary>
     BrowserControl,
+    /// <summary>Clicking a link or button on a web page. Text is its name.</summary>
+    ClickPage,
     WindowControl,
     OpenFolder,
     Media,
@@ -55,6 +57,8 @@ public enum PolicyAction
     ReadGitHub,
     ReadCalendar,
     ReadWeather,
+    /// <summary>CBC's headlines, for the brief.</summary>
+    ReadNews,
     /// <summary>Counts of what VoiceDash did.</summary>
     ReadHistory,
     ReadMemory,
@@ -172,6 +176,12 @@ public static partial class ActionPolicy
     [GeneratedRegex(@"^\s*terminal\b|\bterminal\s+(?:input|\d+)\b|\bconsole\s+prompt\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TerminalLabel();
 
+    // Buttons that spend money, send something, delete something or give something away.
+    [GeneratedRegex(@"\b(?:buy|purchase|pay|check\s*out|orders?|donate|bid|book|reserve|transfer|withdraw|send|reply|post|tweet|publish|submit|confirm|merge|deploy" +
+        @"|delete|remove|erase|discard|deactivate|reset|unlink|disconnect|cancel\s+\w+|close\s+(?:my\s+)?account|install|download|allow|authori[sz]e|grant|approve|agree|accept(?!\s+(?:all|cookies|all\s+cookies)$))\b",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex RiskyButton();
+
     [GeneratedRegex(@"^(?:javascript|data|file|vbscript):", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ScriptAddress();
 
@@ -179,6 +189,9 @@ public static partial class ActionPolicy
 
     /// <summary>Is this box for a password, PIN, one-time code or card number, going by what it's called?</summary>
     public static bool IsSecretLabel(string label) => SecretLabel().IsMatch(label) || SecretLabel().IsMatch(IdBreaks().Replace(label, " "));
+
+    /// <summary>Does a button with this name do more than open or show something?</summary>
+    public static bool IsRiskyButton(string name) => RiskyButton().IsMatch(TextNormalizer.Normalize(IdBreaks().Replace(name, " ")));
 
     /// <summary>Would a browser's address bar run this instead of searching for it? Spaces and case don't matter.</summary>
     public static bool IsScriptAddress(string text) =>
@@ -222,6 +235,9 @@ public static partial class ActionPolicy
         PolicyAction.ChangeMemory when r.Source == CommandSource.Skill => Click("This saves something to your memory."),
         PolicyAction.ChangeMemory when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can change what I remember."),
         PolicyAction.MakeWebsite when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can ask for a website."),
+        // A page or a skill could talk a model into it.
+        PolicyAction.ClickPage when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can have me click on a page."),
+        PolicyAction.ClickPage when r.Text is { } button && IsRiskyButton(button) => Click("That could buy, send, change or delete something."),
         PolicyAction.UpdateSelf => Click("This rebuilds and restarts VoiceDash."),
         PolicyAction.CodeApprove => BuildWindow(r.Window) ?? Click("This lets Claude Code go ahead."),
         PolicyAction.CodeReview => BuildWindow(r.Window) ?? PolicyResult.Allowed,
@@ -317,6 +333,7 @@ public static partial class ActionPolicy
         CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NavigateTab or CommandKind.SiteSearch => PolicyAction.OpenWebsite,
         CommandKind.NewTab or CommandKind.CloseTab or CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.FindInPage
             => PolicyAction.BrowserControl,
+        CommandKind.ClickPage => PolicyAction.ClickPage,
         CommandKind.FocusApp or CommandKind.WindowSize => PolicyAction.WindowControl,
         CommandKind.OpenFolder => PolicyAction.OpenFolder,
         CommandKind.StoreSearch => PolicyAction.Launch,

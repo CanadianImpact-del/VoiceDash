@@ -57,6 +57,7 @@
                         <CheckBox x:Name="BriefOn" Content="Have a morning brief ready"/>
                         <Label Content="When: daily, weekdays, or days like mon wed fri, and the time" Target="{Binding ElementName=BriefWhen}" Margin="0,4,0,0"/>
                         <TextBox x:Name="BriefWhen" Width="220" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="BriefNews" Content="Include the top news headlines from CBC" Margin="0,0,0,8"/>
                         <Label Content="Project folders (with Git), one per line" Target="{Binding ElementName=ProjectFolders}"/>
                         <TextBox x:Name="ProjectFolders" AcceptsReturn="True" MinLines="2" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
                         <Label Content="Private calendar link (iCal or .ics)" Target="{Binding ElementName=CalendarBox}" Margin="0,8,0,0"/>

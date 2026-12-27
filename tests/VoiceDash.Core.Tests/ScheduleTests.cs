@@ -139,20 +139,21 @@ public class BriefTests
             new(FactStatus.Found, new WeatherFact("It's 3 degrees and cloudy in Toronto.")),
             new(FactStatus.Found, new GitHubStatus([.. n.Select(i => new WorkflowRun($"app{i}", "CI", "main", "failure", Now, "https://github.com/a/b/actions/runs/1"))], [], [],
                 [.. n.Select(i => new PullRequest("app", i, $"Change {i}", "https://github.com/a/b/pull/1"))])),
-            new(FactStatus.Found, [new RepoActivity("app", "main", 0, 0, ["a.cs"], 1, [new Commit("abc", Now, "Fix the thing")])]), ["Call Sam"]);
+            new(FactStatus.Found, [new RepoActivity("app", "main", 0, 0, ["a.cs"], 1, [new Commit("abc", Now, "Fix the thing")])]), ["Call Sam"],
+            new(FactStatus.Found, [.. n.Select(i => new Headline($"Story {i} is out", $"https://www.cbc.ca/news/{i}"))]));
     }
 
     [Fact]
     public void Whats_to_be_done_comes_first_and_empty_parts_are_left_out()
     {
         var brief = Brief.Build(Facts());
-        Assert.Equal(["ci", "reviews", "reminders", "calendar", "weather", "commits", "changes"], brief.Sections.Select(s => s.Id));
+        Assert.Equal(["ci", "reviews", "reminders", "calendar", "weather", "news", "commits", "changes"], brief.Sections.Select(s => s.Id));
         Assert.Equal("Good morning. 1 build is failing: CI in app1. 1 pull request is waiting for your review: Change 1. Remember: Call Sam. " +
-            "You have 1 thing in your calendar: Meeting 1 at 9 AM. It's 3 degrees and cloudy in Toronto. Last time you made 1 commit in app.", brief.Spoken);
+            "You have 1 thing in your calendar: Meeting 1 at 9 AM. It's 3 degrees and cloudy in Toronto. In the news from CBC: Story 1 is out. Last time you made 1 commit in app.", brief.Spoken);
         Assert.Contains("([open](https://github.com/a/b/pull/1))", brief.Markdown);
         Assert.DoesNotContain("https", brief.Spoken);
 
-        var empty = Brief.Build(new(Day, Now, new(FactStatus.NothingFound, new(Day, [], 0)), Fact<WeatherFact>.Off("No city."), new(FactStatus.NothingFound, new([], [], [], [])), new(FactStatus.NothingFound, []), []));
+        var empty = Brief.Build(new(Day, Now, new(FactStatus.NothingFound, new(Day, [], 0)), Fact<WeatherFact>.Off("No city."), new(FactStatus.NothingFound, new([], [], [], [])), new(FactStatus.NothingFound, []), [], new(FactStatus.NothingFound, [])));
         Assert.Empty(empty.Sections);
         Assert.Equal("Good morning. There's nothing that needs you today.", empty.Spoken);
         Assert.Equal(["No city."], empty.NotSetUp);
@@ -164,9 +165,9 @@ public class BriefTests
         var one = Brief.Build(Facts() with { GitHub = Fact<GitHubStatus>.NotChecked("I couldn't reach GitHub.") });
         Assert.EndsWith("I couldn't reach GitHub.", one.Spoken);
         Assert.DoesNotContain("failing", one.Spoken); // unknown isn't the same as none
-        var all = Brief.Build(new(Day, Now, new(FactStatus.CouldNotCheck, null), new(FactStatus.CouldNotCheck, null), new(FactStatus.CouldNotCheck, null), new(FactStatus.CouldNotCheck, null), []));
-        Assert.Equal(4, all.NotChecked.Count);
-        Assert.Contains("4 things couldn't be checked", all.Spoken);
+        var all = Brief.Build(new(Day, Now, new(FactStatus.CouldNotCheck, null), new(FactStatus.CouldNotCheck, null), new(FactStatus.CouldNotCheck, null), new(FactStatus.CouldNotCheck, null), [], new(FactStatus.CouldNotCheck, null)));
+        Assert.Equal(5, all.NotChecked.Count);
+        Assert.Contains("5 things couldn't be checked", all.Spoken);
         Assert.DoesNotContain("nothing that needs you", all.Spoken);
         Assert.Contains("I couldn't check your calendar.", all.Markdown);
     }
@@ -189,6 +190,17 @@ public class BriefTests
         Assert.StartsWith("Calendar. 9:00 AM to 9:30 AM: Meeting 1", brief.More("my calendar"));
         Assert.Contains("Change 2", brief.More("change 2"));
         Assert.Null(brief.More("the roman empire"));
+    }
+
+    [Fact]
+    public void Reads_three_headlines_and_more_when_asked()
+    {
+        var brief = Brief.Build(Facts() with { News = new(FactStatus.Found, [new("Can it be?", ""), .. Enumerable.Range(1, 9).Select(i => new Headline($"Story {i}", ""))]) });
+        Assert.Contains("In the news from CBC: Can it be? Story 1. Story 2. Last time", brief.Spoken);
+        Assert.StartsWith("News. Can it be?. Story 1.", brief.More("news"));
+        Assert.EndsWith("And 2 more, on the dashboard.", brief.More("the headlines"));
+        var offline = Brief.Build(Facts() with { News = Fact<IReadOnlyList<Headline>>.NotChecked("No news.") });
+        Assert.EndsWith("No news.", offline.Spoken);
     }
 
     [Fact]

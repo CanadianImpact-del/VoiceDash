@@ -53,7 +53,7 @@ public sealed class PolicyRules
 
     /// <summary>Where skills get facts from. In the Restricted profile each is off until the organization lists it in ApprovedCommands.</summary>
     public static readonly IReadOnlySet<PolicyAction> Sources = new HashSet<PolicyAction>
-        { PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar, PolicyAction.ReadWeather, PolicyAction.ReadHistory, PolicyAction.ReadMemory };
+        { PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar, PolicyAction.ReadWeather, PolicyAction.ReadNews, PolicyAction.ReadHistory, PolicyAction.ReadMemory };
 
     /// <summary>What the Restricted profile only has when the organization lists it.</summary>
     private static readonly HashSet<PolicyAction> OnlyWhenListed = [.. Sources, PolicyAction.ChangeMemory];

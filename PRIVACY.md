@@ -30,6 +30,7 @@ The line above the dashboard's panels says what left the PC for the last request
 | Anthropic (Claude) | Up to four of your own notes that fit your question, at most 1,200 characters, shown on screen each time. Up to 20 notes when you ask it to tidy them without the local model | You ask Claude something your notes help with. Never when "Keep memory on this PC" is on |
 | The website itself | A normal request for that page, without your sign-in | You ask about the page |
 | Open-Meteo | A city name | You ask about the weather, or a skill or the morning brief does |
+| CBC | A normal request for its public list of headlines, without anything about you | The morning brief is made, and "Include the top news headlines" is on |
 | Your calendar's provider | A request for your private calendar link | A skill or the morning brief uses your calendar, at most every 10 minutes |
 | GitHub, through your own `gh` | Requests for runs, pull requests and reviews | A skill or the morning brief uses GitHub |
 | The site you name, or DuckDuckGo | Your search words, or what you copied | You ask for a search, or say "search this"; it opens in your browser |
