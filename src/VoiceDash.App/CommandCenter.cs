@@ -8,13 +8,13 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
-public enum MicState { NotAccepted, Listening, PushToTalk, AskingClaude, Heard, Thinking, Speaking, Muted, Unavailable }
+public enum MicState { NotAccepted, Listening, PushToTalk, AskingClaude, FollowUp, Heard, Thinking, Speaking, Muted, Unavailable }
 
 /// <summary>
 /// The app's brain: takes what was heard or typed, decides what it means, acts, and answers out loud and in text.
 /// Runs on the UI thread; events from the microphone and speaker are marshalled onto it.
 /// </summary>
-public sealed class CommandCenter : Observable, IDisposable
+public sealed partial class CommandCenter : Observable, IDisposable
 {
     private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PushToTalkWindow = TimeSpan.FromSeconds(7);
@@ -75,6 +75,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _database = new Database(AppPaths.History, new DatabaseKey(AppPaths.HistoryKey), DatabaseFault);
         _history = new History(_database, settings.HistoryDays);
         _history.ImportRoutingLog(AppPaths.RoutingLog);
+        _alarms = new Alarms(_database);
         _keyboard = new GuardedKeyboard(_desktop.Keyboard, () => Rules.Profile);
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);
@@ -115,11 +116,14 @@ public sealed class CommandCenter : Observable, IDisposable
         _questionTimer = new DispatcherTimer { Interval = QuestionWindow };
         _questionTimer.Tick += (_, _) => QuestionTimeUp();
         _previewTimer.Tick += (_, _) => PreviewTick();
+        _followTimer.Tick += (_, _) => FollowUpTick();
+        _clockTimer.Tick += (_, _) => ClockTick();
 
         ApplySettings();
         if (_listener is not null && !NoticeAccepted) _state = MicState.NotAccepted;
         StartListening();
         _programs.Preload();
+        _ = StartClockAsync();
     }
 
     public bool NoticeAccepted => _settings.NoticeAccepted >= Privacy.NoticeVersion;
@@ -179,7 +183,7 @@ public sealed class CommandCenter : Observable, IDisposable
         MicState.Heard => "HEARD YOU",
         _ => "LISTENING",
     };
-    public bool IsListeningState => State is MicState.Listening or MicState.PushToTalk or MicState.AskingClaude or MicState.Heard;
+    public bool IsListeningState => State is MicState.Listening or MicState.PushToTalk or MicState.AskingClaude or MicState.FollowUp or MicState.Heard;
     public bool IsThinkingState => State == MicState.Thinking;
     public bool IsSpeakingState => State == MicState.Speaking;
     public bool IsMutedState => State is MicState.Muted or MicState.Unavailable or MicState.NotAccepted;
@@ -244,6 +248,9 @@ public sealed class CommandCenter : Observable, IDisposable
     /// <summary>Emergency stop: stops talking at once and turns the microphone off. Unmute to resume.</summary>
     public void EmergencyStop()
     {
+        _answering = false;
+        DropQuestion(_question);
+        EndFollowUp();
         _speaker.StopAll();
         _sequence++; // steps still to come don't run
         CancelApproval("Stopped");
@@ -262,6 +269,7 @@ public sealed class CommandCenter : Observable, IDisposable
         MicState.Listening => Rules.WakeWord ? $"Listening for “{Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
         MicState.PushToTalk => "Listening… say a command",
         MicState.AskingClaude => _windowPrefix.StartsWith("Hey Claude") ? "Listening for your question" : "Go ahead, I'm listening",
+        MicState.FollowUp => _question is null ? $"Anything else? {FollowUpSeconds}" : $"I'm listening for your answer. {FollowUpSeconds}",
         MicState.Heard => $"Heard: “{_heardText}”",
         MicState.Thinking => _askingLocal ? "Thinking…" : "Asking Claude…",
         MicState.Speaking => "Speaking",
@@ -274,6 +282,7 @@ public sealed class CommandCenter : Observable, IDisposable
         MicState.Listening => HotkeyAvailable ? "Or press Ctrl + Alt + Space and talk" : "Say the wake word, or type below",
         MicState.PushToTalk => "No wake word needed for the next few seconds",
         MicState.AskingClaude => "Say it, then pause",
+        MicState.FollowUp => _question is null ? "Ask a follow-up without the wake word, or say “stop”" : "No wake word needed",
         MicState.Speaking => "Mic paused so it doesn’t hear itself",
         MicState.Thinking => "The reply will be spoken as it arrives",
         MicState.NotAccepted => "Press the mic button to turn it on",
@@ -439,11 +448,11 @@ public sealed class CommandCenter : Observable, IDisposable
     private bool InWindow => _windowPrefix.Length > 0;
     private bool _pushToTalk;
     private bool _previewing;
-    private bool Expecting => _pushToTalk || InWindow || _gate.Pending is not null;
+    private bool Expecting => _pushToTalk || InWindow || _gate.Pending is not null || FollowUpOpen;
     private string WakeDisplay => Hearing.WakePrefix(_settings.WakeWord);
 
     private Heard Route(string raw) =>
-        Hearing.Route(raw, new HearingState(_settings.WakeWord, Rules.WakeWord, _gate.Pending is not null, _pushToTalk, _windowPrefix), _parser);
+        Hearing.Route(raw, new HearingState(_settings.WakeWord, Rules.WakeWord, _gate.Pending is not null, _pushToTalk, _windowPrefix, FollowUpOpen, FollowUpOpen && _question is not null), _parser);
 
     private bool Wanted => Listening.ShouldTranscribe(NoticeAccepted, _muted, Rules.WakeWord, Expecting);
 
@@ -489,6 +498,7 @@ public sealed class CommandCenter : Observable, IDisposable
 
         if (raw is null || _muted || _pendingSend is not null || !_listener.InSpeech) return;
         var routed = Route(raw);
+        if (routed.FollowUp && _question is not null && AnswerTo(raw) is null) return;
         if ((routed.Send ?? routed.Window) is { } shown) Draft = shown.TrimEnd('.', ' ') + "…";
     }
 
@@ -498,9 +508,14 @@ public sealed class CommandCenter : Observable, IDisposable
         if (!Wanted) return; // with the wake word off, what's said by the way isn't even turned into words
         var clock = System.Diagnostics.Stopwatch.StartNew();
         string? raw = null;
+        _deciding++;
         try { raw = await Task.Run(() => _whisper.TranscribeAsync(wav, PromptNow(), CancellationToken.None)); }
         catch (Exception ex) { AppPaths.LogError("Transcribing speech", ex); } // native code
+        finally { _deciding--; }
         var routed = raw is null ? default : Route(raw);
+        // Words that aren't an answer to the question asked are nobody's business.
+        if (routed.FollowUp && _question is not null && AnswerTo(raw!) is null)
+            routed = new Heard(null, null, Judged: FollowUp.Judge(raw!, _parser) == FollowUpKind.Close ? FollowUpKind.Close : FollowUpKind.Ignore);
 
         // Speech that wasn't for VoiceDash isn't written down anywhere.
         string Words(string said) => Rules.LogHeardWords ? $"\"{_parser.ForLog(said)}\"" : "for VoiceDash";
@@ -509,14 +524,16 @@ public sealed class CommandCenter : Observable, IDisposable
             : $"ignored {clock.ElapsedMilliseconds,4} ms  {(raw is null ? "no words" : "not addressed to me")}");
 
         if (_muted) { Draft = ""; return; }
+        if (raw is not null && !Transcript.IsPhantom(raw)) CheckMicLevel(wav);
         if (routed.Window is { } prefix) { StartListeningWindow(prefix); return; }
         if (routed.Send is { } text)
         {
             EndQuestion(clearDraft: false);
             EndPushToTalk(keepState: true);
-            SendHeard(text);
+            SendHeard(text, routed.FollowUp);
             return;
         }
+        if (FollowUpOpen) NotAFollowUp(routed.Judged);
         if (_pendingSend is null) Draft = InWindow ? _windowPrefix + "…" : "";
     }
 
@@ -528,6 +545,7 @@ public sealed class CommandCenter : Observable, IDisposable
     {
         if (_listener is null) return;
         if (_speaker.IsSpeaking) _speaker.StopAll();
+        EndFollowUp();
         _windowPrefix = prefix;
         UpdateMic();
         Draft = prefix + "…";
@@ -563,6 +581,7 @@ public sealed class CommandCenter : Observable, IDisposable
             if (downloaded) { _history.Job(JobKind.Download, ok: true); Log.Add(new LogEntry(Who.VoiceDash, "Speech model ready.", spoken: false)); }
             await _listener!.StartAsync();
             _micStarted = State != MicState.Unavailable;
+            CheckMicLevel(null);
             UpdateMic();
             _ = Task.Run(() => _whisper.PreviewAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
         }
@@ -613,8 +632,15 @@ public sealed class CommandCenter : Observable, IDisposable
         }
     }
 
-    private void SendHeard(string text)
+    private bool _pendingFollowUp;
+
+    private void SendHeard(string text, bool followUp)
     {
+        // The window closes, but a question it was opened for still waits for these words.
+        var question = _question;
+        _question = null;
+        EndFollowUp();
+        _question = question;
         _heardText = text;
         if (State != MicState.Speaking) State = MicState.Heard;
 
@@ -622,6 +648,7 @@ public sealed class CommandCenter : Observable, IDisposable
         SendPending();
         Draft = text;
         _pendingSend = text;
+        _pendingFollowUp = followUp;
         _sendTimer.Start();
     }
 
@@ -631,7 +658,7 @@ public sealed class CommandCenter : Observable, IDisposable
         if (_pendingSend is not { } text) return;
         _pendingSend = null;
         Draft = "";
-        Handle(text, fromVoice: true);
+        Handle(text, fromVoice: true, _pendingFollowUp);
     }
 
     public void HandleTyped(string text) => Handle(text, fromVoice: false);
@@ -642,6 +669,7 @@ public sealed class CommandCenter : Observable, IDisposable
         if (!NoticeAccepted) { NoticeRequested?.Invoke(); return; }
         if (_speaker.IsSpeaking) _speaker.StopAll(); // pressing the hotkey interrupts the voice
         if (_muted) ToggleMute();
+        EndFollowUp();
         _pushToTalk = true;
         UpdateMic();
         State = MicState.PushToTalk;
@@ -673,6 +701,8 @@ public sealed class CommandCenter : Observable, IDisposable
         {
             EndQuestion(clearDraft: true);
             EndPushToTalk();
+            DropQuestion(_question);
+            EndFollowUp();
             _previewTimer.Stop();
             if (_pendingSend is null) Draft = "";
         }
@@ -683,8 +713,11 @@ public sealed class CommandCenter : Observable, IDisposable
 
     // ---------- deciding ----------
 
-    private void Handle(string text, bool fromVoice)
+    /// <param name="followUp">Said right after an answer, without the wake word: only questions and harmless things then.</param>
+    private void Handle(string text, bool fromVoice, bool followUp = false)
     {
+        if (!fromVoice) EndFollowUpQuietly();
+        if (_gate.Pending is null && TryAnswer(text, fromVoice)) { _answering = fromVoice; return; }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var commands = _parser.ParseAll(text); // "open Edge and search for..." is several, run in order
         var command = commands[0];
@@ -695,6 +728,7 @@ public sealed class CommandCenter : Observable, IDisposable
             return;
         }
 
+        _answering = fromVoice;
         var said = new LogEntry(Who.You, text.Trim(), spoken: fromVoice);
         Log.Add(said);
         var source = fromVoice ? CommandSource.Voice : CommandSource.Typed;
@@ -729,15 +763,25 @@ public sealed class CommandCenter : Observable, IDisposable
             return;
         }
 
-        _ = RunSequenceAsync(commands, text, said, source, clock);
+        _ = RunSequenceAsync(commands, text, said, source, clock, followUp);
+    }
+
+    /// <summary>Typing something ends the time for a follow-up, but the words may be the answer to a question.</summary>
+    private void EndFollowUpQuietly()
+    {
+        var question = _question;
+        _question = null;
+        EndFollowUp();
+        _question = question;
     }
 
     private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
     private int _sequence; // Stop counts it up, and then no step that was still to come runs
 
     /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
-    private async Task RunSequenceAsync(IReadOnlyList<VoiceCommand> commands, string text, LogEntry said, CommandSource source, System.Diagnostics.Stopwatch clock)
+    private async Task RunSequenceAsync(IReadOnlyList<VoiceCommand> commands, string text, LogEntry said, CommandSource source, System.Diagnostics.Stopwatch clock, bool followUp)
     {
+        InFollowUp.Value = followUp; // for this phrase only: it goes away when this method returns
         int mine = _sequence;
         long started = _event;
         // After opening or switching to a page, later steps wait for it to load ("go to wikipedia and summarize the page").
@@ -868,7 +912,7 @@ public sealed class CommandCenter : Observable, IDisposable
             case RouteKind.Tool:
                 _lastAsked = phrase;
                 ToolOutcome outcome;
-                try { outcome = RunTool(decision.Action!, modelSpeaks: false); }
+                try { outcome = RunTool(decision.Action!, modelSpeaks: false, followUp: InFollowUp.Value); }
                 catch (Exception ex)
                 {
                     AppPaths.LogError($"Tool {decision.Action!.Action}", ex);
@@ -901,11 +945,14 @@ public sealed class CommandCenter : Observable, IDisposable
         // Typing and keys are checked where they happen, against the window that's in front by then.
         var action = ActionPolicy.Of(command);
         if (action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview)
-            && ActionPolicy.Decide(new PolicyRequest(action, source, Text: command.Kind == CommandKind.FindInPage ? command.Target : null, Rules: Rules)) is { Decision: PolicyDecision.Block } blocked)
+            && ActionPolicy.Decide(new PolicyRequest(action, source, Text: command.Kind == CommandKind.FindInPage ? command.Target : null, Rules: Rules,
+                FollowUp: InFollowUp.Value, Harmless: ActionPolicy.HarmlessChange(command))) is { Decision: PolicyDecision.Block } blocked)
         {
             Reply(blocked.Reason);
             return false;
         }
+
+        if (InFollowUp.Value && !ActionPolicy.FineWithoutName(command)) { Reply("Say my name first for that."); return false; }
 
         switch (command.Kind)
         {
@@ -1055,7 +1102,14 @@ public sealed class CommandCenter : Observable, IDisposable
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
             case CommandKind.Weather: _ = WeatherAsync(command.Target, command.Text); break;
             case CommandKind.TokenUsage: _ = TokenUsageAsync(); break;
-            case CommandKind.Spotify: InBrowser(() => _desktop.Spotify(command.Target!, command.Text)); break;
+            case CommandKind.Spotify: _lastInBrowser = Finish(SpotifyOrPlayerAsync(command, text)); break;
+            case CommandKind.Media: _ = MediaAsync(command.Target!); break;
+            case CommandKind.Volume: Reply(ChangeVolume(command.Target!, command.Text).Message); break;
+            case CommandKind.Brightness: Reply(ChangeBrightness(command.Target!, command.Text).Message); break;
+            case CommandKind.Battery: Reply(BatteryText()); break;
+            case CommandKind.LockPc: LockPc(); break;
+            case CommandKind.Timer: TimerCommand(command); break;
+            case CommandKind.Reminder: ReminderCommand(command); break;
         }
     }
 
@@ -1273,6 +1327,7 @@ public sealed class CommandCenter : Observable, IDisposable
             return "held back";
         }
         _lastAsked = said ?? question;
+        bool followUp = InFollowUp.Value;
         if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, CommandSource.Voice, Rules: Rules)) is { Decision: PolicyDecision.Block } off)
         {
             Reply(off.Reason);
@@ -1299,7 +1354,7 @@ public sealed class CommandCenter : Observable, IDisposable
             await (ViaClaudeCode ? _claudeCode : _claude).AskAsync(
                 question,
                 Apps,
-                action => allowActions ? _ui.Invoke(() => RunTool(action)) : ActionsOff,
+                action => allowActions ? _ui.Invoke(() => RunTool(action, followUp: followUp)) : ActionsOff,
                 text => OnUi(() => entry.Text += text),
                 sentence => OnUi(() => _speaker.Say(sentence)),
                 cts.Token,
@@ -1330,6 +1385,7 @@ public sealed class CommandCenter : Observable, IDisposable
             entry.IsPending = false;
             if (ReferenceEquals(_claudeCts, cts)) _claudeCts = null;
             if (State == MicState.Thinking) State = MicState.Listening;
+            if (!_speaker.IsSpeaking) _resumeTimer.Start(); // it may have stopped speaking before the last of the answer came
         }
         return "failed";
     }
@@ -1532,6 +1588,8 @@ public sealed class CommandCenter : Observable, IDisposable
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
+    private static async Task<bool> Finish(Task work) { await work; return true; }
+
     /// <summary>Page questions always go to Claude, never to the local model.</summary>
     private async Task AskAboutPageAsync(string question, string? browser, bool waitForLoad)
     {
@@ -1585,14 +1643,15 @@ public sealed class CommandCenter : Observable, IDisposable
 
     /// <summary>Carries out what a model asked for. The one way in, so every request is checked and every destructive one is confirmed.</summary>
     /// <param name="modelSpeaks">The model puts the result into words itself, as Claude does. When false, VoiceDash says it.</param>
-    private ToolOutcome RunTool(ActionTag requested, bool modelSpeaks = true)
+    private ToolOutcome RunTool(ActionTag requested, bool modelSpeaks = true, bool followUp = false)
     {
         var check = ToolRegistry.Check(requested);
         if (!check.Ok) return new ToolOutcome(check.Error!, IsError: true);
         var action = check.Action!;
         if (ActionPolicy.Of(action) is not { } kind) return new ToolOutcome($"VoiceDash has no rule for {action.Action}, so it won't do it.", IsError: true);
         var source = modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel;
-        var allowed = ActionPolicy.Decide(new PolicyRequest(kind, source, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(kind, source, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules,
+            FollowUp: followUp, Harmless: ActionPolicy.HarmlessChange(action)));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool ok = false;
         try
@@ -1624,6 +1683,8 @@ public sealed class CommandCenter : Observable, IDisposable
             InBrowser(() => _desktop.Spotify(does, playlist));
             return new ToolOutcome("VoiceDash is doing that in Spotify and will say how it went.", Spoken: "");
         }
+
+        if (RunEveryday(action) is { } everyday) return everyday;
 
         // Web actions: Claude's own words already say what's happening, so only failures are spoken.
         (bool Ok, string Message)? web = action.Action switch
@@ -1702,6 +1763,7 @@ public sealed class CommandCenter : Observable, IDisposable
     private void OnSpeakingStarted()
     {
         _resumeTimer.Stop();
+        PauseFollowUp();
         if (_listener is not null) _listener.Paused = true;
         MicLive = false;
         if (State != MicState.Thinking) State = MicState.Speaking;
@@ -1715,10 +1777,12 @@ public sealed class CommandCenter : Observable, IDisposable
         UpdateMic();
         if (State is MicState.Speaking or MicState.Heard)
             State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
+        OpenFollowUp();
     }
 
     public async void TestVoice()
     {
+        _answering = false;
         if (_speaker.NaturalVoiceLoading)
         {
             Log.Add(new LogEntry(Who.VoiceDash, "Getting that voice ready. The sample plays as soon as it's downloaded.", spoken: false));
@@ -1754,6 +1818,8 @@ public sealed class CommandCenter : Observable, IDisposable
         _local.Dispose();
         _wikipedia.Dispose();
         _runningTimer.Stop();
+        _clockTimer.Stop();
+        _followTimer.Stop();
         _listener?.Dispose();
         _speaker.Dispose();
         _whisper.Dispose();

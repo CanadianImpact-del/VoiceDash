@@ -59,6 +59,7 @@ public partial class App : Application
         _center.HideRequested += () => _window.Hide();
         _center.NoticeRequested += ShowNotice;
         _center.ExitRequested += ExitApp;
+        _center.NotificationRequested += (title, text) => _tray?.ShowBalloonTip(8000, title, text.Length > 200 ? text[..200] + "…" : text, Forms.ToolTipIcon.Info);
         _center.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(CommandCenter.MicLive)) ShowMicOnTray(); };
         _window.HiddenToTray += TellAboutTray;
         if (AppPaths.Override is not null)

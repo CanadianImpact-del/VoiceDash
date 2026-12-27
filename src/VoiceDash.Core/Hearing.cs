@@ -2,15 +2,19 @@ namespace VoiceDash.Core;
 
 /// <summary>What a transcript means for VoiceDash: words to send, a listening window to open, or nothing.</summary>
 /// <param name="Window">What the next words belong to, such as "Hey Claude, ".</param>
-public readonly record struct Heard(string? Send, string? Window);
+/// <param name="FollowUp">Said without the wake word right after an answer.</param>
+/// <param name="Judged">What a phrase in that time was taken for.</param>
+public readonly record struct Heard(string? Send, string? Window, bool FollowUp = false, FollowUpKind Judged = FollowUpKind.Ignore);
 
 /// <param name="Answering">A yes or no is awaited.</param>
 /// <param name="PushToTalk">The hotkey was pressed.</param>
 /// <param name="WindowPrefix">Empty when no listening window is open.</param>
-public sealed record HearingState(string WakeWord, bool WakeWordOn, bool Answering, bool PushToTalk, string WindowPrefix)
+/// <param name="FollowUp">VoiceDash just answered, and a follow-up needs no wake word.</param>
+/// <param name="Question">VoiceDash asked something, and the next words are the answer to that.</param>
+public sealed record HearingState(string WakeWord, bool WakeWordOn, bool Answering, bool PushToTalk, string WindowPrefix, bool FollowUp = false, bool Question = false)
 {
     public bool InWindow => WindowPrefix.Length > 0;
-    public bool Expecting => PushToTalk || InWindow || Answering;
+    public bool Expecting => PushToTalk || InWindow || Answering || FollowUp || Question;
 }
 
 /// <summary>
@@ -32,8 +36,10 @@ public static class Hearing
             return rest is null ? new(null, prefix) : new(prefix + rest, null);
         }
         if (Transcript.IsPhantom(raw)) return default;
+        if (state.Question && !state.InWindow && !state.PushToTalk) return new(raw.Trim(), null, FollowUp: true, FollowUpKind.Accept);
         if (state.InWindow) return new(state.WindowPrefix + LowerFirst(raw.Trim()), null); // "Dwayne, what time is it?"
         if (state.PushToTalk || state.Answering) return new(raw.Trim(), null);
+        if (state.FollowUp) return FollowUp.Judge(raw, parser) is var kind && kind == FollowUpKind.Accept ? new(raw.Trim(), null, FollowUp: true, kind) : new(null, null, Judged: kind);
         return default;
     }
 

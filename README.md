@@ -33,10 +33,16 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 - **Browser:** "go to YouTube", "search for pancake recipes", "new tab", "next tab", "scroll down", "find pirates on this page"
 - **Typing:** "type hello", "press tab", "press enter"
 - **Music:** "play my latest playlist", "pause the music", "next song"
+  "pause the video" and "next" work with any player
+- **The PC:** "volume to 40 percent", "mute", "dim the screen", "how much battery is left", "lock my computer"
+- **Timers and reminders:** "set a pasta timer for 12 minutes", "how long is left", "remind me at 4 to call Sam"
 - **Facts:** "what time is it", "what's the weather tomorrow", "summarize this page"
 - **Anything else** goes to Claude, or start with "hey Claude". It needs Claude Code signed in, or an API key.
-- **New features:** "add a feature to set timers" opens Claude Code on the source code, with a plan first. Only in a copy
+- **New features:** "add a feature to rename files" opens Claude Code on the source code, with a plan first. Only in a copy
   built from source.
+
+After a spoken answer you have a few seconds to ask something else without "Dwayne"; a countdown shows how long. "Stop" ends it.
+Doing things (opening, typing, closing...) always needs the word.
 
 ## Safety
 

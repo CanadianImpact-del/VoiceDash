@@ -49,7 +49,7 @@ Each is a key of its own under `VoiceDash`, holding text values with any names.
 | --- | --- |
 | `ApprovedApps` | The apps the Restricted profile may open and close, by full path, for example C:\Windows\System32\notepad.exe. Environment variables work. An app that is started with arguments needs them too: path, a space, arguments. Use ms-windows-store: for Microsoft Store searches and spotify: for Spotify. If you enable this with no entries, no app can be opened. |
 | `ApprovedSites` | The sites the Restricted profile may open, for example example.com, which includes its subdomains. Add duckduckgo.com to allow web searches. This limits what VoiceDash opens; it is not a filter for the browser. |
-| `ApprovedCommands` | The kinds of command the Restricted profile accepts: AskClaude, Launch, CloseApp, OpenWebsite, BrowserControl, WindowControl, OpenFolder, Media. Other entries are ignored. If you do not configure this, all of them are accepted. |
+| `ApprovedCommands` | The kinds of command the Restricted profile accepts: AskClaude, Launch, CloseApp, OpenWebsite, BrowserControl, WindowControl, OpenFolder, Media, Timers, System. Other entries are ignored. If you do not configure this, all of them are accepted. |
 | `BlockedSites` | Sites whose pages are never read or sent to Claude, for example bank.example. Users can add more. If an entry is not a valid site, no page is read at all. |
 
 ## When a value is wrong

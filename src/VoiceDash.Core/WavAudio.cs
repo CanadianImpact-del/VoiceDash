@@ -67,6 +67,25 @@ public static class WavAudio
         return output; // the padding is already zeros (silence)
     }
 
+    /// <summary>
+    /// How loud the speech in a 16-bit mono WAV of ours is, in decibels below the loudest possible. The loud parts count, so
+    /// pauses don't make it look quiet.
+    /// </summary>
+    public static double SpeechLevel(ReadOnlySpan<byte> samples)
+    {
+        const int frame = WhisperRate / 50 * 2;
+        var levels = new List<double>();
+        for (int at = 0; at + frame <= samples.Length; at += frame)
+        {
+            double sum = 0;
+            for (int i = at; i < at + frame; i += 2) { double s = BinaryPrimitives.ReadInt16LittleEndian(samples[i..]) / 32768.0; sum += s * s; }
+            levels.Add(sum / (frame / 2));
+        }
+        if (levels.Count == 0) return double.NegativeInfinity;
+        levels.Sort();
+        return 10 * Math.Log10(Math.Max(1e-12, levels[(int)(levels.Count * 0.85)]));
+    }
+
     /// <summary>Scales a 16-bit PCM WAV's loudness in place (volume 0 to 100). Other formats are left alone.</summary>
     public static void ScaleVolume(byte[] wav, int volume)
     {

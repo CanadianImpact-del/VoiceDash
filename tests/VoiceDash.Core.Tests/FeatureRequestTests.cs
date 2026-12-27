@@ -10,7 +10,7 @@ public class FeatureRequestTests
 
     [Theory]
     [InlineData("Dwayne, do you support setting timers?", "setting timers")]
-    [InlineData("is there a feature to set a timer", "set a timer")]
+    [InlineData("is there a feature to rename a file", "rename a file")]
     [InlineData("are you able to change the volume", "change the volume")]
     [InlineData("can you set reminders yet", "set reminders")]
     [InlineData("do you know how to take a screenshot", "take a screenshot")]

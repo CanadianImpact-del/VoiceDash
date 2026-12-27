@@ -6,6 +6,9 @@ public sealed class AppSettings
 {
     public string WakeWord { get; set; } = "dwayne";
     public bool WakeWordEnabled { get; set; } = true;
+    /// <summary>Listen for a follow-up without the wake word after an answer. Null: on in the Developer profile, off in Restricted.</summary>
+    public bool? FollowUp { get; set; }
+    public int FollowUpSeconds { get; set; } = Core.FollowUp.DefaultSeconds;
     public bool SpeakReplies { get; set; } = true;
     public string? Voice { get; set; }
     public int Rate { get; set; }            // -10 (slow) to 10 (fast)

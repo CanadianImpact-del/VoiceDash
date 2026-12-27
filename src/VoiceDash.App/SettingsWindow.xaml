@@ -20,6 +20,11 @@
                         <TextBox x:Name="WakeWord" Width="220" HorizontalAlignment="Left"/>
                         <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
                                    Text="Ctrl + Alt + Space always works too, without the wake word. Pick a word you don't say often in conversation."/>
+                        <CheckBox x:Name="FollowUpEnabled" Content="After a spoken answer, take a follow-up question without the wake word" Margin="0,12,0,0"/>
+                        <Label Content="For this many seconds (3 to 15)" Target="{Binding ElementName=FollowUpSeconds}" Margin="0,8,0,0"/>
+                        <TextBox x:Name="FollowUpSeconds" Width="80" HorizontalAlignment="Left"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Only questions, pausing, turning the volume down and muting work then. Other people talking in those seconds may be taken for you."/>
                     </StackPanel>
                 </Border>
 

@@ -45,7 +45,7 @@ public sealed class PolicyRules
     public static readonly IReadOnlySet<PolicyAction> RestrictedCommands = new HashSet<PolicyAction>
     {
         PolicyAction.AskClaude, PolicyAction.Launch, PolicyAction.CloseApp, PolicyAction.OpenWebsite, PolicyAction.BrowserControl,
-        PolicyAction.WindowControl, PolicyAction.OpenFolder, PolicyAction.Media,
+        PolicyAction.WindowControl, PolicyAction.OpenFolder, PolicyAction.Media, PolicyAction.Timers, PolicyAction.System,
     };
 
     public PolicyProfile Profile { get; private init; }

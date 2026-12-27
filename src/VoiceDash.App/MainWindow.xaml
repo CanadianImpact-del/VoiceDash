@@ -321,6 +321,11 @@
                                 </StackPanel>
                                 <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusHint}" Style="{StaticResource HudLabel}" FontSize="14"
                                            HorizontalAlignment="Center" Foreground="{StaticResource PaleGreenBrush}" TextTrimming="CharacterEllipsis"/>
+                                <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,4" Visibility="{Binding FollowUpOpen, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding StatusText}" FontFamily="Bahnschrift SemiBold" FontSize="16" Foreground="{StaticResource NeonBrush}" HorizontalAlignment="Center"/>
+                                    <ProgressBar Value="{Binding FollowUpShare, Mode=OneWay}" Maximum="1" Height="6" Margin="40,4" Foreground="{StaticResource NeonBrush}"
+                                                 Background="#0B2A13" BorderThickness="0" AutomationProperties.Name="Time left for a follow-up"/>
+                                </StackPanel>
                                 <local:VoiceWave Level="{Binding Level}" BarBrush="{StaticResource NeonBrush}" Bars="72" Margin="0,6" Effect="{StaticResource Glow}"/>
                             </DockPanel>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">

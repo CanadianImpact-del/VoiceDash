@@ -6,6 +6,7 @@
     <StackPanel Margin="24">
         <TextBlock Text="Before VoiceDash listens" Style="{StaticResource Heading}" FontSize="20" Margin="0,0,0,14"/>
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"><Bold>What it hears.</Bold><Run Text=" "/><Run x:Name="Hears"/></TextBlock>
+        <TextBlock x:Name="AfterAnswer" TextWrapping="Wrap" Margin="0,0,0,10"><Bold>After an answer.</Bold><Run Text=" "/><Run x:Name="Follows"/></TextBlock>
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"><Bold>What stays on this PC.</Bold><Run Text=" "/>Sound is turned into words here, never online, and isn't recorded. VoiceDash keeps a history of what it did, without your words, what it typed or what a page said.</TextBlock>
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"><Bold>What goes to Claude.</Bold><Run Text=" "/>Questions and requests that aren't a known command, and the text of a web page when you ask about it. VoiceDash shows which site it's sending. It takes out things that look like passwords, keys and card numbers, but it can miss some. You can turn Claude off in Settings.</TextBlock>
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"><Bold>Where files are kept.</Bold><Run Text=" "/><Run x:Name="Where"/> Settings has a button that deletes the history and logs.</TextBlock>

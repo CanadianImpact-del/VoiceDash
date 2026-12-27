@@ -6,7 +6,7 @@ namespace VoiceDash.App.Services;
 public static class Privacy
 {
     /// <summary>Goes up when the notice shown at first start says something new, so everybody sees it again.</summary>
-    public const int NoticeVersion = 1;
+    public const int NoticeVersion = 2;
 
     /// <summary>The filter everything passes before it goes to Claude or into a file.</summary>
     public static SecretFilter Filter { get; private set; } = new();

@@ -42,6 +42,10 @@ public enum PolicyAction
     CodeReview,
     StartFeatureBuild,
     UpdateSelf,
+    /// <summary>Setting and cancelling timers and reminders.</summary>
+    Timers,
+    /// <summary>Screen brightness, and locking the PC.</summary>
+    System,
 }
 
 /// <summary>A window as Windows describes it.</summary>
@@ -70,6 +74,8 @@ public sealed record FieldInfo(FieldKind Kind, string Label = "", string Value =
 /// <param name="Rules">The user's choices and the organization's policy.</param>
 /// <param name="App">For opening or closing an app: its <see cref="PolicyRules.AppKey"/>, once it's known.</param>
 /// <param name="Site">For opening a page: its address, once it's known.</param>
+/// <param name="FollowUp">Said, or asked for by a model, right after an answer, without the wake word.</param>
+/// <param name="Harmless">For a follow-up: one of the few things that are fine then although they change something.</param>
 public sealed record PolicyRequest(
     PolicyAction Action,
     CommandSource Source,
@@ -80,7 +86,9 @@ public sealed record PolicyRequest(
     PolicyProfile Profile = PolicyProfile.Developer,
     PolicyRules? Rules = null,
     string? App = null,
-    Uri? Site = null)
+    Uri? Site = null,
+    bool FollowUp = false,
+    bool Harmless = false)
 {
     /// <summary>The rules' profile when there are rules.</summary>
     public PolicyProfile Profile { get; } = Rules?.Profile ?? Profile;
@@ -161,6 +169,8 @@ public static partial class ActionPolicy
     /// <summary>What the settings or the organization turned off, in either profile.</summary>
     private static PolicyResult? Forbidden(PolicyRequest r) => r switch
     {
+        // Without the wake word nobody can tell who was meant, so nothing that acts.
+        { FollowUp: true, Harmless: false, Action: not (PolicyAction.Inform or PolicyAction.AskClaude) } => Block("Say my name first for that."),
         { Rules.Claude: false, Action: PolicyAction.AskClaude or PolicyAction.ReadPage } =>
             Block(r.Rules.Managed(PolicyRules.AllowClaude) || r.Profile == PolicyProfile.Restricted ? "Asking Claude is turned off on this PC." : "Asking Claude is turned off in Settings."),
         { Rules.Pages: false, Action: PolicyAction.ReadPage } => Block("Your organization's list of blocked sites can't be read, so I don't read pages."),
@@ -267,7 +277,12 @@ public static partial class ActionPolicy
         CommandKind.FocusApp or CommandKind.WindowSize => PolicyAction.WindowControl,
         CommandKind.OpenFolder => PolicyAction.OpenFolder,
         CommandKind.StoreSearch => PolicyAction.Launch,
-        CommandKind.Spotify => PolicyAction.Media,
+        CommandKind.Volume when c.Target == "level" => PolicyAction.Inform,
+        CommandKind.Spotify or CommandKind.Media or CommandKind.Volume => PolicyAction.Media,
+        CommandKind.Timer when c.Target == "left" => PolicyAction.Inform,
+        CommandKind.Reminder when c.Target == "list" => PolicyAction.Inform,
+        CommandKind.Timer or CommandKind.Reminder => PolicyAction.Timers,
+        CommandKind.Brightness or CommandKind.LockPc => PolicyAction.System,
         CommandKind.TypeText => PolicyAction.TypeText,
         CommandKind.PressKey => c.Target == "enter" ? PolicyAction.PressEnter : PolicyAction.PressKey,
         CommandKind.CodeWindow => c.Target is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove,
@@ -275,9 +290,20 @@ public static partial class ActionPolicy
         CommandKind.UpdateSelf => PolicyAction.UpdateSelf,
         CommandKind.None or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.NewConversation or CommandKind.Confirm
             or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.Weather or CommandKind.RecentDownloads
-            or CommandKind.FeatureCheck or CommandKind.TokenUsage => PolicyAction.Inform,
+            or CommandKind.FeatureCheck or CommandKind.TokenUsage or CommandKind.Battery => PolicyAction.Inform,
         _ => throw new ArgumentOutOfRangeException(nameof(c), c.Kind, "No policy for this command."),
     };
+
+    /// <summary>
+    /// May this be said right after an answer, without the wake word? Questions and what only says something, and pausing,
+    /// turning the volume down and muting.
+    /// </summary>
+    public static bool FineWithoutName(VoiceCommand c) => HarmlessChange(c) || Of(c) == PolicyAction.AskClaude
+        || Of(c) == PolicyAction.Inform && c.Kind is not (CommandKind.NewConversation or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.FeatureCheck);
+
+    public static bool HarmlessChange(VoiceCommand c) => c is { Kind: CommandKind.Spotify or CommandKind.Media, Target: "pause" } or { Kind: CommandKind.Volume, Target: "down" or "mute" };
+
+    public static bool HarmlessChange(ActionTag tag) => (tag.Action, tag.Target) is ("spotify" or "media", "pause") or ("volume", "down" or "mute");
 
     /// <summary>The same for something a model asks for. Null for a tool without a policy, which must not run.</summary>
     public static PolicyAction? Of(ActionTag tool) => tool.Action switch
@@ -288,7 +314,10 @@ public static partial class ActionPolicy
         "new_tab" or "close_tab" or "switch_tab" or "scroll" or "find_in_page" => PolicyAction.BrowserControl,
         "focus_app" or "fullscreen" or "exit_fullscreen" or "maximize" or "minimize" => PolicyAction.WindowControl,
         "open_folder" => PolicyAction.OpenFolder,
-        "spotify" => PolicyAction.Media,
+        "spotify" or "media" or "volume" => PolicyAction.Media,
+        "timer" or "reminder" => PolicyAction.Timers,
+        "brightness" or "lock_pc" => PolicyAction.System,
+        "battery" => PolicyAction.Inform,
         "offer_feature" => PolicyAction.StartFeatureBuild,
         _ => null,
     };

@@ -12,6 +12,10 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - Settings for what VoiceDash may do: a Restricted profile, blocked sites, Windows Hello for approvals, how long the history
   is kept, and "Delete my data".
 - Machine policy for organizations, with ADMX templates. See `docs/policy.md`.
+- After a spoken answer you can ask a follow-up without the wake word for a few seconds. Only questions, pausing, turning the
+  volume down and muting work then. The notice at the first start explains it, so it's shown again.
+- Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
+- VoiceDash says once when the microphone is muted, turned down or very quiet. It never changes it.
 - A history of what VoiceDash did, without your words, in `history.db`. It replaces `routing.log`. The file is encrypted, and
   one from an earlier version is moved across.
 

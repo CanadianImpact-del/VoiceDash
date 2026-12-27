@@ -49,7 +49,7 @@ public class SpotifyTests
     [InlineData("next tab", CommandKind.SwitchTab)]
     [InlineData("play cats on youtube", CommandKind.AskClaude)]
     [InlineData("play the workout playlist on youtube", CommandKind.AskClaude)]
-    [InlineData("pause the video", CommandKind.AskClaude)]
+    [InlineData("pause the video", CommandKind.Media)]
     [InlineData("what is a playlist", CommandKind.AskClaude)]
     [InlineData("search for workout playlist", CommandKind.Search)]
     [InlineData("search for plug and play", CommandKind.Search)]

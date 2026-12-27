@@ -11,6 +11,7 @@ public partial class SettingsWindow : Window
     private readonly CommandCenter _center;
     private readonly AutoStartManager _autoStart;
     private bool _removeKey;
+    private readonly bool _followUpShown;
 
     public SettingsWindow(AppSettings settings, CommandCenter center, AutoStartManager autoStart)
     {
@@ -20,6 +21,9 @@ public partial class SettingsWindow : Window
         _autoStart = autoStart;
 
         WakeWord.Text = settings.WakeWord;
+        FollowUpEnabled.IsChecked = _followUpShown = center.FollowUpOn;
+        FollowUpEnabled.IsEnabled = Policies.Current.MayWakeWord;
+        FollowUpSeconds.Text = settings.FollowUpSeconds.ToString();
         SpeakReplies.IsChecked = settings.SpeakReplies;
         VoiceBox.ItemsSource = center.Voices;
         VoiceBox.SelectedItem = settings.Voice is not null && center.Voices.Contains(settings.Voice) ? settings.Voice : center.Voices.FirstOrDefault();
@@ -201,6 +205,13 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (!int.TryParse(FollowUpSeconds.Text.Trim(), out var seconds) || seconds is < FollowUp.FewestSeconds or > FollowUp.MostSeconds)
+        {
+            MessageBox.Show(this, $"The seconds for a follow-up must be a number from {FollowUp.FewestSeconds} to {FollowUp.MostSeconds}.", "Listening",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         var (llama, model) = (LocalModelServer.CleanPath(LlamaPath.Text), LocalModelServer.CleanPath(ModelPath.Text));
         if (LocalEnabled.IsChecked == true && LocalModelServer.PathProblem(llama, model) is { } problem)
         {
@@ -242,6 +253,8 @@ public partial class SettingsWindow : Window
 
         _settings.WakeWord = wake;
         if (WakeEnabled.IsEnabled) _settings.WakeWordEnabled = WakeEnabled.IsChecked == true;
+        if (FollowUpEnabled.IsChecked == true != _followUpShown) _settings.FollowUp = !_followUpShown; // otherwise it goes on following the profile
+        _settings.FollowUpSeconds = seconds;
         _settings.SpeakReplies = SpeakReplies.IsChecked == true;
         _settings.Voice = VoiceBox.SelectedItem as string;
         _settings.Rate = (int)RateSlider.Value;

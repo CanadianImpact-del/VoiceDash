@@ -62,8 +62,35 @@ internal sealed class FakeSpeaker : ISpeaker
     public void Configure(string? voice, int rate, int volume) { }
     public Task WaitUntilReadyAsync() => Task.CompletedTask;
     public void Say(string? text) => Said.Add(text ?? "");
+    /// <summary>Everything said so far was spoken out loud, from beginning to end.</summary>
+    public void Speak() { IsSpeaking = true; Started?.Invoke(); IsSpeaking = false; Finished?.Invoke(); }
     public void StopAll() => Stops++;
     public void Dispose() { }
+}
+
+/// <summary>The PC's own controls, as numbers.</summary>
+internal sealed class FakeWindows : IWindowsControls
+{
+    public List<string> Did { get; } = [];
+    public (int Percent, bool Muted)? Sound = (50, false), Mic = (80, false);
+    public int? Light = 60;
+    public BatteryLevel? Charge = new(80, false, 95);
+    public (bool Ok, string Player)? Player = (true, "player");
+    public bool Elsewhere;
+    public bool Locked { get; set; }
+    public bool DoNotDisturb { get; set; }
+    public bool MicUsedByOtherApp { get; set; }
+    public (int Percent, bool Muted)? Volume() => Sound;
+    public bool SetVolume(int percent) { Sound = (percent, false); return true; }
+    public bool Mute(bool on) { Sound = (Sound!.Value.Percent, on); return true; }
+    public Task<(bool Ok, string Player)?> MediaAsync(string action) { Did.Add("media " + action); return Task.FromResult(Player); }
+    public Task<bool> PlayingElsewhereAsync() => Task.FromResult(Elsewhere);
+    public int? Brightness() => Light;
+    public bool SetBrightness(int percent) { Light = percent; return true; }
+    public BatteryLevel? Battery() => Charge;
+    public bool Lock() { Did.Add("lock"); return true; }
+    public (int Percent, bool Muted)? MicLevel() => Mic;
+    public void Chime() => Did.Add("chime");
 }
 
 /// <summary>What's "said" is passed along as text instead of sound; <see cref="FakeTranscriber"/> reads it back.</summary>
@@ -260,6 +287,7 @@ internal sealed class Rig : IDisposable
     public FakeFeatures Features { get; } = new();
     public FakeUpdates Updates { get; } = new();
     public FakeClock Clock { get; } = new();
+    public FakeWindows Windows { get; } = new();
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
     public string? HelloProblem;
@@ -320,6 +348,7 @@ internal sealed class Rig : IDisposable
         Updates = Updates,
         Pages = Pages,
         Clock = Clock,
+        Windows = Windows,
         SendDelay = TimeSpan.FromMilliseconds(20),
         Weather = (city, _, _) => Weather(city),
         Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },
@@ -346,6 +375,9 @@ internal sealed class Rig : IDisposable
     /// <summary>Says something, and waits until it's handled. (The words show for a moment before they count.)</summary>
     public async Task Say(string text) { Mic.Say(text); await Idle(200); }
 
+    /// <summary>Lets VoiceDash's voice finish, and waits for the pause after it.</summary>
+    public async Task Spoken() { Speaker.Speak(); await Idle(600); }
+
     public IEnumerable<string> Texts => Center.Log.Select(e => e.Text);
     public string Last => Center.Log.LastOrDefault()?.Text ?? "";
     public LogEntry? Card => Center.Log.LastOrDefault(e => e.AwaitingClick);
@@ -359,7 +391,7 @@ internal sealed class Rig : IDisposable
     }
 
     /// <summary>Everything that would have changed something outside VoiceDash.</summary>
-    public IEnumerable<string> Actions => Desktop.Did.Concat(Programs.Did).Concat(Features.Did);
+    public IEnumerable<string> Actions => Desktop.Did.Concat(Programs.Did).Concat(Features.Did).Concat(Windows.Did);
 
     public void Dispose() { Center?.Dispose(); Policies.Source = () => new NoPolicy(); }
 }

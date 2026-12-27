@@ -82,11 +82,25 @@ public enum CommandKind
     TokenUsage,
     /// <summary>Control Spotify: Target is "play", "pause", "next", "previous" or "playlist" (Text is its name, or null for the last one played).</summary>
     Spotify,
+    /// <summary>Target is "up", "down", "mute", "unmute", "level" (say it) or "set" (Text is the percentage).</summary>
+    Volume,
+    /// <summary>Whatever is playing, in any app. Target is "play", "pause", "next" or "previous".</summary>
+    Media,
+    /// <summary>Target is "up", "down" or "set" (Text is the percentage).</summary>
+    Brightness,
+    /// <summary>Say how full the battery is.</summary>
+    Battery,
+    LockPc,
+    /// <summary>Target is "start" (Text is the seconds, or null when none were said; Detail is the name), "left", "cancel" (Text is the name) or "cancel all".</summary>
+    Timer,
+    /// <summary>Target is "add" (Text is what about, Detail is the time as said; either can be missing), "list", "cancel" (Text is what about) or "cancel all".</summary>
+    Reminder,
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>
 /// <param name="Browser">For web commands: the browser named ("search for X in Chrome"), or null for the one in use.</param>
-public sealed record VoiceCommand(CommandKind Kind, string? Target = null, string? Text = null, string? Browser = null)
+/// <param name="Detail">A second value, for the few commands that take one.</param>
+public sealed record VoiceCommand(CommandKind Kind, string? Target = null, string? Text = null, string? Browser = null, string? Detail = null)
 {
     public static readonly VoiceCommand Nothing = new(CommandKind.None);
 }

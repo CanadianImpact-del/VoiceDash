@@ -29,7 +29,7 @@
       <string id="ApprovedSites">Approved sites (Restricted profile)</string>
       <string id="ApprovedSites_Help">The sites the Restricted profile may open, for example example.com, which includes its subdomains. Add duckduckgo.com to allow web searches. This limits what VoiceDash opens; it is not a filter for the browser.</string>
       <string id="ApprovedCommands">Approved commands (Restricted profile)</string>
-      <string id="ApprovedCommands_Help">The kinds of command the Restricted profile accepts: AskClaude, Launch, CloseApp, OpenWebsite, BrowserControl, WindowControl, OpenFolder, Media. Other entries are ignored. If you do not configure this, all of them are accepted.</string>
+      <string id="ApprovedCommands_Help">The kinds of command the Restricted profile accepts: AskClaude, Launch, CloseApp, OpenWebsite, BrowserControl, WindowControl, OpenFolder, Media, Timers, System. Other entries are ignored. If you do not configure this, all of them are accepted.</string>
       <string id="BlockedSites">Blocked sites</string>
       <string id="BlockedSites_Help">Sites whose pages are never read or sent to Claude, for example bank.example. Users can add more. If an entry is not a valid site, no page is read at all.</string>
     </stringTable>

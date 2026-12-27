@@ -415,6 +415,7 @@ public sealed class CommandParser
         if (FeatureAsk.Match(text) is { Success: true } ask)
             return new VoiceCommand(CommandKind.FeatureRequest, ask.Groups["x"].Value.Trim());
         if (TrySpotify(text) is { } music) return music;
+        if (EverydayCommands.Parse(text, original) is { } everyday) return everyday;
         if (TryEverydayExtras(text) is { } extra) return extra;
         if (TypePhrase.Match(original) is { Success: true } typed)
         {
@@ -570,7 +571,8 @@ public sealed class CommandParser
         var whole = Parse(transcript);
         if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText
             or CommandKind.FeatureCheck or CommandKind.FeatureRequest or CommandKind.CodeWindow or CommandKind.StoreSearch or CommandKind.WindowSize
-            or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads or CommandKind.Spotify) return [whole];
+            or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads or CommandKind.Spotify
+            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder) return [whole];
 
         var clauses = new List<string>();
         string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back

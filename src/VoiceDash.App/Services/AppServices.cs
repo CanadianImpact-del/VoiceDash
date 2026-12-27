@@ -129,6 +129,7 @@ public sealed class AppServices
     public IFeatures Features { get; init; } = new RealFeatures();
     public IUpdates Updates { get; init; } = new PublishedReleases();
     public PageFetcher Pages { get; init; } = new();
+    public IWindowsControls Windows { get; init; } = new WindowsControls();
     public TimeProvider Clock { get; init; } = TimeProvider.System;
     /// <summary>How long the final words show before they're carried out.</summary>
     public TimeSpan SendDelay { get; init; } = TimeSpan.FromMilliseconds(700);

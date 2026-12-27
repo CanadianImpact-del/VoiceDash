@@ -8,6 +8,10 @@ What VoiceDash hears, keeps and sends. It has no accounts, no ads and no usage r
 - After that VoiceDash listens for its wake word, so **it hears everyone in the room**. Tell them. You can turn the wake word
   off in Settings; then it only listens after Ctrl + Alt + Space or the talk button, or while it waits for your answer.
 - Sound becomes words on your PC. It's never sent anywhere and never saved.
+- For 8 seconds after a spoken answer (3 to 15 in Settings) it also takes a question without the wake word, with a countdown
+  on screen. **Other people talking then can be taken for you, and what sounds like a question can go to Claude.** Anything
+  that doesn't look like a question or a harmless command is dropped, unwritten. Off in the Restricted profile, while another
+  app uses the microphone, and whenever you turn it off in Settings.
 - A phrase that isn't for VoiceDash is dropped after it was turned into words. With the wake word off it isn't even turned
   into words.
 - A MIC ON sign and a red dot on the tray icon show when it's listening. While it's muted, Windows can still show the

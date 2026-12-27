@@ -87,7 +87,19 @@ public static class ToolRegistry
             new("words", "The words to search for.")),
         new("spotify", "spotify", "Controls the Spotify app. It can't find songs or artists by name.", ToolRisk.Act,
             new("play", "play, pause, next, previous, latest playlist, or the name of a playlist in the user's library.")),
-        new("offer_feature", "feature", "Offers to have a missing feature built, for something on the PC that VoiceDash can't do yet (a timer, the volume, email...).", ToolRisk.Act,
+        new("media", "media", "Controls whatever is playing in any app or browser, such as a video or podcast.", ToolRisk.Act,
+            new("pause", "play, pause, next or previous.", Allowed: ["play", "pause", "next", "previous"])),
+        new("volume", "volume", "Changes the PC's volume.", ToolRisk.Act,
+            new("down", "up, down, mute, unmute, or a number from 0 to 100.")),
+        new("brightness", "brightness", "Changes the screen's brightness.", ToolRisk.Act,
+            new("down", "up, down, or a number from 0 to 100.")),
+        new("battery", "battery", "Says how full the battery is.", ToolRisk.Read),
+        new("lock_pc", "lock", "Locks the PC.", ToolRisk.Act),
+        new("timer", "timer", "Starts a timer.", ToolRisk.Act,
+            new("10 minutes", "10 minutes, or with a name: 10 minutes for the pasta.")),
+        new("reminder", "reminder", "Sets a reminder. VoiceDash repeats the time back.", ToolRisk.Act,
+            new("tomorrow at 4 pm to call Sam", "tomorrow at 4 pm to call Sam: the time first, then what it's about.")),
+        new("offer_feature", "feature", "Offers to have a missing feature built, for something on the PC that VoiceDash can't do yet (sending email, renaming files...).", ToolRisk.Act,
             new("a short description of the feature", "A short description of the feature.")),
     ];
 
@@ -172,12 +184,15 @@ public static class ToolRegistry
         if (target.Any(char.IsControl)) return ToolCheck.Refused("The target must be a single line of text.");
         if (target.Length > 0 && tool.Target!.Allowed is { } allowed && !allowed.Contains(target))
             return ToolCheck.Refused($"The target must be one of: {string.Join(", ", allowed)}.");
+        if (tool.Name is "volume" or "brightness" && target is not ("up" or "down") && !(tool.Name == "volume" && target is "mute" or "unmute") && EverydayCommands.Percent(target) is null)
+            return ToolCheck.Refused($"The target must be {tool.Target!.Description}");
         return new ToolCheck(tool, new ActionTag(tool.Name, target, tool.TakesBrowser ? action.Browser : null), null);
     }
 
     private static string Tidy(ToolDefinition tool, string target) => tool.Name switch
     {
         "scroll" => target.ToLowerInvariant() switch { "end" => "bottom", var s => s },
+        "volume" or "brightness" => target.ToLowerInvariant() is "up" or "down" or "mute" or "unmute" ? target.ToLowerInvariant() : EverydayCommands.Percent(target) ?? target,
         "switch_tab" => target.ToLowerInvariant() switch { "back" => "previous", "first" => "1", var s => s },
         _ => target,
     };
