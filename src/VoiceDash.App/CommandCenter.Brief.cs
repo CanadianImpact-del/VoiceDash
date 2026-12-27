@@ -76,7 +76,7 @@ public sealed partial class CommandCenter
     private async Task<Brief> PrepareBriefAsync()
     {
         _preparing = true;
-        Raise(nameof(RunningSkill));
+        Raise(nameof(RunningNow));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -101,10 +101,11 @@ public sealed partial class CommandCenter
             catch (MemoryException ex) { AppPaths.LogError("Saving the brief", ex); }
             _history.SkillRun(BriefName, planned: _runningPlanned, new SkillResult(SkillOutcome.Done, "", null, 0, clock.Elapsed));
             Raise(nameof(TodaysBrief));
+            BriefHandled(brief);
             _ = RefreshSkillsAsync();
             return brief;
         }
-        finally { _preparing = false; Raise(nameof(RunningSkill)); }
+        finally { _preparing = false; Raise(nameof(RunningNow)); }
     }
 
     /// <summary>Offers a brief that's ready once somebody is there and nothing is going on. What's in it isn't said unasked.</summary>

@@ -233,6 +233,8 @@ public sealed class GitSource(ICommandRunner run)
 /// <summary>Failed workflow runs and pull requests, through the owner's own signed-in gh. Only a few fixed calls, and all of them only read.</summary>
 public sealed class GitHubSource(ICommandRunner run, GitSource git)
 {
+    public const string Missing = "GitHub's program gh isn't installed, so GitHub wasn't checked.";
+
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(12);
     private static readonly Dictionary<string, string?> Environment = new()
     { ["GH_PROMPT_DISABLED"] = "1", ["GH_NO_UPDATE_NOTIFIER"] = "1", ["NO_COLOR"] = "1", ["GH_PAGER"] = "cat", ["GH_DEBUG"] = null, ["GH_HOST"] = null, ["GH_REPO"] = null };
@@ -242,7 +244,7 @@ public sealed class GitHubSource(ICommandRunner run, GitSource git)
     public async Task<Fact<GitHubStatus>> StatusAsync(IReadOnlyList<string> folders, string project, CancellationToken ct)
     {
         var user = await Gh(ct, "api", "user", "--jq", ".login");
-        if (user is null) return Fact<GitHubStatus>.NotChecked("GitHub's program gh isn't installed, so GitHub wasn't checked.");
+        if (user is null) return Fact<GitHubStatus>.NotChecked(Missing);
         if (user.TimedOut) return Fact<GitHubStatus>.NotChecked("GitHub didn't answer.");
         if (user.ExitCode != 0)
             return Fact<GitHubStatus>.NotChecked(user.ExitCode == 4 || user.Errors.Contains("auth login", StringComparison.OrdinalIgnoreCase) || user.Errors.Contains("401", StringComparison.Ordinal)

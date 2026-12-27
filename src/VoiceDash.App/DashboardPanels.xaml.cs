@@ -1,0 +1,51 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using VoiceDash.Core;
+
+namespace VoiceDash.App;
+
+/// <summary>Four small panels under the command center: today's brief, timers and reminders, skills, and memory.</summary>
+public partial class DashboardPanels : UserControl
+{
+    public DashboardPanels()
+    {
+        InitializeComponent();
+        IsVisibleChanged += (_, _) => { if (IsVisible && Center is { } center) { _ = center.RefreshSkillsAsync(); _ = center.RefreshMemoryAsync(About.Text); } };
+    }
+
+    private CommandCenter? Center => DataContext as CommandCenter;
+
+    /// <summary>Called every second while the window shows, for the time that's left.</summary>
+    public void Tick()
+    {
+        if (Center is not { ShowTimersPanel: true } center) return;
+        var coming = center.Upcoming;
+        if (TimerList.ItemsSource is not IReadOnlyList<ComingUp> now || !now.SequenceEqual(coming)) TimerList.ItemsSource = coming;
+        NoTimers.Visibility = coming.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Hide_Click(object sender, RoutedEventArgs e) => Center?.ShowPanel((string)((Button)sender).Tag, false);
+
+    private void Panels_Click(object sender, RoutedEventArgs e)
+    {
+        if (Center is not { } center) return;
+        var menu = new ContextMenu { PlacementTarget = PanelsButton };
+        foreach (var (id, title) in CommandCenter.Panels)
+        {
+            var item = new MenuItem { Header = title, IsCheckable = true, IsChecked = center.Shows(id) };
+            item.Click += (_, _) => center.ShowPanel(id, item.IsChecked);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void Read_Click(object sender, RoutedEventArgs e) => Center?.HandleTyped("give me my brief");
+    private void About_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = Center?.RefreshMemoryAsync(About.Text); }
+    private void Open_Click(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is BriefLine line) Center?.OpenLink(line.Link); }
+
+    private void Run_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is SkillRow row) _ = Center?.RunSkillAsync(row.Skill, "", CommandSource.Typed);
+    }
+}

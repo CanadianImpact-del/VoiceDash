@@ -10,6 +10,9 @@ namespace VoiceDash.App.Services;
 /// </summary>
 public static class WeatherService
 {
+    /// <summary>Follows today's weather when it was asked for by itself.</summary>
+    public const string Tip = " Say “weather tomorrow” or “weather this week” for more.";
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     static WeatherService() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("VoiceDash/1.0");
@@ -58,7 +61,7 @@ public static class WeatherService
             if (Math.Abs(feels - temp) >= 3) now += $", feeling like {WeatherText.Round(feels)}";
             now += $". Today's high is {WeatherText.Round(today.High)} and the low is {WeatherText.Round(today.Low)}";
             if (today.RainChance is >= 30) now += $", with a {today.RainChance} percent chance of {(code is >= 71 and <= 77 or 85 or 86 ? "snow" : "rain")}";
-            now += ". Say “weather tomorrow” or “weather this week” for more.";
+            now += "." + Tip;
         }
         return WeatherText.Report(name, when, days, now);
     }

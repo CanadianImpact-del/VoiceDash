@@ -43,7 +43,7 @@
 
             <!-- ================= TOP BAR ================= -->
             <Border Style="{StaticResource HudPanel}" Padding="14,8" Margin="0,0,0,10">
-                <DockPanel LastChildFill="False">
+                <DockPanel>
                     <!-- Emblem, name, date and time -->
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                         <Grid Width="52" Height="52">
@@ -92,7 +92,8 @@
                     </StackPanel>
 
                     <!-- Tabs, in the middle -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="40,0,0,0">
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="30,0,14,0">
+                    <StackPanel Orientation="Horizontal">
                         <RadioButton x:Name="CommandTab" Content="COMMAND CENTER" GroupName="Tabs" Style="{StaticResource HudTab}" IsChecked="True" Checked="Tab_Checked"/>
                         <RadioButton x:Name="AppsTab" Content="APPS" GroupName="Tabs" Style="{StaticResource HudTab}" Checked="Tab_Checked"/>
                         <RadioButton x:Name="SkillsTab" Content="SKILLS" GroupName="Tabs" Style="{StaticResource HudTab}" Checked="Tab_Checked"/>
@@ -100,17 +101,24 @@
                         <RadioButton x:Name="HistoryTab" Content="HISTORY" GroupName="Tabs" Style="{StaticResource HudTab}" Checked="Tab_Checked"/>
                         <RadioButton x:Name="SettingsTab" Content="SETTINGS" GroupName="Tabs" Style="{StaticResource HudTab}" Checked="Tab_Checked"/>
                     </StackPanel>
+                    </Viewbox>
                 </DockPanel>
             </Border>
 
             <!-- ================= COMMAND CENTER ================= -->
             <Grid x:Name="CommandView" Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="300"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="380"/>
                     <ColumnDefinition Width="250"/>
                 </Grid.ColumnDefinitions>
+
+                <local:DashboardPanels x:Name="PanelRow" Grid.Row="1" Grid.ColumnSpan="4"/>
 
                 <!-- Left: system -->
                 <DockPanel Margin="0,0,10,0">
@@ -273,7 +281,8 @@
                             </Viewbox>
 
                             <!-- Readouts, over the left of the panel -->
-                            <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Width="236">
+                            <ScrollViewer HorizontalAlignment="Left" Width="240" Margin="0,0,0,22" VerticalScrollBarVisibility="Hidden">
+                            <StackPanel Width="236" HorizontalAlignment="Left">
                                 <TextBlock Text="VOICE SYSTEMS" FontFamily="Bahnschrift SemiBold" FontSize="22" Foreground="#E8FFE4"/>
                                 <TextBlock Text="DIAGNOSTICS" Style="{StaticResource HudLabel}" Foreground="{StaticResource EmeraldBrush}" Margin="0,0,0,14"/>
                                 <ItemsControl x:Name="Readouts">
@@ -297,6 +306,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
+                            </ScrollViewer>
                             <TextBlock VerticalAlignment="Bottom" HorizontalAlignment="Left" Style="{StaticResource HudLabel}">
                                 STATUS <Run Text="ONLINE" Foreground="{StaticResource NeonBrush}"/>
                             </TextBlock>

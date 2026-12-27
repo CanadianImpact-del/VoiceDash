@@ -76,6 +76,7 @@ public partial class MainWindow : Window
         var now = DateTime.Now;
         DateText.Text = now.ToString("dddd, MMMM d, yyyy").ToUpperInvariant();
         ClockText.Text = now.ToString("h:mm:ss tt");
+        if (CommandView.IsVisible) PanelRow.Tick();
         if (_ticks++ % 3 == 0) RefreshReadouts();
     }
 

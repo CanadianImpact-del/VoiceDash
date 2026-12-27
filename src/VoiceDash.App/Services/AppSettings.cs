@@ -11,6 +11,8 @@ public sealed class AppSettings
     public int FollowUpSeconds { get; set; } = Core.FollowUp.DefaultSeconds;
     public bool SpeakReplies { get; set; } = true;
     public string? Voice { get; set; }
+    /// <summary>Panels on the dashboard the user hid: brief, timers, skills, memory.</summary>
+    public List<string> HiddenPanels { get; set; } = [];
     /// <summary>The morning brief: off until the user turns it on. As in a skill: "daily 07:00", "weekdays 07:30", "mon wed 08:00".</summary>
     public bool BriefOn { get; set; }
     public string BriefSchedule { get; set; } = "daily 07:00";

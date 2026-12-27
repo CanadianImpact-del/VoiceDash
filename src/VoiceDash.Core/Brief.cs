@@ -49,7 +49,7 @@ public sealed record Brief(DateOnly Day, DateTimeOffset At, IReadOnlyList<BriefS
         if (f.Git.Data is { } repos)
         {
             var worked = repos.Where(r => r.Commits.Count > 0).ToList();
-            Add("commits", "Your last working day", $"Last time you made {Count(worked.Sum(r => r.Commits.Count), "commit", "commits")} in {Few(worked.Select(r => Short(r.Project)))}.",
+            Add("commits", "Your last working day", $"Last time you made {(worked.Any(r => r.Commits.Count >= GitSource.MostCommits) ? "at least " : "")}{Count(worked.Sum(r => r.Commits.Count), "commit", "commits")} in {Few(worked.Select(r => Short(r.Project)))}.",
                 worked.SelectMany(r => r.Commits.Take(10).Select(c => new BriefLine($"{r.Project}: {c.Subject}"))));
             Add("changes", "Not committed yet", "", repos.Where(r => r.UncommittedCount > 0).Select(r => new BriefLine($"{r.Project}: {Count(r.UncommittedCount, "file", "files")}{(r.Branch is { } b ? $" on {b}" : "")}")));
         }

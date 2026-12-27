@@ -39,6 +39,11 @@ public sealed partial class CommandCenter
         /// <summary>It has read text that others wrote.</summary>
         public bool Untrusted { get; set; }
         public List<string> Used { get; } = [];
+        /// <summary>Everything it called, also what didn't work: that may have gone out all the same.</summary>
+        public List<string> Asked { get; } = [];
+        /// <summary>The one it runs with now.</summary>
+        public string? Model { get; set; }
+        public bool WentToClaude { get; set; }
         /// <summary>What the owner answered in this run, word for word.</summary>
         public List<(string Question, string Answer)> Answers { get; } = [];
     }
@@ -139,7 +144,7 @@ public sealed partial class CommandCenter
         using var stop = new CancellationTokenSource();
         var run = _skillRun = new SkillRun(skill, planned, stop);
         if (!planned) { _claudeCts = stop; _askingLocal = false; State = MicState.Thinking; }
-        Raise(nameof(RunningSkill));
+        Raise(nameof(RunningNow));
         SkillResult result;
         try
         {
@@ -150,7 +155,7 @@ public sealed partial class CommandCenter
             if (ReferenceEquals(_skillRun, run)) _skillRun = null;
             if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
             if (!planned && State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
-            Raise(nameof(RunningSkill));
+            Raise(nameof(RunningNow));
         }
         _history.SkillRun(skill.Name, planned, result);
         _ = RefreshSkillsAsync();
@@ -160,6 +165,7 @@ public sealed partial class CommandCenter
 
     private void SkillEnded(SkillRun run, SkillResult result)
     {
+        SkillHandled(run, result);
         if (run.Planned) _ = KeepOutputAsync(run.Skill, result);
         else Reply(result.Text);
         if (result.Model is not null)
@@ -191,12 +197,20 @@ public sealed partial class CommandCenter
         // By itself it loads no model, and on battery it only uses one on this PC that's loaded already.
         if (planned && _services.Windows.Battery() is { PluggedIn: false }) claude = false;
         if (local && !_local.Ready && !planned) _local.BeginLoading();
-        if (local && _local.Ready && (skill.Model == SkillModel.Local || skill.Model == SkillModel.Auto && (SkillRunner.IsSimple(skill) || !claude))) models.Add(() => new LocalSkillTalk(_local));
-        if (claude && skill.Model != SkillModel.Local) models.Add(BeginClaude);
+        if (local && _local.Ready && (skill.Model == SkillModel.Local || skill.Model == SkillModel.Auto && (SkillRunner.IsSimple(skill) || !claude))) models.Add(() => { Using("the local model"); return new LocalSkillTalk(_local); });
+        if (claude && skill.Model != SkillModel.Local) models.Add(() => { Using("Claude"); return BeginClaude(); });
         missing = skill.Model == SkillModel.Local ? local ? "The local model is still loading. Try again in a moment." : "That skill needs the local model, which is turned off in Settings."
             : local ? "The local model is still loading. Try again in a moment." : "That skill needs Claude or the local model, and neither is set up.";
         return models;
     }
+
+    private void Using(string model) => OnUi(() =>
+    {
+        if (_skillRun is not { } run) return;
+        run.Model = model;
+        run.WentToClaude |= model == "Claude";
+        Raise(nameof(RunningNow));
+    });
 
     private ISkillTalk BeginClaude() => (ViaClaudeCode ? _claudeCode : _claude).Begin(tokens => OnUi(() => _tokens.Add(tokens, unsaved: ViaClaudeCode)));
 
@@ -235,7 +249,12 @@ public sealed partial class CommandCenter
                 if (!yes) return new("The owner said no.", Ok: false, Waited: waited);
                 State = MicState.Thinking;
             }
-            if (await FactAsync(run, action, ct) is { } fact) return fact;
+            if (await FactAsync(run, action, ct) is { } fact)
+            {
+                if (action.Action != "github_status" || !fact.Text.Contains(GitHubSource.Missing[..20], StringComparison.Ordinal)) run.Asked.Add(action.Action);
+                return fact;
+            }
+            run.Asked.Add(action.Action);
             var outcome = CarryOut(tool, action, modelSpeaks: true);
             return new(outcome.Result, !outcome.IsError, Waited: waited);
         }
@@ -281,7 +300,7 @@ public sealed partial class CommandCenter
         try
         {
             return await _services.Weather(_settings.HomeCity, when.Trim().ToLowerInvariant() is "" or "today" ? null : when.Trim().ToLowerInvariant(), ct) is { } report
-                ? new(FactStatus.Found, new(report)) : Fact<WeatherFact>.NotChecked("The weather service doesn't know the city in Settings.");
+                ? new(FactStatus.Found, new(report.Replace(WeatherService.Tip, ""))) : Fact<WeatherFact>.NotChecked("The weather service doesn't know the city in Settings.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException && !ct.IsCancellationRequested)
         {

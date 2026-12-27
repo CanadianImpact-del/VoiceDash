@@ -172,7 +172,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         {
             if (!Set(ref _state, value)) return;
             foreach (var name in new[] { nameof(StatusText), nameof(StatusHint), nameof(StatusBrush), nameof(CoreState), nameof(IsListeningState),
-                         nameof(IsThinkingState), nameof(IsSpeakingState), nameof(IsMutedState), nameof(SystemStatus) })
+                         nameof(IsThinkingState), nameof(IsSpeakingState), nameof(IsMutedState), nameof(SystemStatus), nameof(RunningNow) })
                 Raise(name);
         }
     }
@@ -975,7 +975,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         }
     }
 
-    private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null) => _history.Route(handled ?? _event, route, outcome, took);
+    private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null) { _history.Route(handled ?? _event, route, outcome, took); HandledBy(route, outcome); }
 
     /// <summary>Carries out one command. False when it was refused, so the steps after it must not run.</summary>
     private async Task<bool> ExecuteAsync(VoiceCommand command, string text, LogEntry said, CommandSource source, bool afterPageChange)
