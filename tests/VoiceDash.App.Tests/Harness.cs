@@ -444,5 +444,7 @@ public sealed class FakeCommands : ICommandRunner
 {
     public Func<string, CommandOutput?> Answer = _ => null;
     public Task<CommandOutput?> RunAsync(string program, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct) =>
-        Task.FromResult(Answer(program + " " + string.Join(' ', arguments)));
+        program == "git.exe" && RealGit ? new CommandRunner().RunAsync(program, arguments, environment, timeout, ct) : Task.FromResult(Answer(program + " " + string.Join(' ', arguments)));
+    /// <summary>Uses the git on this PC, for a repository the test made.</summary>
+    public bool RealGit;
 }

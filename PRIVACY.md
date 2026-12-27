@@ -19,6 +19,8 @@ What VoiceDash hears, keeps and sends. It has no accounts, no ads and no usage r
 
 ## What goes out
 
+The line above the dashboard's panels says what left the PC for the last request.
+
 | To | What | When |
 | --- | --- | --- |
 | Anthropic (Claude) | Your question or request, the earlier ones of that conversation, and the names of your dashboard's apps | You say something that isn't a known command, and Claude is on |
@@ -26,9 +28,9 @@ What VoiceDash hears, keeps and sends. It has no accounts, no ads and no usage r
 | Anthropic (Claude) | A skill's steps, what you said, what you answer, and what its tools find: commit subjects, file names, calendar entries, GitHub titles, the weather | You run a skill that Claude carries out. With `model: local` nothing goes to Claude |
 | Anthropic (Claude) | Up to four of your own notes that fit your question, at most 1,200 characters, shown on screen each time. Up to 20 notes when you ask it to tidy them without the local model | You ask Claude something your notes help with. Never when "Keep memory on this PC" is on |
 | The website itself | A normal request for that page, without your sign-in | You ask about the page |
-| Open-Meteo | A city name | You ask about the weather, or a skill does |
-| Your calendar's provider | A request for your private calendar link | A skill uses your calendar, at most every 10 minutes |
-| GitHub, through your own `gh` | Requests for runs, pull requests and reviews | A skill uses GitHub |
+| Open-Meteo | A city name | You ask about the weather, or a skill or the morning brief does |
+| Your calendar's provider | A request for your private calendar link | A skill or the morning brief uses your calendar, at most every 10 minutes |
+| GitHub, through your own `gh` | Requests for runs, pull requests and reviews | A skill or the morning brief uses GitHub |
 | The site you name, or DuckDuckGo | Your search words, or what you copied | You ask for a search, or say "search this"; it opens in your browser |
 | Hugging Face, GitHub, PyPI | A download request | A speech model, voice or program is needed for the first time |
 | GitHub | A request for the list of releases, and the download | You ask an installed copy to update or go back. It never checks by itself |
@@ -49,6 +51,7 @@ In `%AppData%\VoiceDash`:
 | File | What's in it | How long |
 | --- | --- | --- |
 | `history.db` | Encrypted. What kind of thing VoiceDash did, when, how long it took and whether you approved it. Not your words, what it typed, or what a page said | 90 days, or what you set in Settings |
+| `history.db`, timers and reminders | Encrypted. Their names, texts and times | Until they go off or you cancel them |
 | `history.key` | The key of `history.db`, itself encrypted for your Windows account | As long as `history.db` |
 | `voice.log` | When it heard something and how it was handled. Your words only if you turn that on | Starts again at 1 MB |
 | `errors.log` | Errors, with secrets, page addresses and quoted words removed | Until you delete it |
@@ -87,8 +90,9 @@ Two things are saved, in Claude Code's own folder under `%UserProfile%\.claude`,
 
 ## Deleting it
 
-Settings › Privacy › **Delete my data** removes the history, the logs, the feature requests, the token counts and the
-conversations VoiceDash once had Claude Code save. Your settings, apps, key and the downloads stay. To remove everything, uninstall VoiceDash and
+Settings › Privacy › **Delete my data** removes the history, the questions and answers it kept, the notes, briefs
+and results it wrote in your memory folder, the logs, the feature requests, the token counts and the conversations VoiceDash once
+had Claude Code save. Files you wrote in the memory folder yourself stay. Your settings, apps, key and the downloads stay. To remove everything, uninstall VoiceDash and
 delete `%AppData%\VoiceDash`: uninstalling leaves that folder.
 
 What was already sent to Anthropic isn't deleted by this. That's done with Anthropic.

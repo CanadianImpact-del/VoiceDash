@@ -10,7 +10,7 @@ internal sealed class ScriptedTalk(Queue<string> replies, List<string> heard) : 
     public Task<string> NextAsync(string system, IReadOnlyList<SkillLine> lines, JsonObject schema, CancellationToken ct)
     {
         heard.Add(system + "\n" + string.Join('\n', lines.Select(l => l.Text)));
-        return replies.TryDequeue(out var reply) ? Task.FromResult(reply) : Task.Delay(Timeout.Infinite, ct).ContinueWith<string>(_ => throw new OperationCanceledException(ct), TaskScheduler.Default);
+        return replies.TryDequeue(out var reply) ? reply == "gone" ? Task.FromException<string>(new IOException("gone")) : Task.FromResult(reply) : Task.Delay(Timeout.Infinite, ct).ContinueWith<string>(_ => throw new OperationCanceledException(ct), TaskScheduler.Default);
     }
     public void Dispose() { }
 }

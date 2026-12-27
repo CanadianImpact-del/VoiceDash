@@ -45,6 +45,11 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 - **New features:** "add a feature to rename files" opens Claude Code on the source code, with a plan first. Only in a copy
   built from source.
 
+The dashboard also shows today's brief, timers and reminders, skills and memory in four small panels. Hide any of them with ✕;
+"Panels" brings them back.
+
+For a more natural voice, open Settings and compare them: they all run on your PC, and the names are hidden until you choose.
+
 After a spoken answer you have a few seconds to ask something else without "Dwayne"; a countdown shows how long. "Stop" ends it.
 Doing things (opening, typing, closing...) always needs the word.
 
