@@ -135,6 +135,10 @@ public class LocalRouterTests
         Assert.Contains("Paint", prompt);
     }
 
+    [Fact]
+    public void The_examples_in_the_prompt_follow_its_own_rules() =>
+        Assert.All(LocalRouter.ExampleReplies, reply => Assert.Contains(LocalRouter.Read(reply).Reason, new[] { ClaudeReason.None, ClaudeReason.Escalated }));
+
     [Theory]
     [InlineData("Hey Claude, open Paint", true)]
     [InlineData("Dwayne, hey Claude, what's new?", true)]

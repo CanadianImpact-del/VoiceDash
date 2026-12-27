@@ -45,6 +45,9 @@ public sealed class LocalModelServer : ILocalModel, IDisposable
     /// <summary>Something the user should know, in plain words. Raised on a background thread.</summary>
     public event Action<string>? Problem;
 
+    /// <summary>The instructions that will come with every phrase. Read once while loading, so the first phrase isn't slow.</summary>
+    public Func<string>? WarmUpPrompt { get; set; }
+
     public bool Enabled { get { lock (_sync) return _enabled; } }
     public bool Ready { get { lock (_sync) return _state == LocalModelState.Ready; } }
     public LocalModelState State { get { lock (_sync) return _state; } }
@@ -179,6 +182,7 @@ public sealed class LocalModelServer : ILocalModel, IDisposable
                 using var health = await _http.GetAsync(new Uri(address, "/health"), limit.Token);
                 if (health.IsSuccessStatusCode) // 503 while it loads
                 {
+                    await WarmUpAsync(process, address, tail, LoadLimit - clock.Elapsed);
                     lock (_sync)
                     {
                         if (!ReferenceEquals(_process, process)) return;
@@ -192,6 +196,24 @@ public sealed class LocalModelServer : ILocalModel, IDisposable
             await Task.Delay(250);
         }
         Fail(process, "The local model took too long to load. The details are in errors.log.", tail);
+    }
+
+    /// <summary>
+    /// Asks one question nobody sees. The graphics driver may compile programs for the first one (over half a minute, the first
+    /// time ever), and the server keeps the instructions it read. If it fails, the process is stopped and never becomes ready.
+    /// </summary>
+    private async Task WarmUpAsync(Process process, Uri address, Queue<string> tail, TimeSpan limit)
+    {
+        if (WarmUpPrompt is not { } prompt) return;
+        string key;
+        lock (_sync) key = _key;
+        using var timeout = new CancellationTokenSource(limit > TimeSpan.Zero ? limit : TimeSpan.FromSeconds(1));
+        try { await PostAsync(address, key, prompt(), "hello", LocalRouter.ReplySchema(), timeout.Token); }
+        catch (Exception ex)
+        {
+            AppPaths.LogError("Warming up the local model", ex);
+            Fail(process, "The local model loaded but couldn't answer. The details are in errors.log.", tail);
+        }
     }
 
     /// <summary>Stops everything and shows an error, unless the process is one that was already replaced or stopped on purpose.</summary>
@@ -220,44 +242,46 @@ public sealed class LocalModelServer : ILocalModel, IDisposable
             (address, key) = (_address!, _key);
             _busy++;
         }
-        try
-        {
-            var body = new JsonObject
-            {
-                ["messages"] = new JsonArray
-                {
-                    new JsonObject { ["role"] = "system", ["content"] = system },
-                    new JsonObject { ["role"] = "user", ["content"] = phrase },
-                },
-                ["response_format"] = new JsonObject
-                {
-                    ["type"] = "json_schema",
-                    ["json_schema"] = new JsonObject { ["name"] = "route", ["strict"] = true, ["schema"] = schema },
-                },
-                ["temperature"] = 0,
-                ["max_tokens"] = 256,
-                ["stream"] = false,
-            };
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(address, "/v1/chat/completions"))
-            {
-                Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
-                Headers = { Authorization = new AuthenticationHeaderValue("Bearer", key) },
-            };
-            using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-            var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                var error = new HttpRequestException($"llama-server answered {(int)response.StatusCode}: {(text.Length > 500 ? text[..500] : text)}");
-                AppPaths.LogError("Asking the local model", error);
-                throw error;
-            }
-            using var doc = JsonDocument.Parse(text);
-            return doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "";
-        }
+        try { return await PostAsync(address, key, system, phrase, schema, ct).ConfigureAwait(false); }
         finally
         {
             lock (_sync) { _busy--; _lastUsed = DateTime.UtcNow; }
         }
+    }
+
+    private async Task<string> PostAsync(Uri address, string key, string system, string phrase, JsonObject schema, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["messages"] = new JsonArray
+            {
+                new JsonObject { ["role"] = "system", ["content"] = system },
+                new JsonObject { ["role"] = "user", ["content"] = phrase },
+            },
+            ["response_format"] = new JsonObject
+            {
+                ["type"] = "json_schema",
+                ["json_schema"] = new JsonObject { ["name"] = "route", ["strict"] = true, ["schema"] = schema },
+            },
+            ["temperature"] = 0,
+            ["max_tokens"] = 256,
+            ["stream"] = false,
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(address, "/v1/chat/completions"))
+        {
+            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", key) },
+        };
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = new HttpRequestException($"llama-server answered {(int)response.StatusCode}: {(text.Length > 500 ? text[..500] : text)}");
+            AppPaths.LogError("Asking the local model", error);
+            throw error;
+        }
+        using var doc = JsonDocument.Parse(text);
+        return doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "";
     }
 
     private void StopIfIdle()

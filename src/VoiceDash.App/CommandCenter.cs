@@ -58,6 +58,7 @@ public sealed class CommandCenter : Observable, IDisposable
         _settings = settings;
         _parser = new CommandParser(settings.WakeWord);
         _router = new LocalRouter(_local);
+        _local.WarmUpPrompt = () => LocalRouter.SystemPrompt(Apps);
         _local.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
 
         _speaker = new Speaker();

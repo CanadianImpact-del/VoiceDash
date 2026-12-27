@@ -152,6 +152,23 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
         return new JsonObject { ["oneOf"] = choices };
     }
 
+    private static readonly (string Said, string Reply)[] Examples =
+    [
+        ("I need the calculator", """{"kind":"tool","name":"launch_app","args":{"target":"calculator"}}"""),
+        ("we're finished with the calculator", """{"kind":"tool","name":"close_app","args":{"target":"calculator"}}"""),
+        ("I'd like to check the bbc", """{"kind":"tool","name":"open_website","args":{"target":"bbc"}}"""),
+        ("back to the beginning of the page", """{"kind":"tool","name":"scroll","args":{"target":"top"}}"""),
+        ("hide this window", """{"kind":"tool","name":"minimize","args":{}}"""),
+        ("another song", """{"kind":"tool","name":"spotify","args":{"target":"next"}}"""),
+        ("does the store have a chess game", """{"kind":"tool","name":"store_search","args":{"target":"chess"}}"""),
+        ("open word and then make a new tab", """{"kind":"escalate"}"""), // two actions
+        ("how old is the moon", """{"kind":"escalate"}"""),
+        ("hi there", """{"kind":"answer","text":"Hi! What can I do for you?"}"""),
+    ];
+
+    /// <summary>The examples are real replies; tests check that they're valid.</summary>
+    public static IEnumerable<string> ExampleReplies => Examples.Select(e => e.Reply);
+
     public static string SystemPrompt(IReadOnlyList<AppEntry> apps)
     {
         var sb = new StringBuilder();
@@ -162,7 +179,7 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
         sb.Append("{\"kind\":\"escalate\"} for everything else. A stronger assistant takes over.\n");
         sb.Append("Always escalate: facts you may not know, news and current events, anything about today, maths, coding, advice, ");
         sb.Append("requests for more than one action, phrases that refer to something said earlier, and whenever you are unsure.\n");
-        sb.Append("Never claim to have done something without using a tool.\n\nActions:\n");
+        sb.Append("The actions are yours to use: never answer that you can't do one of them, or offer to do it. Use the tool, or escalate.\n\nActions:\n");
         foreach (var tool in ToolRegistry.All)
         {
             var args = new List<string>();
@@ -170,6 +187,8 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null)
             if (tool.TakesBrowser) args.Add("browser (optional): only if the user names one.");
             sb.Append($"- {tool.Name}: {tool.Description}{(args.Count > 0 ? " Args: " + string.Join(" ", args) : "")}\n");
         }
+        sb.Append("\nExamples:\n");
+        foreach (var (said, reply) in Examples) sb.Append(said).Append(" -> ").Append(reply).Append('\n');
         // The context is small, and an app list can be long.
         var names = string.Join(", ", apps.Select(a => a.Name));
         sb.Append("\nApps on the dashboard: ").Append(names.Length > 1500 ? names[..1500] : names).Append('.');
