@@ -57,6 +57,9 @@ public enum PolicyAction
     ReadWeather,
     /// <summary>Counts of what VoiceDash did.</summary>
     ReadHistory,
+    ReadMemory,
+    /// <summary>Saving, forgetting or tidying what's remembered.</summary>
+    ChangeMemory,
 }
 
 /// <summary>What's known about a skill that is to run.</summary>
@@ -213,6 +216,9 @@ public static partial class ActionPolicy
         PolicyAction.StartFeatureBuild => Click("This starts Claude Code on VoiceDash's own source."),
         PolicyAction.RunSkill when r.Skill is { BuiltIn: false, Approved: false } => Click("This skill is new, or its file has changed."),
         PolicyAction.MakeSkill => Click("This saves a new skill."),
+        // Only the owner's own words start this. A skill may offer to keep what the owner told it.
+        PolicyAction.ChangeMemory when r.Source == CommandSource.Skill => Click("This saves something to your memory."),
+        PolicyAction.ChangeMemory when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can change what I remember."),
         PolicyAction.UpdateSelf => Click("This rebuilds and restarts VoiceDash."),
         PolicyAction.CodeApprove => BuildWindow(r.Window) ?? Click("This lets Claude Code go ahead."),
         PolicyAction.CodeReview => BuildWindow(r.Window) ?? PolicyResult.Allowed,
@@ -325,6 +331,7 @@ public static partial class ActionPolicy
         CommandKind.None or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.NewConversation or CommandKind.Confirm
             or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.Weather or CommandKind.RecentDownloads
             or CommandKind.FeatureCheck or CommandKind.TokenUsage or CommandKind.Battery => PolicyAction.Inform,
+        CommandKind.Memory => c.Target is "recall" or "search" ? PolicyAction.ReadMemory : PolicyAction.ChangeMemory,
         CommandKind.Skill => c.Target switch
         {
             "list" => PolicyAction.Inform,
@@ -364,6 +371,8 @@ public static partial class ActionPolicy
         "calendar_today" => PolicyAction.ReadCalendar,
         "weather_today" => PolicyAction.ReadWeather,
         "history_summary" => PolicyAction.ReadHistory,
+        "memory_search" => PolicyAction.ReadMemory,
+        "offer_note" => PolicyAction.ChangeMemory,
         "offer_skill" => PolicyAction.MakeSkill,
         "offer_feature" => PolicyAction.StartFeatureBuild,
         _ => null,

@@ -62,11 +62,13 @@ Only for skills:
 | --- | --- |
 | `ask_owner` | Asks you one question out loud and uses the answer |
 | `offer_skill` | Drafts another skill and shows it to you |
+| `offer_note` | Shows your last answer and asks whether to remember it. Only a click saves it |
 
 | `git_activity` | Your own commits, the branch and uncommitted files in the project folders chosen in Settings |
 | `github_status` | Failed workflow runs, open pull requests and reviews waiting for you, with the signed-in `gh` program |
 | `calendar_today` | Today or tomorrow, from the private calendar link in Settings |
 | `weather_today` | The weather in your city |
+| `memory_search` | A few of your notes that fit some words, shown on screen when they're read |
 | `history_summary` | Counts of what VoiceDash did, without words |
 
 These only look. They tell a skill whether there was nothing, or whether they couldn't check, and what they give counts as written

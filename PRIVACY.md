@@ -24,6 +24,7 @@ What VoiceDash hears, keeps and sends. It has no accounts, no ads and no usage r
 | Anthropic (Claude) | Your question or request, the earlier ones of that conversation, and the names of your dashboard's apps | You say something that isn't a known command, and Claude is on |
 | Anthropic (Claude) | The text, title and address of a web page, without the part after `?` or `#` | You ask about the page; VoiceDash shows which site it's sending |
 | Anthropic (Claude) | A skill's steps, what you said, what you answer, and what its tools find: commit subjects, file names, calendar entries, GitHub titles, the weather | You run a skill that Claude carries out. With `model: local` nothing goes to Claude |
+| Anthropic (Claude) | Up to four of your own notes that fit your question, at most 1,200 characters, shown on screen each time. Up to 20 notes when you ask it to tidy them without the local model | You ask Claude something your notes help with. Never when "Keep memory on this PC" is on |
 | The website itself | A normal request for that page, without your sign-in | You ask about the page |
 | Open-Meteo | A city name | You ask about the weather, or a skill does |
 | Your calendar's provider | A request for your private calendar link | A skill uses your calendar, at most every 10 minutes |
@@ -55,6 +56,7 @@ In `%AppData%\VoiceDash`:
 | `settings.json`, `apps.json`, `token-usage.json` | Your settings, apps, and how much Claude was used | Until you delete them |
 | `claude.key` | Your API key, encrypted for your Windows account | Until you remove it in Settings |
 | `calendar.key` | Your private calendar link, encrypted for your Windows account. The calendar itself is only kept in memory | Until you remove it in Settings |
+| `memory` | What you asked it to remember, as plain files. **Not encrypted**, so they can be opened in Obsidian; a folder in OneDrive is copied there. An index is in `history.db` | Until you say "forget" and click, or delete them. OneDrive and backups can still have copies |
 | `skills` | The skills you made | Until you delete them |
 | `piper`, `piper-py`, `voices`, `models`, `speech` | Downloaded programs, voices and speech models | Until you delete them |
 

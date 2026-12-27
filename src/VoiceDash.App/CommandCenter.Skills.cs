@@ -213,7 +213,7 @@ public sealed partial class CommandCenter
             }
             var tool = ToolRegistry.Find(action.Action)!;
             TimeSpan waited = default;
-            if (decision.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_skill" or "offer_feature")) // these show a card of their own
+            if (decision.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_skill" or "offer_feature" or "offer_note")) // these show a card of their own
             {
                 bool yes = await ApproveAsync(kind, $"The skill “{run.Skill.SpokenName}” wants to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. {decision.Reason}", noReply: null).WaitAsync(ct);
                 waited = clock.Elapsed;
@@ -235,6 +235,8 @@ public sealed partial class CommandCenter
         "github_status" => Given(await _gitHub.StatusAsync(_settings.ProjectFolders, action.Target, ct)),
         "calendar_today" => Given(await CalendarAsync(action.Target == "tomorrow" ? 1 : 0, ct)),
         "weather_today" => Given(await WeatherFactAsync(action.Target, ct)),
+        "memory_search" => await MemoryFactAsync(action.Target),
+        "offer_note" => await OfferNoteAsync(run, action.Target, ct),
         "history_summary" => Given(await HistoryFactAsync(action.Target)),
         _ => null,
     };

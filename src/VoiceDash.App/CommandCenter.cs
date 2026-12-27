@@ -76,6 +76,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _history = new History(_database, settings.HistoryDays);
         _history.ImportRoutingLog(AppPaths.RoutingLog);
         _alarms = new Alarms(_database);
+        _memory = new Memory(_database, new MemoryFolder(MemoryPath));
         _git = new GitSource(_services.Commands);
         _gitHub = new GitHubSource(_services.Commands, _git);
         _calendar = new CalendarSource(_services.Calendar);
@@ -384,7 +385,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _claudeCts?.Cancel();
         _claude.Reset();
         _claudeCode.Reset();
-        bool files = Privacy.DeleteFiles();
+        bool files = Privacy.DeleteFiles() & await Task.Run(() => Privacy.Delete(_memory.Folder.Own()));
+        _ = RefreshMemoryAsync();
         Log.Clear();
         _heardText = "";
         bool history = _database.Locked ? await _database.StartFreshAsync() && Privacy.DeleteSetAside() : await _history.ClearAsync();
@@ -827,7 +829,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private async Task<bool> ApproveAsync(PolicyAction action, string what, string? noReply = "Okay, I won't.")
     {
         // A whole skill takes a while to read.
-        TimeSpan longest = action is PolicyAction.RunSkill or PolicyAction.MakeSkill ? TimeSpan.FromMinutes(3) : Desktop.Gate.Timeout;
+        TimeSpan longest = action is PolicyAction.RunSkill or PolicyAction.MakeSkill or PolicyAction.ChangeMemory ? TimeSpan.FromMinutes(3) : Desktop.Gate.Timeout;
         if (Desktop.Gate.Begin(Now, longest) is not { } ticket)
         {
             Reply("I'm still waiting for your click on the last question.");
@@ -904,6 +906,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
         RouteDecision decision;
         try
         {
+            if (cts is not null && await AnswerFromMemoryAsync(phrase, cts.Token) is { } known)
+            {
+                Reply(known);
+                LogRoute("local", clock.Elapsed, "from memory", started);
+                return;
+            }
             var deciding = _router.DecideAsync(phrase, forClaude, Apps, cts?.Token ?? CancellationToken.None);
             if (!deciding.IsCompleted) { _askingLocal = true; State = MicState.Thinking; Raise(nameof(StatusText)); }
             decision = await deciding;
@@ -955,6 +963,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>Carries out one command. False when it was refused, so the steps after it must not run.</summary>
     private async Task<bool> ExecuteAsync(VoiceCommand command, string text, LogEntry said, CommandSource source, bool afterPageChange)
     {
+        // Without the wake word it's a question like any other: notes aren't read out because somebody nearby said something.
+        if (InFollowUp.Value && command is { Kind: CommandKind.Memory, Target: "recall" }) command = new VoiceCommand(CommandKind.AskClaude, Text: _parser.WithoutWakeWord(text));
         // Typing and keys are checked where they happen, against the window that's in front by then.
         var action = ActionPolicy.Of(command);
         if (action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview)
@@ -976,6 +986,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
+            case CommandKind.Memory: return await MemoryCommandAsync(command, text);
             case CommandKind.UpdateSelf: return await UpdateSelfAsync(command.Target == "previous", source);
             case CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.NavigateTab or CommandKind.FindInPage
                 or CommandKind.WindowSize or CommandKind.SiteSearch or CommandKind.Spotify or CommandKind.NewTab or CommandKind.FocusApp:
@@ -1365,8 +1376,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
         try
         {
+            // What the owner asked to be remembered about it, unless that has to stay on this PC.
+            var notes = allowActions && said is null && !_settings.KeepMemoryHere ? await NotesForAsync(question) : [];
+            cts.Token.ThrowIfCancellationRequested();
+            if (notes.Count > 0) ShowUsed(notes, "Sent to Claude with your question");
             await (ViaClaudeCode ? _claudeCode : _claude).AskAsync(
-                question,
+                question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
                 Apps,
                 action => allowActions ? _ui.Invoke(() => RunTool(action, followUp: followUp)) : ActionsOff,
                 text => OnUi(() => entry.Text += text),

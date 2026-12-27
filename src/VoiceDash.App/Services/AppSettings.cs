@@ -11,6 +11,10 @@ public sealed class AppSettings
     public int FollowUpSeconds { get; set; } = Core.FollowUp.DefaultSeconds;
     public bool SpeakReplies { get; set; } = true;
     public string? Voice { get; set; }
+    /// <summary>Where memory is kept. Null for the folder in VoiceDash's own.</summary>
+    public string? MemoryFolder { get; set; }
+    /// <summary>Only the local model may read memory; none of it goes to Claude.</summary>
+    public bool KeepMemoryHere { get; set; }
     /// <summary>Folders with Git repositories that skills may look in.</summary>
     public List<string> ProjectFolders { get; set; } = [];
     /// <summary>Skills that are turned off, by name.</summary>

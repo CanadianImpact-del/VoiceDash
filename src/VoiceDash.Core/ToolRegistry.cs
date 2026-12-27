@@ -121,6 +121,10 @@ public static class ToolRegistry
             new("today", "today or tomorrow.", Required: false, Allowed: ["today", "tomorrow"])),
         new("weather_today", "weather today", "The weather where the owner lives.", ToolRisk.Read,
             new("today", "today, tomorrow, week, weekend or a day's name.", Required: false)),
+        new("memory_search", "memory search", "What the owner asked VoiceDash to remember about something.", ToolRisk.Read,
+            new("the project's next step", "a few words about what to look for.")),
+        new("offer_note", "offer note", "Offers to remember what the owner answered in this run, word for word.", ToolRisk.Act,
+            new("My priority for tomorrow", "what the answer is about, in a few words. The answer itself is added.")),
         new("history_summary", "history summary", "Counts of what VoiceDash did: how many requests, which tools, and what failed. No words.", ToolRisk.Read,
             new("today", "today, yesterday, this week or the last 30 days.", Required: false)),
     ];

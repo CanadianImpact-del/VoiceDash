@@ -151,7 +151,9 @@ public sealed class SkillTests : IDisposable
         foreach (var action in Enum.GetValues<PolicyAction>())
         {
             var normal = Decide(action);
-            if (action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview))
+            // The one thing a skill may ask for that Claude may not: to keep what the owner told it. It always takes a click.
+            if (action == PolicyAction.ChangeMemory) Assert.Equal((PolicyDecision.AskPhysically, PolicyDecision.Block), (normal, Decide(action, source: CommandSource.Claude)));
+            else if (action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview))
                 Assert.Equal(Decide(action, source: CommandSource.Claude), normal);
             if (ActionPolicy.OnlyInforms(action)) { Assert.Equal(PolicyDecision.Allow, Decide(action, true, true)); continue; }
             Assert.Equal(PolicyDecision.Block, Decide(action, unattended: true)); // by itself: only looking things up

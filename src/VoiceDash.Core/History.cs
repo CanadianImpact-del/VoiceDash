@@ -152,7 +152,7 @@ public sealed class History
     }
 
     /// <summary>Deletes everything, and the space it took.</summary>
-    public Task<bool> ClearAsync() => _db.WriteAsync(db => { foreach (var table in Tables.Reverse()) Run(db, $"DELETE FROM {table}"); Run(db, "VACUUM"); });
+    public Task<bool> ClearAsync() => _db.WriteAsync(db => { foreach (var table in Tables.Reverse()) Run(db, $"DELETE FROM {table}"); Run(db, "DELETE FROM memory_text"); Run(db, "DELETE FROM memory_file"); Run(db, "VACUUM"); });
 
     /// <summary>Completes when everything written so far has been dealt with.</summary>
     public Task FlushAsync() => _db.FlushAsync();

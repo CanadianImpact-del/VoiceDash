@@ -52,7 +52,10 @@ public sealed class PolicyRules
 
     /// <summary>Where skills get facts from. In the Restricted profile each is off until the organization lists it in ApprovedCommands.</summary>
     public static readonly IReadOnlySet<PolicyAction> Sources = new HashSet<PolicyAction>
-        { PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar, PolicyAction.ReadWeather, PolicyAction.ReadHistory };
+        { PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar, PolicyAction.ReadWeather, PolicyAction.ReadHistory, PolicyAction.ReadMemory };
+
+    /// <summary>What the Restricted profile only has when the organization lists it.</summary>
+    private static readonly HashSet<PolicyAction> OnlyWhenListed = [.. Sources, PolicyAction.ChangeMemory];
 
     public PolicyProfile Profile { get; private init; }
     public bool Claude { get; private init; }
@@ -149,7 +152,7 @@ public sealed class PolicyRules
         catch (Exception) { managed.Add(HistoryDaysName); days = Math.Min(days, History.DefaultDays); }
 
         var blocked = Entries(BlockedSitesList, PageRules.CleanSite);
-        var commands = Entries(ApprovedCommandsList, s => Enum.TryParse<PolicyAction>(s.Trim(), ignoreCase: true, out var a) && !int.TryParse(s, out _) && (RestrictedCommands.Contains(a) || Sources.Contains(a)) ? a.ToString() : null);
+        var commands = Entries(ApprovedCommandsList, s => Enum.TryParse<PolicyAction>(s.Trim(), ignoreCase: true, out var a) && !int.TryParse(s, out _) && (RestrictedCommands.Contains(a) || OnlyWhenListed.Contains(a)) ? a.ToString() : null);
         static string? CleanApp(string s) => s.Trim().Trim('"') is { Length: > 0 } app ? app : null;
 
         return new PolicyRules

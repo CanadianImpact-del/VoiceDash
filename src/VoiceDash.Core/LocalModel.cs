@@ -111,6 +111,25 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null, ILo
         return decision.Kind == RouteKind.LookUp ? await LookUpAsync(decision.Text!, phrase, ct) : decision;
     }
 
+    /// <summary>An answer from what the owner asked to be remembered, or null when it isn't in there or the model can't say.</summary>
+    /// <exception cref="OperationCanceledException">Only when <paramref name="ct"/> is cancelled.</exception>
+    public async Task<string?> AnswerFromNotesAsync(string question, IReadOnlyList<MemoryNote> notes, CancellationToken ct)
+    {
+        if (!model.Enabled || !model.Ready || notes.Count == 0 || question.Length > MaxPhraseLength) return null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(_timeout);
+        try
+        {
+            var passages = notes.Select(n => new Passage($"The owner said on {n.At:yyyy-MM-dd}", n.Text));
+            var reply = await model.CompleteAsync(LookUp.AnswerPrompt + " In the notes \"I\" and \"my\" mean the person who asks, so say \"you\" and \"your\".",
+                LookUp.Question(question, passages), LookUp.AnswerSchema(), limit.Token).WaitAsync(limit.Token);
+            ct.ThrowIfCancellationRequested();
+            return LookUp.ReadAnswer(reply);
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>Finds passages about the topic and has the model answer from them, or say they don't have the answer.</summary>
     private async Task<RouteDecision> LookUpAsync(string topic, string question, CancellationToken ct)
     {

@@ -22,6 +22,8 @@ public sealed record AppEntry(
 public enum CommandKind
 {
     None,
+    /// <summary>Target: save, page, recall, search, forget, tidy or undo. Text: about what.</summary>
+    Memory,
     Launch,
     Close,
     ShowDashboard,

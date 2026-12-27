@@ -96,6 +96,7 @@
                         <RadioButton x:Name="CommandTab" Content="COMMAND CENTER" GroupName="Tabs" Style="{StaticResource HudTab}" IsChecked="True" Checked="Tab_Checked"/>
                         <RadioButton x:Name="AppsTab" Content="APPS" GroupName="Tabs" Style="{StaticResource HudTab}" Checked="Tab_Checked"/>
                         <RadioButton x:Name="SkillsTab" Content="SKILLS" GroupName="Tabs" Style="{StaticResource HudTab}" Checked="Tab_Checked"/>
+                        <RadioButton x:Name="MemoryTab" Content="MEMORY" GroupName="Tabs" Style="{StaticResource HudTab}" Checked="Tab_Checked"/>
                         <RadioButton x:Name="SettingsTab" Content="SETTINGS" GroupName="Tabs" Style="{StaticResource HudTab}" Checked="Tab_Checked"/>
                     </StackPanel>
                 </DockPanel>
@@ -531,6 +532,9 @@
             <!-- ================= APPS ================= -->
             <Border x:Name="SkillsView" Grid.Row="1" Style="{StaticResource HudPanel}" Padding="18,14" Visibility="Collapsed">
                 <local:SkillsPage/>
+            </Border>
+            <Border x:Name="MemoryView" Grid.Row="1" Style="{StaticResource HudPanel}" Padding="18,14" Visibility="Collapsed">
+                <local:MemoryPage/>
             </Border>
             <Border x:Name="AppsView" Grid.Row="1" Style="{StaticResource HudPanel}" Padding="18,14" Visibility="Collapsed">
                 <DockPanel>

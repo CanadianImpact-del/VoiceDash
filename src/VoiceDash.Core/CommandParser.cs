@@ -388,6 +388,10 @@ public sealed class CommandParser
         if (LeadingPlace.IsMatch(text + " ") && LeadingPlace.Match(text + " ").Length >= text.Length) return VoiceCommand.Nothing;
         if (KeyPhrase.Match(text) is { Success: true } key)
             return new VoiceCommand(CommandKind.PressKey, key.Groups["k"].Value switch { "return" => "enter", "esc" => "escape", "spacebar" => "space", var k => k });
+        if (MemoryPhrase.Match(text) is { Success: true } memory)
+            foreach (var does in new[] { "page", "save", "recall", "search", "forget", "tidy", "undo" })
+                if (memory.Groups[does].Success)
+                    return new VoiceCommand(CommandKind.Memory, does, Text: does is "page" or "tidy" or "undo" ? null : AsSaid(original, memory.Groups[does].Value));
         if (SkillPhrase.Match(text) is { Success: true } skill)
         {
             foreach (var does in new[] { "list", "run", "on", "off", "make" })
@@ -578,7 +582,7 @@ public sealed class CommandParser
         if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText
             or CommandKind.FeatureCheck or CommandKind.FeatureRequest or CommandKind.CodeWindow or CommandKind.StoreSearch or CommandKind.WindowSize
             or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads or CommandKind.Spotify
-            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder or CommandKind.Skill) return [whole];
+            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder or CommandKind.Skill or CommandKind.Memory) return [whole];
 
         var clauses = new List<string>();
         string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back
@@ -640,6 +644,18 @@ public sealed class CommandParser
     }
 
     // Also "add": it isn't a feature request, which would change VoiceDash itself.
+    // "Remember when..." is a question, and "remember me to her" isn't for us.
+    private static readonly Regex MemoryPhrase = new(
+        @"^(?:(?:remember|save|make a note of) (?<page>this (?:web ?)?(?:page|site|website))" +
+        @"|(?:(?:please )?(?:remember|don't forget|do not forget|make a note|take a note|write down) that|(?:make|take) a note:?|note that) (?<save>.+)" +
+        @"|remember (?<save>(?:my|our|the|i|i'm|i've|we|we're|to) .+)" +
+        @"|what do you (?:know|remember) about (?<recall>.+)" +
+        @"|(?:what did i (?:tell|say to) you about|what have i told you about|(?:search|look in|check|look through) (?:my |the )?(?:notes|memory) (?:for|about)|(?:find|show me|read me) (?:my |the )?notes? (?:about|on)) (?<search>.+)" +
+        @"|(?:forget|delete|remove) (?:what i (?:said|told you) about|(?:my |the )?(?:notes?|memory) (?:about|on)|about|that) (?!answer\b)(?<forget>.+)" +
+        @"|(?<tidy>(?:tidy|clean|sort|organi[sz]e)(?: up)? (?:my |the |your )?(?:notes|memory))" +
+        @"|(?<undo>undo that|undo it|undo|undo the (?:last )?note|don't remember that|do not remember that))$",
+        RegexOptions.CultureInvariant);
+
     private static readonly Regex SkillPhrase = new(
         @"^(?:(?<list>(?:what|which) skills (?:do you have|are there|do you know|can you run)|(?:list|show me|show|read) (?:me )?(?:my |your |the |all )*skills)" +
         @"|(?:run|start|use|do) (?:the |my )?(?<run>.+?) skill" +

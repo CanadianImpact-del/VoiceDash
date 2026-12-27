@@ -183,8 +183,8 @@ public partial class SettingsWindow : Window
     private async void DeleteData_Click(object sender, RoutedEventArgs e)
     {
         var sure = MessageBox.Show(this,
-            "Delete VoiceDash's history, logs, feature request list and its saved conversations with Claude Code from this PC?\n\n" +
-            "Your settings, apps, API key and downloaded voices stay. This can't be undone.",
+            "Delete VoiceDash's history, logs, feature request list, the notes it wrote in your memory folder, and its saved conversations with Claude Code from this PC?\n\n" +
+            "Your settings, apps, skills, API key, calendar link and downloaded voices stay, and so do files you wrote in the memory folder yourself. This can't be undone.",
             "Delete my data", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (sure != MessageBoxResult.Yes) return;
         var all = await _center.DeleteDataAsync();
