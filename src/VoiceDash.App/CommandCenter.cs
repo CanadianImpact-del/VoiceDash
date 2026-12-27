@@ -1569,7 +1569,11 @@ public sealed class CommandCenter : Observable, IDisposable
             "maximize" or "minimize" => SizeWindow(action.Action, action.Target.Length == 0 ? null : action.Target),
             "open_folder" => _desktop.OpenFolder(action.Target.ToLowerInvariant() switch
             {
-                "download" => "downloads", "document" or "docs" => "documents", "picture" or "photos" => "pictures", "video" => "videos", var f => f,
+                "download" => "downloads",
+                "document" or "docs" => "documents",
+                "picture" or "photos" => "pictures",
+                "video" => "videos",
+                var f => f,
             }),
             "store_search" => _desktop.StoreSearch(action.Target),
             "site_search" => SearchSite(action.Target, null, action.Browser),

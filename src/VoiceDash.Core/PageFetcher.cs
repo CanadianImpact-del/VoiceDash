@@ -49,7 +49,8 @@ public sealed class PageFetcher : IDisposable
                     catch (SocketException ex) { last = ex; }
                 throw last ?? new SocketException((int)SocketError.HostNotFound);
             },
-        }) { Timeout = TimeSpan.FromSeconds(15) };
+        })
+        { Timeout = TimeSpan.FromSeconds(15) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36");
         _http.DefaultRequestHeaders.AcceptLanguage.Add(new StringWithQualityHeaderValue("en"));
     }

@@ -8,15 +8,42 @@ namespace VoiceDash.Core.Tests;
 public class PageFetcherTests
 {
     [Theory]
-    [InlineData("127.0.0.1")] [InlineData("127.9.9.9")] [InlineData("0.0.0.0")] [InlineData("10.1.2.3")] [InlineData("172.16.0.1")] [InlineData("172.31.255.255")]
-    [InlineData("192.168.1.1")] [InlineData("169.254.169.254")] [InlineData("100.64.0.1")] [InlineData("192.0.2.5")] [InlineData("198.18.0.1")] [InlineData("224.0.0.1")]
-    [InlineData("255.255.255.255")] [InlineData("::1")] [InlineData("::")] [InlineData("fe80::1")] [InlineData("fc00::1")] [InlineData("fd12:3456::1")] [InlineData("ff02::1")]
-    [InlineData("2001:db8::1")] [InlineData("::ffff:127.0.0.1")] [InlineData("::ffff:10.0.0.1")] [InlineData("64:ff9b::a00:1")] [InlineData("2002:7f00:1::")] [InlineData("::127.0.0.1")]
+    [InlineData("127.0.0.1")]
+    [InlineData("127.9.9.9")]
+    [InlineData("0.0.0.0")]
+    [InlineData("10.1.2.3")]
+    [InlineData("172.16.0.1")]
+    [InlineData("172.31.255.255")]
+    [InlineData("192.168.1.1")]
+    [InlineData("169.254.169.254")]
+    [InlineData("100.64.0.1")]
+    [InlineData("192.0.2.5")]
+    [InlineData("198.18.0.1")]
+    [InlineData("224.0.0.1")]
+    [InlineData("255.255.255.255")]
+    [InlineData("::1")]
+    [InlineData("::")]
+    [InlineData("fe80::1")]
+    [InlineData("fc00::1")]
+    [InlineData("fd12:3456::1")]
+    [InlineData("ff02::1")]
+    [InlineData("2001:db8::1")]
+    [InlineData("::ffff:127.0.0.1")]
+    [InlineData("::ffff:10.0.0.1")]
+    [InlineData("64:ff9b::a00:1")]
+    [InlineData("2002:7f00:1::")]
+    [InlineData("::127.0.0.1")]
     public void Not_public(string address) => Assert.False(PageRules.IsPublic(IPAddress.Parse(address)));
 
     [Theory]
-    [InlineData("8.8.8.8")] [InlineData("172.32.0.1")] [InlineData("172.15.0.1")] [InlineData("100.128.0.1")] [InlineData("2606:4700::1111")] [InlineData("::ffff:8.8.8.8")]
-    [InlineData("64:ff9b::808:808")] [InlineData("2a00:1450:4001::1")]
+    [InlineData("8.8.8.8")]
+    [InlineData("172.32.0.1")]
+    [InlineData("172.15.0.1")]
+    [InlineData("100.128.0.1")]
+    [InlineData("2606:4700::1111")]
+    [InlineData("::ffff:8.8.8.8")]
+    [InlineData("64:ff9b::808:808")]
+    [InlineData("2a00:1450:4001::1")]
     public void Public(string address) => Assert.True(PageRules.IsPublic(IPAddress.Parse(address)));
 
     [Theory]
@@ -25,8 +52,12 @@ public class PageFetcherTests
     public void Only_the_plain_address_goes_to_Claude(string address, string sent) => Assert.Equal(sent, PageRules.ForModel(new Uri(address)));
 
     [Theory]
-    [InlineData("https://example.com/", true)] [InlineData("https://mail.example.com/x", true)] [InlineData("https://EXAMPLE.com./", true)]
-    [InlineData("https://notexample.com/", false)] [InlineData("https://example.com.evil.test/", false)] [InlineData("https://bank.test/", true)]
+    [InlineData("https://example.com/", true)]
+    [InlineData("https://mail.example.com/x", true)]
+    [InlineData("https://EXAMPLE.com./", true)]
+    [InlineData("https://notexample.com/", false)]
+    [InlineData("https://example.com.evil.test/", false)]
+    [InlineData("https://bank.test/", true)]
     public void Blocked_sites(string address, bool blocked) =>
         Assert.Equal(blocked, PageRules.IsBlocked(new Uri(address), ["https://www.Example.com/login", "*.bank.test", "  ", "not a site"]));
 
@@ -90,7 +121,11 @@ public class PageFetcherTests
     }
 
     [Theory]
-    [InlineData("http://127.0.0.1")] [InlineData("http://localhost")] [InlineData("http://[::1]")] [InlineData("http://[::ffff:127.0.0.1]")] [InlineData("http://2130706433")]
+    [InlineData("http://127.0.0.1")]
+    [InlineData("http://localhost")]
+    [InlineData("http://[::1]")]
+    [InlineData("http://[::ffff:127.0.0.1]")]
+    [InlineData("http://2130706433")]
     public async Task Refuses_this_PC_for_real_unless_allowed(string host)
     {
         using var server = new Server(_ => Page("<p>secret admin page</p>"));

@@ -52,25 +52,25 @@ public static partial class WeatherText
             case "tomorrow":
                 return days.Count > 1 ? Day(place, days[1], "Tomorrow") : $"I don't have tomorrow's forecast for {place} yet.";
             case "week":
-            {
-                var lines = days.Take(ForecastDays).Select((d, i) => Short(d, i == 0 ? "today" : i == 1 ? "tomorrow" : Name(d.Date)));
-                return $"The week in {place}: " + string.Join("; ", lines) + ".";
-            }
+                {
+                    var lines = days.Take(ForecastDays).Select((d, i) => Short(d, i == 0 ? "today" : i == 1 ? "tomorrow" : Name(d.Date)));
+                    return $"The week in {place}: " + string.Join("; ", lines) + ".";
+                }
             case "weekend":
-            {
-                var weekend = days.Where(d => d.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday).Take(2).ToList();
-                if (weekend.Count == 0) return $"I don't have the weekend's forecast for {place} yet.";
-                return $"This weekend in {place}: " + string.Join("; ", weekend.Select(d => Short(d, d.Date == today ? "today" : Name(d.Date)))) + ".";
-            }
+                {
+                    var weekend = days.Where(d => d.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday).Take(2).ToList();
+                    if (weekend.Count == 0) return $"I don't have the weekend's forecast for {place} yet.";
+                    return $"This weekend in {place}: " + string.Join("; ", weekend.Select(d => Short(d, d.Date == today ? "today" : Name(d.Date)))) + ".";
+                }
             default:
-            {
-                if (!Enum.TryParse<DayOfWeek>(when, ignoreCase: true, out var dow)) return currentReport ?? Day(place, days[0], "Today");
-                // The next one coming up: today counts if it's that day.
-                var match = days.FirstOrDefault(d => d.Date.DayOfWeek == dow);
-                if (match is null) return $"I don't have {Cap(when)}'s forecast for {place} yet.";
-                var label = match.Date == today ? "Today" : match.Date == today.AddDays(1) ? "Tomorrow" : Name(match.Date);
-                return Day(place, match, label);
-            }
+                {
+                    if (!Enum.TryParse<DayOfWeek>(when, ignoreCase: true, out var dow)) return currentReport ?? Day(place, days[0], "Today");
+                    // The next one coming up: today counts if it's that day.
+                    var match = days.FirstOrDefault(d => d.Date.DayOfWeek == dow);
+                    if (match is null) return $"I don't have {Cap(when)}'s forecast for {place} yet.";
+                    var label = match.Date == today ? "Today" : match.Date == today.AddDays(1) ? "Tomorrow" : Name(match.Date);
+                    return Day(place, match, label);
+                }
         }
     }
 

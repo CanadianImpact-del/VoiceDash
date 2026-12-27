@@ -56,9 +56,17 @@ public sealed class AppSettings
     public Core.UserChoices Choices => new()
     {
         Profile = Profile == "developer" ? Core.PolicyProfile.Developer : Core.PolicyProfile.Restricted,
-        ClaudeEnabled = ClaudeEnabled, ClaudeByApiKey = ClaudeVia == "api", WakeWord = WakeWordEnabled, LocalModel = LocalModelEnabled,
-        PrivatePages = ReadPrivatePages, LogHeardWords = LogHeardWords, ApproveWithHello = ApproveWithHello, HistoryDays = HistoryDays,
-        BlockedSites = BlockedSites, ApprovedApps = ApprovedApps, ApprovedSites = ApprovedSites,
+        ClaudeEnabled = ClaudeEnabled,
+        ClaudeByApiKey = ClaudeVia == "api",
+        WakeWord = WakeWordEnabled,
+        LocalModel = LocalModelEnabled,
+        PrivatePages = ReadPrivatePages,
+        LogHeardWords = LogHeardWords,
+        ApproveWithHello = ApproveWithHello,
+        HistoryDays = HistoryDays,
+        BlockedSites = BlockedSites,
+        ApprovedApps = ApprovedApps,
+        ApprovedSites = ApprovedSites,
     };
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };

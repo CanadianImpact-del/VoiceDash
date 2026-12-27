@@ -13,8 +13,15 @@ public class PolicyRulesTests
 
     private static readonly UserChoices Everything = new()
     {
-        ClaudeEnabled = true, WakeWord = true, LocalModel = true, PrivatePages = true, LogHeardWords = true, HistoryDays = 365,
-        ApprovedApps = [@"C:\mine.exe"], ApprovedSites = ["mine.test"], BlockedSites = ["user-blocked.test"],
+        ClaudeEnabled = true,
+        WakeWord = true,
+        LocalModel = true,
+        PrivatePages = true,
+        LogHeardWords = true,
+        HistoryDays = 365,
+        ApprovedApps = [@"C:\mine.exe"],
+        ApprovedSites = ["mine.test"],
+        BlockedSites = ["user-blocked.test"],
     };
 
     private static PolicyDecision Decide(PolicyRules rules, PolicyAction action, CommandSource source = CommandSource.Voice, string? app = null, string? site = null, string? text = null) =>
@@ -38,8 +45,16 @@ public class PolicyRulesTests
     {
         var rules = PolicyRules.From(Everything, new Fake
         {
-            ["Profile"] = "Restricted", ["AllowClaude"] = 0, ["AllowWakeWord"] = 0, ["AllowLocalModel"] = 0, ["AllowPrivatePages"] = 0, ["AllowLogHeardWords"] = 0,
-            ["RequireWindowsHello"] = 1, ["HistoryDays"] = 7, ["ApprovedApps"] = new object[] { @"C:\theirs.exe" }, ["ApprovedSites"] = new object[] { "theirs.test" },
+            ["Profile"] = "Restricted",
+            ["AllowClaude"] = 0,
+            ["AllowWakeWord"] = 0,
+            ["AllowLocalModel"] = 0,
+            ["AllowPrivatePages"] = 0,
+            ["AllowLogHeardWords"] = 0,
+            ["RequireWindowsHello"] = 1,
+            ["HistoryDays"] = 7,
+            ["ApprovedApps"] = new object[] { @"C:\theirs.exe" },
+            ["ApprovedSites"] = new object[] { "theirs.test" },
             ["BlockedSites"] = new object[] { "org-blocked.test" },
         });
         Assert.Equal(PolicyProfile.Restricted, rules.Profile);
@@ -90,8 +105,11 @@ public class PolicyRulesTests
 
         var odd = PolicyRules.From(Everything, new Fake
         {
-            ["Profile"] = "Restricted", ["ApprovedApps"] = new object?[] { 5, " ", @"""C:\ok.exe""" }, ["ApprovedSites"] = new object?[] { "not a site", "ok.test" },
-            ["ApprovedCommands"] = new object?[] { "launch", "TypeText", "UpdateSelf", "3", "Nonsense", null }, ["BlockedSites"] = new object?[] { "fine.test", "not a site" },
+            ["Profile"] = "Restricted",
+            ["ApprovedApps"] = new object?[] { 5, " ", @"""C:\ok.exe""" },
+            ["ApprovedSites"] = new object?[] { "not a site", "ok.test" },
+            ["ApprovedCommands"] = new object?[] { "launch", "TypeText", "UpdateSelf", "3", "Nonsense", null },
+            ["BlockedSites"] = new object?[] { "fine.test", "not a site" },
         });
         Assert.Equal([@"C:\ok.exe"], odd.ApprovedApps);
         Assert.Equal(["ok.test"], odd.ApprovedSites);
@@ -103,7 +121,10 @@ public class PolicyRulesTests
     }
 
     [Theory]
-    [InlineData(CommandSource.Voice)] [InlineData(CommandSource.Typed)] [InlineData(CommandSource.Claude)] [InlineData(CommandSource.LocalModel)]
+    [InlineData(CommandSource.Voice)]
+    [InlineData(CommandSource.Typed)]
+    [InlineData(CommandSource.Claude)]
+    [InlineData(CommandSource.LocalModel)]
     public void Restricted_blocks_through_the_action_policy(CommandSource source)
     {
         var rules = PolicyRules.From(Everything with { Profile = PolicyProfile.Restricted });

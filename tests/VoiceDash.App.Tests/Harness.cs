@@ -258,7 +258,8 @@ internal sealed class Rig : IDisposable
             new App { ResourcesOnly = true }.InitializeComponent();
             ready.SetResult(Dispatcher.CurrentDispatcher);
             Dispatcher.Run();
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return ready.Task.GetAwaiter().GetResult();
@@ -285,9 +286,21 @@ internal sealed class Rig : IDisposable
 
     private void Start(Dispatcher ui) => Center = new CommandCenter(ui, Settings, new AppServices
     {
-        Speaker = () => Speaker, Microphone = () => Mic, Transcriber = Transcriber, ClaudeCode = Code, ClaudeByKey = Api, LocalModel = Local, Wikipedia = Wikipedia,
-        Desktop = Desktop, Programs = Programs, Features = Features, Pages = Pages, Clock = Clock, SendDelay = TimeSpan.FromMilliseconds(20),
-        Weather = (city, _, _) => Weather(city), Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },
+        Speaker = () => Speaker,
+        Microphone = () => Mic,
+        Transcriber = Transcriber,
+        ClaudeCode = Code,
+        ClaudeByKey = Api,
+        LocalModel = Local,
+        Wikipedia = Wikipedia,
+        Desktop = Desktop,
+        Programs = Programs,
+        Features = Features,
+        Pages = Pages,
+        Clock = Clock,
+        SendDelay = TimeSpan.FromMilliseconds(20),
+        Weather = (city, _, _) => Weather(city),
+        Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },
     });
 
     /// <summary>Lets everything that's under way finish.</summary>

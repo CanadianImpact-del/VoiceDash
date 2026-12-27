@@ -1,4 +1,4 @@
-﻿namespace VoiceDash.Core;
+namespace VoiceDash.Core;
 
 /// <summary>Spoken browser names: "google chrome", "microsoft edge", "mozilla"...</summary>
 public static class Browsers

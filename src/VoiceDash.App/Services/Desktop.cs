@@ -13,10 +13,21 @@ public static class Desktop
     // What people call apps whose process names are cryptic.
     private static readonly Dictionary<string, string> Friendly = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["msedge"] = "microsoft edge", ["chrome"] = "google chrome", ["firefox"] = "mozilla firefox", ["code"] = "vs code visual studio code",
-        ["explorer"] = "file explorer files", ["winword"] = "microsoft word", ["excel"] = "microsoft excel", ["powerpnt"] = "microsoft powerpoint",
-        ["mspaint"] = "paint", ["calculatorapp"] = "calculator", ["applicationframehost"] = "", ["windowsterminal"] = "terminal",
-        ["devenv"] = "visual studio", ["obs64"] = "obs studio", ["steamwebhelper"] = "steam",
+        ["msedge"] = "microsoft edge",
+        ["chrome"] = "google chrome",
+        ["firefox"] = "mozilla firefox",
+        ["code"] = "vs code visual studio code",
+        ["explorer"] = "file explorer files",
+        ["winword"] = "microsoft word",
+        ["excel"] = "microsoft excel",
+        ["powerpnt"] = "microsoft powerpoint",
+        ["mspaint"] = "paint",
+        ["calculatorapp"] = "calculator",
+        ["applicationframehost"] = "",
+        ["windowsterminal"] = "terminal",
+        ["devenv"] = "visual studio",
+        ["obs64"] = "obs studio",
+        ["steamwebhelper"] = "steam",
     };
 
     private static readonly Dictionary<int, string> DescriptionCache = [];

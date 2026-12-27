@@ -97,7 +97,10 @@ public class SettingsAndStartTests
     {
         var window = new SettingsWindow(rig.Settings, rig.Center, new AutoStartManager(new NoAutoStart(), "VoiceDash.exe"))
         {
-            WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false,
+            WindowStartupLocation = System.Windows.WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+            ShowActivated = false,
         };
         window.Loaded += (_, _) =>
         {

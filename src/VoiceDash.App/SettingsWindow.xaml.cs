@@ -90,7 +90,10 @@ public partial class SettingsWindow : Window
         var panel = (Panel)control.Parent;
         panel.Children.Insert(panel.Children.IndexOf(control) + 1, new TextBlock
         {
-            Text = text, FontSize = 12, Foreground = (System.Windows.Media.Brush)FindResource("PaleGreenBrush"), Margin = new Thickness(0, 2, 0, 6),
+            Text = text,
+            FontSize = 12,
+            Foreground = (System.Windows.Media.Brush)FindResource("PaleGreenBrush"),
+            Margin = new Thickness(0, 2, 0, 6),
         });
     }
 

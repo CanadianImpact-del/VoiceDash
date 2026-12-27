@@ -24,16 +24,32 @@ Directory.CreateDirectory(AppPaths.Folder);
 const string wake = "dwayne";
 string[] commands =
 [
-    "Dwayne, open Notepad.", "Dwayne, what time is it?", "Dwayne, scroll down.", "Dwayne, what's the weather tomorrow?", "Dwayne, search for chocolate cake recipes.",
-    "Dwayne, close this tab.", "Hey Claude, how far away is the moon?", "Dwayne, pause the music.", "Dwayne, go to wikipedia.", "Dwayne, open my downloads folder.",
+    "Dwayne, open Notepad.",
+    "Dwayne, what time is it?",
+    "Dwayne, scroll down.",
+    "Dwayne, what's the weather tomorrow?",
+    "Dwayne, search for chocolate cake recipes.",
+    "Dwayne, close this tab.",
+    "Hey Claude, how far away is the moon?",
+    "Dwayne, pause the music.",
+    "Dwayne, go to wikipedia.",
+    "Dwayne, open my downloads folder.",
 ];
 string[] soundsLikeIt =
 [
-    "The rain opened a hole in the roof.", "Wayne, open the window please.", "Do win the game tonight.", "The domain opens at nine.", "Twain wrote about the river.", "Elaine, what time is it?",
+    "The rain opened a hole in the roof.",
+    "Wayne, open the window please.",
+    "Do win the game tonight.",
+    "The domain opens at nine.",
+    "Twain wrote about the river.",
+    "Elaine, what time is it?",
 ];
 string[] otherTalk =
 [
-    "I think we should leave around six to beat the traffic.", "Did you close the garage door last night?", "The clouds are moving in from the west.", "She said she would call me back tomorrow.",
+    "I think we should leave around six to beat the traffic.",
+    "Did you close the garage door last night?",
+    "The clouds are moving in from the west.",
+    "She said she would call me back tomorrow.",
 ];
 if (quick) (commands, soundsLikeIt, otherTalk) = (commands[..5], soundsLikeIt[..3], otherTalk[..2]);
 string[] notForIt = [.. soundsLikeIt, .. otherTalk];

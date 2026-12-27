@@ -181,8 +181,20 @@ public sealed class PiperVoice : IDisposable
         var list = Path.Combine(PyEnv, "piper-requirements.txt");
         File.WriteAllText(list, Requirements);
         // --isolated: no other package index from the user's own pip settings. Ready-made packages only, so no setup scripts run.
-        await RunAsync(PyExe, ["-m", "pip", "install", "--isolated", "--index-url", "https://pypi.org/simple", "--require-hashes", "--only-binary", ":all:",
-            "--no-cache-dir", "--disable-pip-version-check", "--quiet", "-r", list], "installing Piper");
+        await RunAsync(PyExe, ["-m",
+            "pip",
+            "install",
+            "--isolated",
+            "--index-url",
+            "https://pypi.org/simple",
+            "--require-hashes",
+            "--only-binary",
+            ":all:",
+            "--no-cache-dir",
+            "--disable-pip-version-check",
+            "--quiet",
+            "-r",
+            list], "installing Piper");
         File.WriteAllText(PyReady, DateTime.Now.ToString("O"));
     }
 

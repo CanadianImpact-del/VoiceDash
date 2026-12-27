@@ -153,7 +153,12 @@ public sealed class PolicyRules
             LogHeardWords = user.LogHeardWords && mayLog,
             ApproveWithHello = user.ApproveWithHello || hello == true,
             HistoryDays = days,
-            MayClaude = mayClaude, MayWakeWord = mayWake, MayLocalModel = mayLocal, MayPrivatePages = mayPrivate, MayLogHeardWords = mayLog, HelloRequired = hello == true,
+            MayClaude = mayClaude,
+            MayWakeWord = mayWake,
+            MayLocalModel = mayLocal,
+            MayPrivatePages = mayPrivate,
+            MayLogHeardWords = mayLog,
+            HelloRequired = hello == true,
             BlockedSites = [.. user.BlockedSites, .. blocked?.Good ?? []], // the user may only add to it
             Pages = blocked?.AllGood ?? true,
             Commands = commands is { } c ? c.Good.Select(Enum.Parse<PolicyAction>).ToHashSet() : RestrictedCommands,

@@ -23,9 +23,17 @@ public sealed class DesktopKeyboard : IKeyboardTarget
 
     public void Press(WindowInfo window, string key) => Desktop.Press((IntPtr)window.Handle, key switch
     {
-        "enter" => Desktop.VkReturn, "tab" => Desktop.VkTab, "escape" => Desktop.VkEscape, "backspace" => Desktop.VkBack,
-        "space" => Desktop.VkSpace, "delete" => Desktop.VkDelete, "up" => Desktop.VkUp, "down" => Desktop.VkDown,
-        "left" => Desktop.VkLeft, "right" => Desktop.VkRight, _ => throw new ArgumentOutOfRangeException(nameof(key)),
+        "enter" => Desktop.VkReturn,
+        "tab" => Desktop.VkTab,
+        "escape" => Desktop.VkEscape,
+        "backspace" => Desktop.VkBack,
+        "space" => Desktop.VkSpace,
+        "delete" => Desktop.VkDelete,
+        "up" => Desktop.VkUp,
+        "down" => Desktop.VkDown,
+        "left" => Desktop.VkLeft,
+        "right" => Desktop.VkRight,
+        _ => throw new ArgumentOutOfRangeException(nameof(key)),
     });
 
     public FieldInfo Field() => FocusedField();

@@ -7,8 +7,26 @@ public static class Transcript
 
     // What Whisper tends to "hear" in silence or noise.
     private static readonly HashSet<string> Phantoms =
-        ["thank you", "thanks", "thanks for watching", "thank you for watching", "you", "bye", "bye bye", "so",
-         "uh", "um", "hmm", "mm", "oh", "okay", "ok", "yeah", "the end", "silence", "music", "applause"];
+        ["thank you",
+            "thanks",
+            "thanks for watching",
+            "thank you for watching",
+            "you",
+            "bye",
+            "bye bye",
+            "so",
+            "uh",
+            "um",
+            "hmm",
+            "mm",
+            "oh",
+            "okay",
+            "ok",
+            "yeah",
+            "the end",
+            "silence",
+            "music",
+            "applause"];
 
     /// <summary>Removes the model's sound labels such as [BLANK_AUDIO] or (wind blowing).</summary>
     public static string RemoveTags(string text) =>

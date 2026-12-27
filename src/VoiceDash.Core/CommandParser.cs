@@ -14,11 +14,42 @@ public sealed class CommandParser
     private static readonly string[] TargetSuffixes = [" app", " application", " program"];
 
     private static readonly HashSet<string> Yes =
-        ["yes", "yeah", "yep", "yup", "sure", "do it", "confirm", "ok", "okay", "yes please", "go ahead",
-         "yes do it", "yes go ahead", "yes close it", "yeah do it", "yeah sure", "yes sure", "yes confirm"];
+        ["yes",
+            "yeah",
+            "yep",
+            "yup",
+            "sure",
+            "do it",
+            "confirm",
+            "ok",
+            "okay",
+            "yes please",
+            "go ahead",
+            "yes do it",
+            "yes go ahead",
+            "yes close it",
+            "yeah do it",
+            "yeah sure",
+            "yes sure",
+            "yes confirm"];
     private static readonly HashSet<string> No =
-        ["no", "nope", "cancel", "don't", "dont", "stop", "never mind", "nevermind", "no thanks",
-         "no thank you", "no cancel", "nope cancel", "no don't", "no dont", "no stop", "no never mind", "cancel that"];
+        ["no",
+            "nope",
+            "cancel",
+            "don't",
+            "dont",
+            "stop",
+            "never mind",
+            "nevermind",
+            "no thanks",
+            "no thank you",
+            "no cancel",
+            "nope cancel",
+            "no don't",
+            "no dont",
+            "no stop",
+            "no never mind",
+            "cancel that"];
     private static readonly HashSet<string> Show =
         ["show dashboard", "show the dashboard", "open dashboard", "open the dashboard", "show voicedash", "open voicedash"];
     private static readonly HashSet<string> Hide =
@@ -26,18 +57,46 @@ public sealed class CommandParser
     private static readonly HashSet<string> Reset =
         ["new conversation", "start over", "reset conversation", "clear conversation"];
     private static readonly HashSet<string> Time =
-        ["time", "the time", "what time is it", "what's the time", "whats the time", "what is the time", "tell me the time",
-         "current time", "what time is it now", "what's the time now"];
+        ["time",
+            "the time",
+            "what time is it",
+            "what's the time",
+            "whats the time",
+            "what is the time",
+            "tell me the time",
+            "current time",
+            "what time is it now",
+            "what's the time now"];
     private static readonly HashSet<string> Date =
-        ["date", "the date", "what's the date", "whats the date", "what is the date", "tell me the date", "today's date",
-         "what's today's date", "what is today's date", "what day is it", "what day is today", "what's today", "what is today",
-         "what's the date today", "what is the date today", "tell me today's date"];
+        ["date",
+            "the date",
+            "what's the date",
+            "whats the date",
+            "what is the date",
+            "tell me the date",
+            "today's date",
+            "what's today's date",
+            "what is today's date",
+            "what day is it",
+            "what day is today",
+            "what's today",
+            "what is today",
+            "what's the date today",
+            "what is the date today",
+            "tell me today's date"];
     private static readonly HashSet<string> Here =
         ["here", "outside", "today", "now", "right now", "tomorrow", "this week", "my area", "my location", "where i am", "me"];
     private static readonly HashSet<string> Deictic = ["this", "that", "it", "these", "those"];
     private static readonly string[] SearchPrefixes =
-        ["search the web for ", "search online for ", "search duckduckgo for ", "search google for ", "search the internet for ",
-         "search for ", "look up ", "google ", "search "];
+        ["search the web for ",
+            "search online for ",
+            "search duckduckgo for ",
+            "search google for ",
+            "search the internet for ",
+            "search for ",
+            "look up ",
+            "google ",
+            "search "];
     private static readonly string[] SearchSuffixes =
         [" online", " on the web", " on the internet", " on duckduckgo", " on google"];
     private static readonly Regex WeatherWords = new(
@@ -148,8 +207,18 @@ public sealed class CommandParser
     }
 
     private static readonly HashSet<string> UpdatePhrases =
-        ["update yourself", "rebuild yourself", "restart yourself", "install the update", "install the new feature", "install the new features",
-         "update voicedash", "restart voicedash", "rebuild voicedash", "apply the update", "load the new feature", "load the new features"];
+        ["update yourself",
+            "rebuild yourself",
+            "restart yourself",
+            "install the update",
+            "install the new feature",
+            "install the new features",
+            "update voicedash",
+            "restart voicedash",
+            "rebuild voicedash",
+            "apply the update",
+            "load the new feature",
+            "load the new features"];
 
     // On the words as said (not lower-cased), so capitals and punctuation are typed as spoken.
     private static readonly Regex TypePhrase = new(
@@ -167,12 +236,46 @@ public sealed class CommandParser
     private static readonly Regex FullScreen = new(@"\bfull\s*screen\b", RegexOptions.CultureInvariant);
     private static readonly Regex SizeVerb = new(@"^(?<v>maximi[sz]e|minimi[sz]e|restore|unmaximi[sz]e)\s*(?:the\s+|my\s+|this\s+)?(?<app>.*?)(?:\s+window)?$", RegexOptions.CultureInvariant);
     private static readonly HashSet<string> WindowWords =
-        ["make", "go", "put", "set", "turn", "enter", "exit", "leave", "get", "out", "of", "into", "to", "in", "the", "this", "my", "a", "tab",
-         "window", "full", "screen", "fullscreen", "mode", "on", "off", "it", "that", "please"];
+        ["make",
+            "go",
+            "put",
+            "set",
+            "turn",
+            "enter",
+            "exit",
+            "leave",
+            "get",
+            "out",
+            "of",
+            "into",
+            "to",
+            "in",
+            "the",
+            "this",
+            "my",
+            "a",
+            "tab",
+            "window",
+            "full",
+            "screen",
+            "fullscreen",
+            "mode",
+            "on",
+            "off",
+            "it",
+            "that",
+            "please"];
     private static readonly Dictionary<string, string> Folders = new()
     {
-        ["downloads"] = "downloads", ["download"] = "downloads", ["documents"] = "documents", ["docs"] = "documents",
-        ["desktop"] = "desktop", ["pictures"] = "pictures", ["photos"] = "pictures", ["music"] = "music", ["videos"] = "videos",
+        ["downloads"] = "downloads",
+        ["download"] = "downloads",
+        ["documents"] = "documents",
+        ["docs"] = "documents",
+        ["desktop"] = "desktop",
+        ["pictures"] = "pictures",
+        ["photos"] = "pictures",
+        ["music"] = "music",
+        ["videos"] = "videos",
     };
     private static readonly Regex FolderPhrase = new(
         @"^(?:open|show|show\s+me|go\s+to|take\s+me\s+to|pull\s+up)\s+(?:up\s+)?(?:my\s+|the\s+)?(?<f>downloads?|documents|docs|desktop|pictures|photos|music|videos)(?:\s+folder)?$", RegexOptions.CultureInvariant);
@@ -190,9 +293,31 @@ public sealed class CommandParser
 
     private static readonly Dictionary<string, string> TabNumbers = new()
     {
-        ["1"] = "1", ["one"] = "1", ["first"] = "1", ["2"] = "2", ["two"] = "2", ["second"] = "2", ["3"] = "3", ["three"] = "3", ["third"] = "3",
-        ["4"] = "4", ["four"] = "4", ["fourth"] = "4", ["5"] = "5", ["five"] = "5", ["fifth"] = "5", ["6"] = "6", ["six"] = "6", ["sixth"] = "6",
-        ["7"] = "7", ["seven"] = "7", ["seventh"] = "7", ["8"] = "8", ["eight"] = "8", ["eighth"] = "8", ["last"] = "last",
+        ["1"] = "1",
+        ["one"] = "1",
+        ["first"] = "1",
+        ["2"] = "2",
+        ["two"] = "2",
+        ["second"] = "2",
+        ["3"] = "3",
+        ["three"] = "3",
+        ["third"] = "3",
+        ["4"] = "4",
+        ["four"] = "4",
+        ["fourth"] = "4",
+        ["5"] = "5",
+        ["five"] = "5",
+        ["fifth"] = "5",
+        ["6"] = "6",
+        ["six"] = "6",
+        ["sixth"] = "6",
+        ["7"] = "7",
+        ["seven"] = "7",
+        ["seventh"] = "7",
+        ["8"] = "8",
+        ["eight"] = "8",
+        ["eighth"] = "8",
+        ["last"] = "last",
     };
 
     private static readonly Regex ClaudePrefix =
@@ -268,7 +393,7 @@ public sealed class CommandParser
             if (code.Groups["changes"].Success) return new VoiceCommand(CommandKind.CodeWindow, "changes");
             if (code.Groups["option"].Success)
                 return new VoiceCommand(CommandKind.CodeWindow, "option", Text: code.Groups["option"].Value switch
-                    { "one" => "1", "two" => "2", "three" => "3", "four" => "4", "five" => "5", var n => n });
+                { "one" => "1", "two" => "2", "three" => "3", "four" => "4", "five" => "5", var n => n });
             var said = Regex.Match(original, @"claude\s+code\s+(?:to\s+)?(.+)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
             return new VoiceCommand(CommandKind.CodeWindow, "tell", Text: (said.Success ? said.Groups[1].Value : code.Groups["tell"].Value).Trim().TrimEnd('.'));
         }

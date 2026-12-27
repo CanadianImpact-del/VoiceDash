@@ -1,4 +1,4 @@
-﻿using VoiceDash.Core;
+using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
@@ -89,7 +89,8 @@ public static class InstalledApps
             {
                 AppPaths.LogError("Listing installed apps", ex);
             }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return thread.Join(TimeSpan.FromSeconds(15)) ? apps : [];
