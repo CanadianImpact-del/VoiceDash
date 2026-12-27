@@ -15,6 +15,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - After a spoken answer you can ask a follow-up without the wake word for a few seconds. Only questions, pausing, turning the
   volume down and muting work then. The notice at the first start explains it, so it's shown again.
 - Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
+- Built-in skills: standup, project status, wrap-up, and learn my week, which asks about your week and suggests skills.
 - Morning brief, if you turn it on: ready at the time and on the days you choose, put together without a model, and read only when you say so. Skills with a `schedule` now run by themselves, and may then only look things up.
 - History: questions you ask out loud and their answers, if you turn it on. The same question gets the earlier answer when it can't have changed.
 - Memory: notes you ask it to remember, in plain Markdown files that also open in Obsidian. A model can never save one.

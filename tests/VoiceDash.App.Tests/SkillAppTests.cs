@@ -28,10 +28,10 @@ public class SkillAppTests
     [Fact]
     public void Runs_after_one_click_until_the_file_changes() => Run(async rig =>
     {
-        Put("standup", "\"run my standup\"", "battery");
+        Put("checkup", "\"run my checkup\"", "battery");
         rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"battery","args":{}}""");
         rig.Code.SkillReplies.Enqueue(Answer);
-        await rig.Say("Dwayne, run my standup"); // the parser alone would open an app called that
+        await rig.Say("Dwayne, run my checkup"); // the parser alone would open an app called that
         Assert.Contains("battery", rig.Card!.Text); // its tools and steps are there to read
         Assert.Contains("1. Do it.", rig.Card.Text);
         Assert.Empty(rig.Code.SkillHeard);
@@ -40,12 +40,12 @@ public class SkillAppTests
         Assert.Contains(rig.Texts, t => t.Contains("worded by Claude, with battery"));
 
         rig.Code.SkillReplies.Enqueue(Answer);
-        await rig.Say("Dwayne, run my standup");
+        await rig.Say("Dwayne, run my checkup");
         Assert.Null(rig.Card); // approved before
         Assert.Equal(3, rig.Code.SkillHeard.Count);
 
-        Put("standup", "\"run my standup\"", "battery, volume");
-        await rig.Say("Dwayne, run my standup");
+        Put("checkup", "\"run my checkup\"", "battery, volume");
+        await rig.Say("Dwayne, run my checkup");
         Assert.NotNull(rig.Card);
         await rig.Click(approve: false);
         Assert.Equal(3, rig.Code.SkillHeard.Count);

@@ -4,6 +4,18 @@ A skill is a routine in a `SKILL.md` file: a phrase that starts it, the tools it
 carries out the steps, so a new routine needs no programming. Your own skills are in `%AppData%\VoiceDash\skills`, each in a
 folder with the skill's name. The Skills page lists them all, and says what's wrong with one that can't be used.
 
+## Built in
+
+| Skill | Say | What it does |
+| --- | --- | --- |
+| Morning brief | "give me my brief" | What needs you first, your calendar, the weather and your last working day, in under 45 seconds. Put together without a model |
+| Standup | "run my standup" | Finished, in progress and blocked, from Git and GitHub |
+| Project status | "how is VoiceDash going" | The branch, uncommitted work, the last build and the next step you noted |
+| Wrap-up | "wrap up my day" | Sums up the day and asks for one priority for tomorrow, which is in the next morning's brief if you keep it |
+| Learn my week | "learn my week" | Asks you four short questions and drafts up to three skills for you to look at |
+
+They only look things up, except that wrap-up and learn my week can offer a note, and learn my week a skill. Both need your click.
+
 ## Making one
 
 Say "Dwayne, make a skill for getting ready for lunch". Claude writes a draft, VoiceDash shows all of it, and it's saved only when
@@ -62,8 +74,10 @@ Only for skills:
 | --- | --- |
 | `ask_owner` | Asks you one question out loud and uses the answer |
 | `offer_skill` | Drafts another skill and shows it to you |
-| `offer_note` | Shows your last answer and asks whether to remember it. Only a click saves it |
+| `offer_note` | Shows your last answer, or all of them, and asks whether to remember it. Only a click saves it |
 
+| Tool | What it looks up |
+| --- | --- |
 | `git_activity` | Your own commits, the branch and uncommitted files in the project folders chosen in Settings |
 | `github_status` | Failed workflow runs, open pull requests and reviews waiting for you, with the signed-in `gh` program |
 | `calendar_today` | Today or tomorrow, from the private calendar link in Settings |

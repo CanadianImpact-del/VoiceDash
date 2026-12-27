@@ -124,7 +124,7 @@ public static class ToolRegistry
         new("memory_search", "memory search", "What the owner asked VoiceDash to remember about something.", ToolRisk.Read,
             new("the project's next step", "a few words about what to look for.")),
         new("offer_note", "offer note", "Offers to remember what the owner answered in this run, word for word.", ToolRisk.Act,
-            new("My priority for tomorrow", "what the answer is about, in a few words. The answer itself is added.")),
+            new("My priority for tomorrow", "what the answer is about, in a few words. The answer itself is added. Or the word everything, for all answers in this run.")),
         new("history_summary", "history summary", "Counts of what VoiceDash did: how many requests, which tools, and what failed. No words.", ToolRisk.Read,
             new("today", "today, yesterday, this week or the last 30 days.", Required: false)),
     ];

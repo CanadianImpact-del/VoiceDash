@@ -241,13 +241,15 @@ public sealed partial class CommandCenter
     {
         if (run.Answers.Count == 0) return new("The owner hasn't told you anything to keep.", Ok: false);
         about = string.Join(' ', TextNormalizer.Normalize(about).Split(' ').Take(8));
-        var text = $"{(about.Length > 0 ? $"{Capitalize(about)}: " : "")}{run.Answers[^1].Answer}";
+        List<string> notes = about == "everything" ? [.. run.Answers.Select(a => $"{a.Question} {a.Answer}")]
+            : [$"{(about.Length > 0 ? $"{Capitalize(about)}: " : "")}{run.Answers[^1].Answer}"];
+        var text = string.Join("\n\n", notes);
         if (Privacy.Filter.Clean(text).Found) { Reply(SecretInNote); return new("It had a secret in it, so it wasn't saved.", Ok: false); }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool yes = await ApproveAsync(PolicyAction.ChangeMemory, $"Remember this?\n\n{text}", noReply: null).WaitAsync(ct);
         State = MicState.Thinking;
         if (!yes) return new("The owner said no.", Ok: false, Waited: clock.Elapsed);
-        try { _lastSaved = await Task.Run(() => _memory.Folder.Save(text, NoteSource.Owner, "", Now), ct); }
+        try { foreach (var note in notes) _lastSaved = await Task.Run(() => _memory.Folder.Save(note, NoteSource.Owner, "", Now), ct); }
         catch (MemoryException ex) { return new(ex.Message, Ok: false, Waited: clock.Elapsed); }
         _ = RefreshMemoryAsync();
         return new("Saved.", Waited: clock.Elapsed);
