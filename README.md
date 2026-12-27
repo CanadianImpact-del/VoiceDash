@@ -31,6 +31,7 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 
 - **Apps:** "open Spotify", "close Notepad", "bring Edge to the front", "make it fullscreen", "open my downloads"
 - **Browser:** "go to YouTube", "search for pancake recipes", "new tab", "next tab", "scroll down", "find pirates on this page"
+- **Clicking on web pages:** "click Sign in", "press the Subscribe button", "click the first video", "open the third link"
 - **Typing:** "type hello", "press tab", "press enter"
 - **Music and video:** "play my latest playlist", "pause the video", "next"
 - **The PC:** "volume to 40 percent", "mute", "dim the screen", "how much battery is left", "lock my computer"
@@ -56,7 +57,7 @@ Doing things (opening, typing, closing...) always needs the word.
 ## Safety
 
 - Some things need a click on Approve, because anyone near the microphone could say them: Enter outside a browser, approving
-  code, building features and updating. Windows Hello can be required too.
+  code, building features, updating, and buttons on web pages that buy, send, delete, install or allow something. Windows Hello can be required too.
 - VoiceDash doesn't type into terminals, password boxes or programs running as administrator.
 - A question about a web page can't make VoiceDash do anything, whatever the page says.
 - Things that look like passwords, keys and card numbers are taken out before anything goes to Claude.

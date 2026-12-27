@@ -14,6 +14,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - Machine policy for organizations, with ADMX templates. See `docs/policy.md`.
 - After a spoken answer you can ask a follow-up without the wake word for a few seconds. Only questions, pausing, turning the
   volume down and muting work then. The notice at the first start explains it, so it's shown again.
+- Clicking links, buttons and videos on web pages: "click Sign in", "click the first video". Buttons that buy, send, delete,
+  install or allow something need a click on Approve. Off in the Restricted profile.
 - Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
 - Four panels on the dashboard, each of which can be hidden: today's brief, timers and reminders, skills, and memory. A line above them says what's running, which model handled the last request, and what left the PC for it.
 - Built-in skills: standup, project status, wrap-up, and learn my week, which asks about your week and suggests skills.

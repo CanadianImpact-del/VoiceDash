@@ -82,6 +82,7 @@ public interface IWikipedia : ILookUpSource, IDisposable
 public interface IDesktop
 {
     IKeyboardTarget Keyboard { get; }
+    IPageTarget Page { get; }
     Desktop.AppWindow? Top();
     Desktop.AppWindow? Find(string spoken);
     WindowInfo? Inspect(IntPtr window);
@@ -163,6 +164,7 @@ public static class Processes
 public sealed class RealDesktop : IDesktop
 {
     public IKeyboardTarget Keyboard { get; } = new DesktopKeyboard();
+    public IPageTarget Page { get; } = new BrowserPage();
     public Desktop.AppWindow? Top() => Services.Desktop.Top();
     public Desktop.AppWindow? Find(string spoken) => Services.Desktop.Find(spoken);
     public WindowInfo? Inspect(IntPtr window) => Services.Desktop.Inspect(window);
