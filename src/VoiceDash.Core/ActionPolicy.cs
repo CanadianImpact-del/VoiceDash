@@ -14,7 +14,7 @@ public enum PolicyDecision
 }
 
 /// <summary>Where a request came from. Typed means the owner's own keyboard or mouse in VoiceDash.</summary>
-public enum CommandSource { Voice, Typed, Claude, LocalModel }
+public enum CommandSource { Voice, Typed, Claude, LocalModel, Skill }
 
 public enum PolicyProfile { Developer, Restricted }
 
@@ -46,7 +46,15 @@ public enum PolicyAction
     Timers,
     /// <summary>Screen brightness, and locking the PC.</summary>
     System,
+    /// <summary>Starting a skill. What it then does is asked for one by one.</summary>
+    RunSkill,
+    /// <summary>Saving a new skill.</summary>
+    MakeSkill,
 }
+
+/// <summary>What's known about a skill that is to run.</summary>
+/// <param name="Approved">The owner approved exactly this file.</param>
+public sealed record SkillTrust(bool BuiltIn, string Hash, bool Approved);
 
 /// <summary>A window as Windows describes it.</summary>
 /// <param name="Elevated">Runs as administrator; null when that couldn't be found out.</param>
@@ -75,6 +83,9 @@ public sealed record FieldInfo(FieldKind Kind, string Label = "", string Value =
 /// <param name="App">For opening or closing an app: its <see cref="PolicyRules.AppKey"/>, once it's known.</param>
 /// <param name="Site">For opening a page: its address, once it's known.</param>
 /// <param name="FollowUp">Said, or asked for by a model, right after an answer, without the wake word.</param>
+/// <param name="Skill">For running a skill: which.</param>
+/// <param name="Unattended">A skill running by itself, with nobody watching.</param>
+/// <param name="Untrusted">Asked for by a skill that has read words written by others, which could have led it there.</param>
 /// <param name="Harmless">For a follow-up: one of the few things that are fine then although they change something.</param>
 public sealed record PolicyRequest(
     PolicyAction Action,
@@ -88,7 +99,10 @@ public sealed record PolicyRequest(
     string? App = null,
     Uri? Site = null,
     bool FollowUp = false,
-    bool Harmless = false)
+    bool Harmless = false,
+    SkillTrust? Skill = null,
+    bool Unattended = false,
+    bool Untrusted = false)
 {
     /// <summary>The rules' profile when there are rules.</summary>
     public PolicyProfile Profile { get; } = Rules?.Profile ?? Profile;
@@ -162,6 +176,11 @@ public static partial class ActionPolicy
     {
         if (Forbidden(r) is { } no) return no;
         var result = r.Profile == PolicyProfile.Restricted && Restricted(r) is { } stricter ? stricter : DecideDeveloper(r);
+        // A skill that read other people's words may have been talked into this. The owner sees exactly what it is and decides.
+        if (r.Untrusted && result.Decision is PolicyDecision.Allow or PolicyDecision.AskByVoice && !OnlyInforms(r.Action))
+            result = Click("The skill read text that others wrote before it asked for this.");
+        // Typing a skill's name doesn't show what's in it.
+        if (r.Action is PolicyAction.RunSkill or PolicyAction.MakeSkill) return result;
         // Typing into VoiceDash is a physical act already, so it doesn't take a click as well. The blocks stay.
         return result.Decision == PolicyDecision.AskPhysically && r.Source == CommandSource.Typed ? PolicyResult.Allowed : result;
     }
@@ -171,16 +190,22 @@ public static partial class ActionPolicy
     {
         // Without the wake word nobody can tell who was meant, so nothing that acts.
         { FollowUp: true, Harmless: false, Action: not (PolicyAction.Inform or PolicyAction.AskClaude) } => Block("Say my name first for that."),
+        { Unattended: true } when !OnlyInforms(r.Action) => Block("A skill that runs by itself may only look things up."),
         { Rules.Claude: false, Action: PolicyAction.AskClaude or PolicyAction.ReadPage } =>
             Block(r.Rules.Managed(PolicyRules.AllowClaude) || r.Profile == PolicyProfile.Restricted ? "Asking Claude is turned off on this PC." : "Asking Claude is turned off in Settings."),
         { Rules.Pages: false, Action: PolicyAction.ReadPage } => Block("Your organization's list of blocked sites can't be read, so I don't read pages."),
         _ => null,
     };
 
+    /// <summary>Finds something out, and changes nothing.</summary>
+    public static bool OnlyInforms(PolicyAction action) => action is PolicyAction.Inform;
+
     private static PolicyResult DecideDeveloper(PolicyRequest r) => r.Action switch
     {
         PolicyAction.CloseApp => new(PolicyDecision.AskByVoice, "Closing an app could lose work."),
         PolicyAction.StartFeatureBuild => Click("This starts Claude Code on VoiceDash's own source."),
+        PolicyAction.RunSkill when r.Skill is { BuiltIn: false, Approved: false } => Click("This skill is new, or its file has changed."),
+        PolicyAction.MakeSkill => Click("This saves a new skill."),
         PolicyAction.UpdateSelf => Click("This rebuilds and restarts VoiceDash."),
         PolicyAction.CodeApprove => BuildWindow(r.Window) ?? Click("This lets Claude Code go ahead."),
         PolicyAction.CodeReview => BuildWindow(r.Window) ?? PolicyResult.Allowed,
@@ -197,6 +222,8 @@ public static partial class ActionPolicy
         PolicyAction.BrowserControl when r.Text is not null => Block("Typing is turned off on this PC, also in the find bar."),
         PolicyAction.Inform => null,
         _ when r.Rules is { } rules && !rules.Commands.Contains(r.Action) => Block("That kind of command isn't approved on this PC."),
+        PolicyAction.RunSkill when r.Skill is { BuiltIn: false } skill =>
+            r.Rules?.IsApprovedSkill(skill.Hash) == true ? PolicyResult.Allowed : Block("Only built-in skills and ones your organization approved run on this PC."),
         _ when r.App is { } app && r.Rules?.IsApprovedApp(app) != true => Block("That app isn't on this PC's list of approved apps."),
         _ when r.Site is { } site && r.Rules?.IsApprovedSite(site) != true => Block("That site isn't on this PC's list of approved sites."),
         _ => null,
@@ -291,6 +318,13 @@ public static partial class ActionPolicy
         CommandKind.None or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.NewConversation or CommandKind.Confirm
             or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.Weather or CommandKind.RecentDownloads
             or CommandKind.FeatureCheck or CommandKind.TokenUsage or CommandKind.Battery => PolicyAction.Inform,
+        CommandKind.Skill => c.Target switch
+        {
+            "list" => PolicyAction.Inform,
+            "make" => PolicyAction.MakeSkill,
+            "on" or "off" => PolicyAction.Timers, // what may run by itself
+            _ => PolicyAction.RunSkill,
+        },
         _ => throw new ArgumentOutOfRangeException(nameof(c), c.Kind, "No policy for this command."),
     };
 
@@ -317,7 +351,8 @@ public static partial class ActionPolicy
         "spotify" or "media" or "volume" => PolicyAction.Media,
         "timer" or "reminder" => PolicyAction.Timers,
         "brightness" or "lock_pc" => PolicyAction.System,
-        "battery" => PolicyAction.Inform,
+        "battery" or "ask_owner" => PolicyAction.Inform,
+        "offer_skill" => PolicyAction.MakeSkill,
         "offer_feature" => PolicyAction.StartFeatureBuild,
         _ => null,
     };

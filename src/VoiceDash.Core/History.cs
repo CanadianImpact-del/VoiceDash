@@ -31,7 +31,14 @@ public sealed class History
         CREATE INDEX approval_event ON approval(event_id); CREATE INDEX job_event ON job(event_id);
         """;
 
-    private static readonly string[] Tables = ["event", "route", "tool_call", "approval", "job"];
+    internal const string Tables3 =
+        """
+        CREATE TABLE skill_run (id INTEGER PRIMARY KEY, at TEXT NOT NULL, skill TEXT NOT NULL, planned INTEGER NOT NULL, model TEXT, outcome TEXT NOT NULL,
+            calls INTEGER NOT NULL, ms INTEGER NOT NULL);
+        CREATE INDEX skill_run_at ON skill_run(at);
+        """;
+
+    private static readonly string[] Tables = ["event", "route", "tool_call", "approval", "job", "skill_run"];
 
     private readonly Database _db;
 
@@ -86,6 +93,18 @@ public sealed class History
         var at = Time(DateTimeOffset.Now);
         Write(db => Insert(db, "job", ("at", at), ("kind", kind.ToString()), ("outcome", ok ? "ok" : "failed"), ("ms", took is { } t ? (long)t.TotalMilliseconds : null)));
     }
+
+    public void SkillRun(string skill, bool planned, SkillResult result)
+    {
+        var at = Time(DateTimeOffset.Now);
+        Write(db => Insert(db, "skill_run", ("at", at), ("skill", skill), ("planned", planned ? 1 : 0), ("model", result.Model), ("outcome", result.Outcome.ToString()),
+            ("calls", result.Calls), ("ms", (long)result.Took.TotalMilliseconds)));
+    }
+
+    /// <summary>When each skill last ran, and how that went.</summary>
+    public Task<Dictionary<string, (DateTimeOffset At, string Outcome)>> LastRunsAsync() => _db.ReadAsync(db =>
+        Rows(db, "SELECT skill, max(at), outcome FROM skill_run GROUP BY skill", r => (Skill: r.GetString(0), At: Moment(r.GetString(1)), Outcome: r.GetString(2)))
+            .ToDictionary(r => r.Skill, r => (r.At, r.Outcome)), []);
 
     /// <summary>Takes over routing.log from earlier versions, without any words it may hold, and deletes it.</summary>
     public void ImportRoutingLog(string path)

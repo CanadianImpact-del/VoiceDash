@@ -134,8 +134,9 @@ public sealed partial class CommandCenter
             if (FollowUp.IsDone(_parser.WithoutWakeWord(text)))
             {
                 Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
+                // "Stop" ends the whole skill that asked; "that's all" only leaves this question open.
+                if (!TextNormalizer.Normalize(text).Contains("stop") || !StopSkill()) Reply("Okay.");
                 DropQuestion(question);
-                Reply("Okay.");
                 return true;
             }
             DropQuestion(question); // something else was said, so the question no longer stands

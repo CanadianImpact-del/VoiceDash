@@ -388,6 +388,12 @@ public sealed class CommandParser
         if (LeadingPlace.IsMatch(text + " ") && LeadingPlace.Match(text + " ").Length >= text.Length) return VoiceCommand.Nothing;
         if (KeyPhrase.Match(text) is { Success: true } key)
             return new VoiceCommand(CommandKind.PressKey, key.Groups["k"].Value switch { "return" => "enter", "esc" => "escape", "spacebar" => "space", var k => k });
+        if (SkillPhrase.Match(text) is { Success: true } skill)
+        {
+            foreach (var does in new[] { "list", "run", "on", "off", "make" })
+                if (skill.Groups[does].Success)
+                    return new VoiceCommand(CommandKind.Skill, does, Text: does == "list" ? null : does == "make" ? AsSaid(original, skill.Groups[does].Value) : skill.Groups[does].Value);
+        }
         if (UpdatePhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf);
         if (RollBackPhrases.Contains(text)) return new VoiceCommand(CommandKind.UpdateSelf, "previous");
         if (CodeWindowPhrase.Match(text) is { Success: true } code)
@@ -572,7 +578,7 @@ public sealed class CommandParser
         if (whole.Kind is CommandKind.NavigateTab or CommandKind.FindInPage or CommandKind.SiteSearch or CommandKind.TypeText
             or CommandKind.FeatureCheck or CommandKind.FeatureRequest or CommandKind.CodeWindow or CommandKind.StoreSearch or CommandKind.WindowSize
             or CommandKind.FocusApp or CommandKind.OpenFolder or CommandKind.RecentDownloads or CommandKind.Spotify
-            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder) return [whole];
+            or CommandKind.Volume or CommandKind.Timer or CommandKind.Reminder or CommandKind.Skill) return [whole];
 
         var clauses = new List<string>();
         string lead = "", gap = ""; // gap: the joining words before the current piece, kept in case it's merged back
@@ -631,6 +637,23 @@ public sealed class CommandParser
             result.Add(c);
         }
         return result;
+    }
+
+    // Also "add": it isn't a feature request, which would change VoiceDash itself.
+    private static readonly Regex SkillPhrase = new(
+        @"^(?:(?<list>(?:what|which) skills (?:do you have|are there|do you know|can you run)|(?:list|show me|show|read) (?:me )?(?:my |your |the |all )*skills)" +
+        @"|(?:run|start|use|do) (?:the |my )?(?<run>.+?) skill" +
+        @"|(?:turn|switch) on (?:the |my )?(?<on>.+?) skill|(?:turn|switch) (?:the |my )?(?<on>.+?) skill on|enable (?:the |my )?(?<on>.+?) skill" +
+        @"|(?:turn|switch) off (?:the |my )?(?<off>.+?) skill|(?:turn|switch) (?:the |my )?(?<off>.+?) skill off|disable (?:the |my )?(?<off>.+?) skill" +
+        @"|(?:make|create|build|write|add)(?: me)? (?:a |another )?(?:new )?skill (?:for |to |that |which )?(?<make>.+))$",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>The last part of the sentence as it was said, with its capitals and marks.</summary>
+    private static string AsSaid(string original, string normalized)
+    {
+        for (int i = 0; i < original.Length; i++)
+            if ((i == 0 || !char.IsLetterOrDigit(original[i - 1])) && TextNormalizer.Normalize(original[i..]) == normalized) return original[i..].Trim().TrimEnd('.', '!');
+        return normalized;
     }
 
     private static string StripFillers(string text)

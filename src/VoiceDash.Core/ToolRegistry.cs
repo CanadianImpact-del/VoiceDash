@@ -103,9 +103,21 @@ public static class ToolRegistry
             new("a short description of the feature", "A short description of the feature.")),
     ];
 
+    /// <summary>
+    /// Only for skills, which get the result back: facts to work with, and talking to the owner. A model in a conversation
+    /// isn't offered these.
+    /// </summary>
+    public static IReadOnlyList<ToolDefinition> Facts { get; } =
+    [
+        new("ask_owner", "ask owner", "Asks the owner one short question out loud and gives you the answer.", ToolRisk.Read,
+            new("question", "One short question.")),
+        new("offer_skill", "offer skill", "Drafts a new skill and shows it to the owner, who decides whether to keep it.", ToolRisk.Act,
+            new("what it should do", "What the skill should do, in one sentence.")),
+    ];
+
     private static ToolTarget Window => new("app name", "The app whose window to change. Leave it out for the window in front.", Required: false);
 
-    private static readonly Dictionary<string, ToolDefinition> ByName = All.ToDictionary(t => t.Name, StringComparer.Ordinal);
+    private static readonly Dictionary<string, ToolDefinition> ByName = All.Concat(Facts).ToDictionary(t => t.Name, StringComparer.Ordinal);
 
     public static ToolDefinition? Find(string? name) => name is not null && ByName.TryGetValue(name, out var tool) ? tool : null;
 

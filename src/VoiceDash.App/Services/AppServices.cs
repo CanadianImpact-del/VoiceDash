@@ -60,6 +60,8 @@ public interface IClaude
     void Reset();
     Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false);
+    /// <summary>A session of its own for a skill: no tools, nothing of other conversations, and nothing kept.</summary>
+    ISkillTalk Begin(Action<long> onTokens);
 }
 
 public interface ILocalServer : ILocalModel, IDisposable

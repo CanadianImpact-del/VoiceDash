@@ -69,9 +69,15 @@ internal sealed class FakeSpeaker : ISpeaker
     public int Stops;
     public void Configure(string? voice, int rate, int volume) { }
     public Task WaitUntilReadyAsync() => Task.CompletedTask;
-    public void Say(string? text) => Said.Add(text ?? "");
+    /// <summary>Speaks from Say until Speak, as the real voice does. Otherwise it's silent until Speak.</summary>
+    public bool Lifelike;
+    public void Say(string? text)
+    {
+        Said.Add(text ?? "");
+        if (Lifelike && !IsSpeaking) { IsSpeaking = true; Started?.Invoke(); }
+    }
     /// <summary>Everything said so far was spoken out loud, from beginning to end.</summary>
-    public void Speak() { IsSpeaking = true; Started?.Invoke(); IsSpeaking = false; Finished?.Invoke(); }
+    public void Speak() { if (!IsSpeaking) { IsSpeaking = true; Started?.Invoke(); } IsSpeaking = false; Finished?.Invoke(); }
     public void StopAll() => Stops++;
     public IReadOnlyDictionary<string, string> Pronunciations = new Dictionary<string, string>();
     public void SetPronunciations(IReadOnlyDictionary<string, string> list) => Pronunciations = list;
@@ -156,6 +162,10 @@ internal sealed class FakeClaude : IClaude
     public List<ToolOutcome> Outcomes { get; } = [];
     public void Configure(string? apiKey) => Key = apiKey;
     public void Reset() => Resets++;
+    /// <summary>What it says while it carries out a skill.</summary>
+    public Queue<string> SkillReplies { get; } = new();
+    public List<string> SkillHeard { get; } = [];
+    public ISkillTalk Begin(Action<long> onTokens) => new ScriptedTalk(SkillReplies, SkillHeard);
     public async Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false)
     {
@@ -305,7 +315,6 @@ internal sealed class Rig : IDisposable
     public FakeWindows Windows { get; } = new();
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
-    /// <summary>The real pause is 400 ms, which a test needs when a model answers: the made-up voice only speaks once told to.</summary>
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20);
     public string? HelloProblem;
     public int HelloAsked;

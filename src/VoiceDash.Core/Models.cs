@@ -95,6 +95,8 @@ public enum CommandKind
     Timer,
     /// <summary>Target is "add" (Text is what about, Detail is the time as said; either can be missing), "list", "cancel" (Text is what about) or "cancel all".</summary>
     Reminder,
+    /// <summary>Target is "list", "run", "on" or "off" (Text is the skill's name), "make" (Text is what it should do), or "trigger" (Text is what was said).</summary>
+    Skill,
 }
 
 /// <summary>What a spoken phrase asks for. Target is the app name, place or search words; Text is the question for Claude.</summary>

@@ -188,19 +188,20 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null, ILo
             o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     }
 
+    internal static JsonObject Const(string value) => new() { ["type"] = "string", ["enum"] = new JsonArray(value) };
+
+    internal static JsonObject Shape(params (string Name, JsonNode Schema)[] parts)
+    {
+        // llama.cpp makes the model write the properties in this order.
+        var properties = new JsonObject();
+        var required = new JsonArray();
+        foreach (var (name, schema) in parts) { properties[name] = schema; required.Add(name); }
+        return new() { ["type"] = "object", ["properties"] = properties, ["required"] = required, ["additionalProperties"] = false };
+    }
+
     /// <summary>One of: a tool with its own arguments, an answer, something to look up, or escalate.</summary>
     public static JsonObject ReplySchema(bool canLookUp = false)
     {
-        static JsonObject Const(string value) => new() { ["type"] = "string", ["enum"] = new JsonArray(value) };
-        static JsonObject Shape(params (string Name, JsonNode Schema)[] parts)
-        {
-            // llama.cpp makes the model write the properties in this order.
-            var properties = new JsonObject();
-            var required = new JsonArray();
-            foreach (var (name, schema) in parts) { properties[name] = schema; required.Add(name); }
-            return new() { ["type"] = "object", ["properties"] = properties, ["required"] = required, ["additionalProperties"] = false };
-        }
-
         var choices = new JsonArray();
         foreach (var tool in ToolRegistry.All)
             choices.Add(Shape(("kind", Const("tool")), ("name", Const(tool.Name)), ("args", ToolRegistry.ArgumentSchema(tool))));

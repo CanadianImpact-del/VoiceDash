@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The skills that come with VoiceDash, inside the program so that nobody can change them on the PC. -->
+    <EmbeddedResource Include="Skills\*\SKILL.md" LogicalName="skill:$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName(%(FullPath)))))" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The Core package, so that the only SQLite loaded is the one that encrypts. -->
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
     <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />

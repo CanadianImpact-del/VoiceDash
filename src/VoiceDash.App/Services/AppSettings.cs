@@ -11,6 +11,10 @@ public sealed class AppSettings
     public int FollowUpSeconds { get; set; } = Core.FollowUp.DefaultSeconds;
     public bool SpeakReplies { get; set; } = true;
     public string? Voice { get; set; }
+    /// <summary>Skills that are turned off, by name.</summary>
+    public List<string> SkillsOff { get; set; } = [];
+    /// <summary>The user's own skills that were approved: the name, and the SHA-256 of the file that was shown.</summary>
+    public Dictionary<string, string> ApprovedSkills { get; set; } = [];
     /// <summary>"Siobhan = Shi vawn": how to say names the voice gets wrong.</summary>
     public List<string> Pronunciations { get; set; } = [];
     public int Rate { get; set; }            // -10 (slow) to 10 (fast)

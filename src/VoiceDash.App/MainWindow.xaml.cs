@@ -149,7 +149,7 @@ public partial class MainWindow : Window
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        if (CommandView is null || AppsView is null) return; // still loading
+        if (CommandView is null || AppsView is null || SkillsView is null) return; // still loading
         if (sender == SettingsTab)
         {
             Settings_Click(sender, e);
@@ -158,6 +158,7 @@ public partial class MainWindow : Window
         }
         CommandView.Visibility = sender == CommandTab ? Visibility.Visible : Visibility.Collapsed;
         AppsView.Visibility = sender == AppsTab ? Visibility.Visible : Visibility.Collapsed;
+        SkillsView.Visibility = sender == SkillsTab ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ManageApps_Click(object sender, MouseButtonEventArgs e) => AppsTab.IsChecked = true;

@@ -94,5 +94,12 @@
         <list id="BlockedSites" key="Software\Policies\VoiceDash\BlockedSites" valuePrefix=""/>
       </elements>
     </policy>
+    <policy name="ApprovedSkills" class="Machine" displayName="$(string.ApprovedSkills)" explainText="$(string.ApprovedSkills_Help)" presentation="$(presentation.ApprovedSkills)" key="Software\Policies\VoiceDash">
+      <parentCategory ref="VoiceDash"/>
+      <supportedOn ref="SUPPORTED_VoiceDash"/>
+      <elements>
+        <list id="ApprovedSkills" key="Software\Policies\VoiceDash\ApprovedSkills" valuePrefix=""/>
+      </elements>
+    </policy>
   </policies>
 </policyDefinitions>

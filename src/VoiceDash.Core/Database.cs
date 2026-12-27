@@ -27,7 +27,7 @@ public sealed class DatabaseLockedException(string message, Exception? inner = n
 public sealed class Database : IDisposable
 {
     // Each entry moves the database one version on. Only ever add to the end.
-    private static readonly string[] Migrations = [History.Tables1, Alarms.Tables2];
+    private static readonly string[] Migrations = [History.Tables1, Alarms.Tables2, History.Tables3];
 
     private static readonly string[] Extras = ["-journal", "-wal", "-shm"];
 
@@ -276,6 +276,9 @@ public sealed class Database : IDisposable
     }
 
     public static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+
+    public static DateTimeOffset Moment(string time) =>
+        DateTimeOffset.ParseExact(time, "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
 
     public void Dispose()
     {

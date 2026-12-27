@@ -1,0 +1,351 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using VoiceDash.App.Services;
+using VoiceDash.Core;
+
+namespace VoiceDash.App;
+
+/// <summary>A skill on the Skills page.</summary>
+public sealed class SkillRow(Skill skill, bool on, string status, string last, Action<bool> turn) : Observable
+{
+    private bool _on = on;
+    public Skill Skill => skill;
+    public string Name => skill.SpokenName;
+    public string Kind => skill.BuiltIn ? "BUILT IN" : "YOURS";
+    public string Description => skill.Description;
+    public string Say { get; } = "Say: " + string.Join(" or ", skill.Triggers.Select(t => $"“{t.Replace(Skill.Words, "…")}”"));
+    public string Tools { get; } = "May use: " + (skill.Tools.Count == 0 ? "no tools" : string.Join(", ", skill.Tools));
+    public string Status => status;
+    public string Last => last;
+    public bool On { get => _on; set { if (Set(ref _on, value)) turn(value); } }
+}
+
+/// <summary>Skills: routines from SKILL.md files, carried out by a model that may only use the tools a skill lists.</summary>
+public sealed partial class CommandCenter
+{
+    public static string SkillsFolder => Path.Combine(AppPaths.Folder, "skills");
+
+    private SkillLibrary _skills = new();
+    private string _skillFiles = "?"; // what the folder looked like when it was read
+    private SkillRun? _skillRun;
+
+    /// <summary>A run under way.</summary>
+    private sealed class SkillRun(Skill skill, bool planned, CancellationTokenSource stop)
+    {
+        public Skill Skill => skill;
+        public bool Planned => planned;
+        public CancellationTokenSource Stop => stop;
+        /// <summary>It has read text that others wrote.</summary>
+        public bool Untrusted { get; set; }
+        public List<string> Used { get; } = [];
+        /// <summary>What the owner answered in this run, word for word.</summary>
+        public List<(string Question, string Answer)> Answers { get; } = [];
+    }
+
+    public ObservableCollection<SkillRow> SkillRows { get; } = [];
+    public ObservableCollection<SkillProblem> SkillProblems { get; } = [];
+    public string? RunningSkill => _skillRun?.Skill.SpokenName;
+
+    /// <summary>The skills, read again when a file has changed.</summary>
+    private SkillLibrary Skills()
+    {
+        string now;
+        try
+        {
+            now = !Directory.Exists(SkillsFolder) ? "" : string.Join('|', Directory.GetDirectories(SkillsFolder).Take(SkillLibrary.MaxSkills + 1)
+                .Select(d => new FileInfo(Path.Combine(d, SkillLibrary.FileName))).Select(f => $"{f.FullName} {(f.Exists ? $"{f.LastWriteTimeUtc.Ticks} {f.Length}" : "-")}"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return _skills; }
+        now += "|" + string.Join('|', Apps.SelectMany(a => a.SpokenNames())); // an app's name can take a trigger
+        if (now == _skillFiles) return _skills;
+        _skillFiles = now;
+        return _skills = SkillLibrary.Load(SkillsFolder, Taken);
+    }
+
+    /// <summary>What these words do already, without skills. Null when they aren't a command.</summary>
+    private string? Taken(string phrase)
+    {
+        var commands = _parser.ParseAll(phrase);
+        if (commands.Count > 1) return "other commands";
+        return commands[0] switch
+        {
+            { Kind: CommandKind.None or CommandKind.AskClaude } => null,
+            // "run my standup" sounds like opening something, but there may be nothing with that name.
+            { Kind: CommandKind.Launch, Target: { } app } => _matcher.Match(app).Status != MatchStatus.NotFound || WebSites.IsKnown(app) ? $"opening {app}" : null,
+            _ => "a built-in command",
+        };
+    }
+
+    /// <summary>The command for a phrase that starts a skill; built-in commands go first.</summary>
+    private VoiceCommand? SkillCommand(string text)
+    {
+        var said = _parser.WithoutWakeWord(text);
+        return Skills().Find(said) is not null && Taken(said) is null ? new VoiceCommand(CommandKind.Skill, "trigger", Text: said) : null;
+    }
+
+    private bool IsOff(Skill skill) => _settings.SkillsOff.Contains(skill.Name);
+
+    private async Task<bool> SkillCommandAsync(VoiceCommand command, CommandSource source)
+    {
+        var skills = Skills();
+        if (command.Target == "list")
+        {
+            var on = skills.Skills.Where(s => !IsOff(s)).ToList();
+            Reply(on.Count == 0 ? "I have no skills turned on. Say “make a skill for” and what it should do." :
+                $"I have {on.Count} {(on.Count == 1 ? "skill" : "skills")}: {string.Join("; ", on.Select(s => $"{s.SpokenName}, say “{s.Triggers[0].Replace(Skill.Words, "something")}”"))}.");
+            return true;
+        }
+        if (command.Target == "make") return await MakeSkillAsync(command.Text!);
+
+        var (skill, words) = command.Target == "trigger" ? skills.Find(command.Text!) is { } hit ? (hit.Skill, hit.Words) : (null, "") : (skills.Named(command.Text!), "");
+        if (skill is null)
+        {
+            var broken = skills.Problems.FirstOrDefault(p => p.Skill.Replace("-", "") == TextNormalizer.Compact(command.Text));
+            Reply(broken is null ? $"I don't have a skill called {command.Text}." : $"I can't use {command.Text}. {broken.Message}");
+            return false;
+        }
+        if (command.Target is "on" or "off") { TurnSkill(skill, command.Target == "on"); Reply($"The {skill.SpokenName} skill is {command.Target}."); return true; }
+        return await RunSkillAsync(skill, words, source);
+    }
+
+    public void TurnSkill(Skill skill, bool on)
+    {
+        _settings.SkillsOff.RemoveAll(n => n == skill.Name);
+        if (!on) _settings.SkillsOff.Add(skill.Name);
+        _settings.Save();
+        _ = RefreshSkillsAsync();
+    }
+
+    /// <summary>Starts it, after a click when its file is new. False when it didn't get to run.</summary>
+    public async Task<bool> RunSkillAsync(Skill skill, string words, CommandSource source, bool planned = false)
+    {
+        if (IsOff(skill)) { Reply($"The {skill.SpokenName} skill is turned off. Say “turn on the {skill.SpokenName} skill” first."); return false; }
+        var trust = new SkillTrust(skill.BuiltIn, skill.Hash, _settings.ApprovedSkills.GetValueOrDefault(skill.Name) == skill.Hash);
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, source, Rules: Rules, Skill: trust, FollowUp: InFollowUp.Value));
+        if (allowed.Decision == PolicyDecision.Block) { if (!planned) Reply(allowed.Reason); return false; }
+        if (allowed.Decision != PolicyDecision.Allow)
+        {
+            if (planned) return false; // nobody is there to look at it
+            if (!await ApproveAsync(PolicyAction.RunSkill, $"Let the skill “{skill.SpokenName}” run? {allowed.Reason}\n\n{skill.ForApproval()}")) return false;
+            ApproveSkill(skill);
+        }
+
+        var models = SkillModels(skill, out var missing);
+        if (models.Count == 0) { if (!planned) Reply(missing); return false; }
+        _skillRun?.Stop.Cancel();
+        if (!planned) _claudeCts?.Cancel();
+        using var stop = new CancellationTokenSource();
+        var run = _skillRun = new SkillRun(skill, planned, stop);
+        if (!planned) { _claudeCts = stop; _askingLocal = false; State = MicState.Thinking; }
+        Raise(nameof(RunningSkill));
+        SkillResult result;
+        try
+        {
+            result = await SkillRunner.RunAsync(skill, words, Now, models, (action, ct) => SkillToolAsync(run, action, ct), new SkillLimits(), stop.Token);
+        }
+        finally
+        {
+            if (ReferenceEquals(_skillRun, run)) _skillRun = null;
+            if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
+            if (!planned && State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
+            Raise(nameof(RunningSkill));
+        }
+        _history.SkillRun(skill.Name, planned, result);
+        _ = RefreshSkillsAsync();
+        SkillEnded(run, result);
+        return result.Outcome == SkillOutcome.Done;
+    }
+
+    private void SkillEnded(SkillRun run, SkillResult result)
+    {
+        Reply(result.Text);
+        if (result.Model is not null)
+            Log.Add(new LogEntry(Who.VoiceDash, $"{Capitalize(run.Skill.SpokenName)}, worded by {result.Model}" +
+                (run.Used.Count > 0 ? $", with {string.Join(", ", run.Used.Distinct())}." : ".") + (result.Model == "Claude" ? " What it found went to Claude." : " Nothing went to Claude."), spoken: false));
+    }
+
+    private void ApproveSkill(Skill skill)
+    {
+        _settings.ApprovedSkills[skill.Name] = skill.Hash;
+        _settings.Save();
+    }
+
+    private List<Func<ISkillTalk>> SkillModels(Skill skill, out string missing)
+    {
+        var models = new List<Func<ISkillTalk>>();
+        bool local = _local.Enabled && Rules.LocalModel, claude = Rules.Claude && ClaudeConfigured;
+        if (local && !_local.Ready) _local.BeginLoading();
+        if (local && _local.Ready && (skill.Model == SkillModel.Local || skill.Model == SkillModel.Auto && (SkillRunner.IsSimple(skill) || !claude))) models.Add(() => new LocalSkillTalk(_local));
+        if (claude && skill.Model != SkillModel.Local) models.Add(BeginClaude);
+        missing = skill.Model == SkillModel.Local ? local ? "The local model is still loading. Try again in a moment." : "That skill needs the local model, which is turned off in Settings."
+            : local ? "The local model is still loading. Try again in a moment." : "That skill needs Claude or the local model, and neither is set up.";
+        return models;
+    }
+
+    private ISkillTalk BeginClaude() => (ViaClaudeCode ? _claudeCode : _claude).Begin(tokens => OnUi(() => _tokens.Add(tokens, unsaved: ViaClaudeCode)));
+
+    /// <summary>Everything a skill does goes through here: the policy decides, with what the run has read so far.</summary>
+    private async Task<SkillToolResult> SkillToolAsync(SkillRun run, ActionTag action, CancellationToken ct)
+    {
+        if (!run.Skill.Tools.Contains(action.Action) || ActionPolicy.Of(action) is not { } kind) return new("This skill may not use that.", Ok: false);
+        var decision = ActionPolicy.Decide(new PolicyRequest(kind, CommandSource.Skill, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules,
+            Unattended: run.Planned, Untrusted: run.Untrusted));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var result = new SkillToolResult("That didn't work.", Ok: false);
+        try
+        {
+            result = await Do();
+            if (result.Untrusted) run.Untrusted = true;
+            if (result.Ok) run.Used.Add(action.Action);
+            return result;
+        }
+        catch (InputRefusedException ex) { return result = new(ex.Message, Ok: false); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { AppPaths.LogError($"Tool {action.Action}", ex); return result; }
+        finally { _history.ToolCall(_event, CommandSource.Skill, action.Action, decision.Decision, result.Ok, clock.Elapsed); }
+
+        async Task<SkillToolResult> Do()
+        {
+            if (decision.Decision == PolicyDecision.Block)
+            {
+                if (run.Planned) Suggest(run.Skill, action);
+                return new(decision.Reason, Ok: false);
+            }
+            var tool = ToolRegistry.Find(action.Action)!;
+            TimeSpan waited = default;
+            if (decision.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_skill" or "offer_feature")) // these show a card of their own
+            {
+                bool yes = await ApproveAsync(kind, $"The skill “{run.Skill.SpokenName}” wants to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. {decision.Reason}", noReply: null).WaitAsync(ct);
+                waited = clock.Elapsed;
+                if (!yes) return new("The owner said no.", Ok: false, Waited: waited);
+                State = MicState.Thinking;
+            }
+            if (await FactAsync(run, action, ct) is { } fact) return fact;
+            var outcome = CarryOut(tool, action, modelSpeaks: true);
+            return new(outcome.Result, !outcome.IsError, Waited: waited);
+        }
+    }
+
+    /// <summary>The tools only skills have. Null for any other.</summary>
+    private async Task<SkillToolResult?> FactAsync(SkillRun run, ActionTag action, CancellationToken ct) => action.Action switch
+    {
+        "ask_owner" => await AskOwnerAsync(run, action.Target, ct),
+        "offer_skill" => await OfferSkillAsync(action.Target, ct),
+        _ => null,
+    };
+
+    private async Task<SkillToolResult> AskOwnerAsync(SkillRun run, string question, CancellationToken ct)
+    {
+        if (run.Planned) return new("Nobody is there to ask.", Ok: false);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var answer = new TaskCompletionSource<string?>();
+        State = MicState.Listening; // or the time to answer wouldn't begin
+        Ask(question, said => FollowUp.IsDone(said) || TextNormalizer.Normalize(said).Length == 0 ? null : () => answer.TrySetResult(said.Trim()), givenUp: () => answer.TrySetResult(null));
+        var mine = _question;
+        try
+        {
+            var said = await answer.Task.WaitAsync(ct);
+            State = MicState.Thinking;
+            if (said is null) return new("The owner didn't answer.", Ok: false, Waited: clock.Elapsed);
+            run.Answers.Add((question, said));
+            return new(said, Waited: clock.Elapsed);
+        }
+        finally { DropQuestion(mine); }
+    }
+
+    private async Task<SkillToolResult> OfferSkillAsync(string wish, CancellationToken ct)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        bool saved = await DraftSkillAsync(wish, noReply: null, ct);
+        State = MicState.Thinking;
+        return new(saved ? "The owner saved it." : "It wasn't saved.", saved, Waited: clock.Elapsed);
+    }
+
+    private async Task<bool> MakeSkillAsync(string wish)
+    {
+        _claudeCts?.Cancel();
+        using var stop = _claudeCts = new CancellationTokenSource();
+        State = MicState.Thinking;
+        try { return await DraftSkillAsync(wish, "Okay, I won't save it.", stop.Token); }
+        catch (OperationCanceledException) { return false; }
+        finally
+        {
+            if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
+            if (State == MicState.Thinking) State = MicState.Listening;
+        }
+    }
+
+    /// <summary>Has Claude write a skill, shows all of it, and saves it after a click. That click is also its approval.</summary>
+    private async Task<bool> DraftSkillAsync(string wish, string? noReply, CancellationToken ct)
+    {
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, CommandSource.Voice, Rules: Rules));
+        if (allowed.Decision == PolicyDecision.Block) { Reply(allowed.Reason); return false; }
+        if (Privacy.Filter.Clean(wish).Found) { Reply(SecretInQuestion); return false; }
+        if (!Rules.Claude || !ClaudeConfigured) { Reply("I need Claude to write a skill, and it isn't set up."); return false; }
+        (Skill Skill, byte[] File) draft;
+        try
+        {
+            using var claude = BeginClaude();
+            var lines = new List<SkillLine> { new(false, "The owner's wish: " + System.Text.Json.JsonSerializer.Serialize(wish)) };
+            for (int attempt = 0; ; attempt++)
+            {
+                var reply = await claude.NextAsync(SkillDraft.SystemPrompt(), lines, [], ct);
+                lines.Add(new(true, reply));
+                try
+                {
+                    draft = SkillDraft.Read(reply);
+                    if (Skills().Skills.Any(s => s.Name == draft.Skill.Name) || Directory.Exists(Path.Combine(SkillsFolder, draft.Skill.Name))) throw new SkillException($"There is already a skill called {draft.Skill.SpokenName}.");
+                    if (draft.Skill.Triggers.FirstOrDefault(t => Taken(t.Replace(Skill.Words, "something")) is not null || Skills().Find(t.Replace(Skill.Words, "something")) is not null) is { } used)
+                        throw new SkillException($"“{used}” already means something else.");
+                    break;
+                }
+                catch (SkillException ex) when (attempt == 0) { lines.Add(new(false, ex.Message + " Try once more.")); }
+            }
+        }
+        catch (SkillException ex) { Reply(ex.Message); return false; }
+        catch (ClaudeCodeException ex) { Reply(ex.Message); return false; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { AppPaths.LogError("Writing a skill", ex); Reply("I couldn't write that skill."); return false; }
+
+        if (!await ApproveAsync(PolicyAction.MakeSkill, $"Save this new skill, “{draft.Skill.SpokenName}”?\n\n{draft.Skill.ForApproval()}", noReply).WaitAsync(ct)) return false;
+        try { SkillLibrary.Save(SkillsFolder, draft.Skill, draft.File); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SkillException)
+        {
+            AppPaths.LogError("Saving a skill", ex);
+            Reply(ex is SkillException ? ex.Message : "I couldn't save it.");
+            return false;
+        }
+        ApproveSkill(draft.Skill);
+        _ = RefreshSkillsAsync();
+        Reply($"Saved. Say “{draft.Skill.Triggers[0].Replace(Skill.Words, "something")}” to run it.");
+        return true;
+    }
+
+    /// <summary>A skill that ran by itself wanted more than it may: that's for the owner to do.</summary>
+    private void Suggest(Skill skill, ActionTag action) =>
+        Log.Add(new LogEntry(Who.VoiceDash, $"The skill “{skill.SpokenName}” wanted to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. It may not when it runs by itself, so that's up to you.", spoken: false));
+
+    /// <summary>Stops the skill under way. False when there is none.</summary>
+    private bool StopSkill()
+    {
+        if (_skillRun is not { Planned: false } run) return false;
+        CancelApproval("Stopped");
+        run.Stop.Cancel();
+        return true;
+    }
+
+    /// <summary>For the Skills page.</summary>
+    public async Task RefreshSkillsAsync()
+    {
+        var last = await _history.LastRunsAsync();
+        var skills = Skills();
+        SkillRows.Clear();
+        foreach (var skill in skills.Skills)
+        {
+            bool approved = skill.BuiltIn || _settings.ApprovedSkills.GetValueOrDefault(skill.Name) == skill.Hash;
+            var ran = last.TryGetValue(skill.Name, out var l) ? $"Last run {l.At.ToLocalTime():ddd d MMM, h:mm tt}: {l.Outcome switch { "Done" => "done", "Stopped" => "stopped", "TooLong" => "took too long", _ => "didn't work" }}" : "Hasn't run yet";
+            SkillRows.Add(new SkillRow(skill, !IsOff(skill), approved ? "" : "New or changed: it shows what it may do and asks for a click first.", ran, on => TurnSkill(skill, on)));
+        }
+        SkillProblems.Clear();
+        foreach (var problem in skills.Problems) SkillProblems.Add(problem);
+        Raise(nameof(SkillRows));
+    }
+}

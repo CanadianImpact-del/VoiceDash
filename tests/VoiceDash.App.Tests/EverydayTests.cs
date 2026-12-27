@@ -12,6 +12,7 @@ public class FollowUpWindowTests
         Assert.Empty(rig.Code.Asked);
 
         await rig.Say("Dwayne, why is the sky blue?");
+        await rig.Until(() => rig.Speaker.IsSpeaking, "the answer");
         Assert.False(rig.Center.FollowUpOpen); // not before the voice has stopped
         await rig.Spoken();
         Assert.True(rig.Center.FollowUpOpen);
@@ -20,10 +21,11 @@ public class FollowUpWindowTests
 
         await rig.Say("And what about at sunset?");
         Assert.Equal(2, rig.Code.Asked.Count);
+        await rig.Until(() => rig.Speaker.IsSpeaking, "the second answer");
         Assert.False(rig.Center.FollowUpOpen);
         await rig.Spoken();
         Assert.True(rig.Center.FollowUpOpen); // the answer opens it again
-    }, rig => rig.AfterSpeaking = TimeSpan.FromMilliseconds(400));
+    }, rig => rig.Speaker.Lifelike = true);
 
     [Theory]
     [InlineData("open notepad")]

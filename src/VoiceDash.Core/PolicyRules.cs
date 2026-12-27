@@ -35,17 +35,19 @@ public sealed class PolicyRules
     /// <summary>The names a policy can set, as in the ADMX file.</summary>
     public const string ProfileName = "Profile", AllowClaude = "AllowClaude", AllowWakeWord = "AllowWakeWord", AllowLocalModel = "AllowLocalModel",
         AllowPrivatePages = "AllowPrivatePages", AllowLogHeardWords = "AllowLogHeardWords", RequireWindowsHello = "RequireWindowsHello", HistoryDaysName = "HistoryDays",
-        ApprovedAppsList = "ApprovedApps", ApprovedSitesList = "ApprovedSites", ApprovedCommandsList = "ApprovedCommands", BlockedSitesList = "BlockedSites";
+        ApprovedAppsList = "ApprovedApps", ApprovedSitesList = "ApprovedSites", ApprovedCommandsList = "ApprovedCommands", BlockedSitesList = "BlockedSites",
+        ApprovedSkillsList = "ApprovedSkills";
 
     public static readonly IReadOnlyList<string> Values =
         [ProfileName, AllowClaude, AllowWakeWord, AllowLocalModel, AllowPrivatePages, AllowLogHeardWords, RequireWindowsHello, HistoryDaysName];
-    public static readonly IReadOnlyList<string> Lists = [ApprovedAppsList, ApprovedSitesList, ApprovedCommandsList, BlockedSitesList];
+    public static readonly IReadOnlyList<string> Lists = [ApprovedAppsList, ApprovedSitesList, ApprovedCommandsList, BlockedSitesList, ApprovedSkillsList];
 
     /// <summary>What the Restricted profile can allow at all. Typing, building, updating and reading pages aren't here.</summary>
     public static readonly IReadOnlySet<PolicyAction> RestrictedCommands = new HashSet<PolicyAction>
     {
         PolicyAction.AskClaude, PolicyAction.Launch, PolicyAction.CloseApp, PolicyAction.OpenWebsite, PolicyAction.BrowserControl,
         PolicyAction.WindowControl, PolicyAction.OpenFolder, PolicyAction.Media, PolicyAction.Timers, PolicyAction.System,
+        PolicyAction.RunSkill,
     };
 
     public PolicyProfile Profile { get; private init; }
@@ -67,6 +69,10 @@ public sealed class PolicyRules
 
     public IReadOnlyList<string> ApprovedApps { get; private init; } = [];
     public IReadOnlyList<string> ApprovedSites { get; private init; } = [];
+
+    /// <summary>Skills that may run in the Restricted profile besides the built-in ones, by the SHA-256 of their file. Only the organization can set these.</summary>
+    public IReadOnlySet<string> ApprovedSkills { get; private init; } = new HashSet<string>();
+    public bool IsApprovedSkill(string hash) => ApprovedSkills.Contains(hash);
 
     // Whether the user's own choice counts, for Settings.
     public bool MayClaude { get; private init; }
@@ -164,6 +170,7 @@ public sealed class PolicyRules
             Commands = commands is { } c ? c.Good.Select(Enum.Parse<PolicyAction>).ToHashSet() : RestrictedCommands,
             ApprovedApps = Entries(ApprovedAppsList, CleanApp)?.Good ?? user.ApprovedApps,
             ApprovedSites = Entries(ApprovedSitesList, PageRules.CleanSite)?.Good ?? user.ApprovedSites,
+            ApprovedSkills = (Entries(ApprovedSkillsList, s => s.Trim().ToLowerInvariant() is { Length: 64 } h && h.All(char.IsAsciiHexDigitLower) ? h : null)?.Good ?? []).ToHashSet(),
             _managed = managed,
         };
     }

@@ -15,7 +15,8 @@ public enum ApprovalOutcome
 }
 
 /// <summary>A question that only a click can answer.</summary>
-public sealed record ApprovalTicket(Guid Id, DateTimeOffset AskedAt);
+/// <param name="Longest">How long the click may take, when there is more to read than usual.</param>
+public sealed record ApprovalTicket(Guid Id, DateTimeOffset AskedAt, TimeSpan? Longest = null);
 
 /// <summary>
 /// Holds the question that waits for a click, and lets no simulated key or mouse input out while there is one,
@@ -33,9 +34,9 @@ public sealed class InputGate(TimeSpan? timeout = null)
     public bool Pending { get { lock (_lock) return _pending is not null; } }
 
     /// <summary>Starts waiting for a click. Null while another question is open: one at a time, so a button never changes meaning.</summary>
-    public ApprovalTicket? Begin(DateTimeOffset now)
+    public ApprovalTicket? Begin(DateTimeOffset now, TimeSpan? longest = null)
     {
-        lock (_lock) return _pending is not null ? null : _pending = new ApprovalTicket(Guid.NewGuid(), now);
+        lock (_lock) return _pending is not null ? null : _pending = new ApprovalTicket(Guid.NewGuid(), now, longest);
     }
 
     /// <summary>The user clicked a button on the card. The only way to an approval.</summary>
@@ -47,7 +48,7 @@ public sealed class InputGate(TimeSpan? timeout = null)
             var shown = now - ticket.AskedAt;
             if (approve && shown < MinimumShown) return ApprovalOutcome.TooSoon;
             _pending = null;
-            return shown > _timeout ? ApprovalOutcome.Expired : approve ? ApprovalOutcome.Approved : ApprovalOutcome.Cancelled;
+            return shown > (ticket.Longest ?? _timeout) ? ApprovalOutcome.Expired : approve ? ApprovalOutcome.Approved : ApprovalOutcome.Cancelled;
         }
     }
 

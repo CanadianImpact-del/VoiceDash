@@ -252,6 +252,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         DropQuestion(_question);
         EndFollowUp();
         _speaker.StopAll();
+        StopSkill();
         _sequence++; // steps still to come don't run
         CancelApproval("Stopped");
         if (!_muted) ToggleMute();
@@ -721,7 +722,13 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (_gate.Pending is null && TryAnswer(text, fromVoice)) { _answering = fromVoice; return; }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var commands = _parser.ParseAll(text); // "open Edge and search for..." is several, run in order
+        if (_gate.Pending is null && !Desktop.Gate.Pending && SkillCommand(text) is { } trigger) commands = [trigger];
         var command = commands[0];
+        if (_skillRun is not null && (command.Kind == CommandKind.Deny || FollowUp.IsDone(_parser.WithoutWakeWord(text))) && StopSkill())
+        {
+            Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
+            return;
+        }
         if (commands.Count == 1 && command.Kind == CommandKind.None)
         {
             if (!fromVoice && !string.IsNullOrWhiteSpace(text)) Reply("I didn't catch a command there.");
@@ -816,7 +823,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>Shows a card saying exactly what will happen and waits for a click on it. False when it's cancelled or nobody clicks.</summary>
     private async Task<bool> ApproveAsync(PolicyAction action, string what, string? noReply = "Okay, I won't.")
     {
-        if (Desktop.Gate.Begin(Now) is not { } ticket)
+        // A whole skill takes a while to read.
+        TimeSpan longest = action is PolicyAction.RunSkill or PolicyAction.MakeSkill ? TimeSpan.FromMinutes(3) : Desktop.Gate.Timeout;
+        if (Desktop.Gate.Begin(Now, longest) is not { } ticket)
         {
             Reply("I'm still waiting for your click on the last question.");
             return false;
@@ -828,7 +837,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         ShowRequested?.Invoke(); // the card has to be on screen
         _speaker.Say("That needs a click. Press Approve in VoiceDash if you want it.");
 
-        while (await Task.WhenAny(answer.Task, Task.Delay(Desktop.Gate.Timeout)) != answer.Task)
+        while (await Task.WhenAny(answer.Task, Task.Delay(longest)) != answer.Task)
             if (!_checkingHello) { CancelApproval("Timed out"); break; }
         bool approved = await answer.Task;
         if (!approved && card.Answer == "Cancelled" && noReply is not null) Reply(noReply);
@@ -963,6 +972,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", source, w), said);
             case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
+            case CommandKind.Skill: return await SkillCommandAsync(command, source);
             case CommandKind.UpdateSelf: return await UpdateSelfAsync(command.Target == "previous", source);
             case CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.NavigateTab or CommandKind.FindInPage
                 or CommandKind.WindowSize or CommandKind.SiteSearch or CommandKind.Spotify or CommandKind.NewTab or CommandKind.FocusApp:
@@ -1649,6 +1659,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var check = ToolRegistry.Check(requested);
         if (!check.Ok) return new ToolOutcome(check.Error!, IsError: true);
         var action = check.Action!;
+        if (ToolRegistry.Facts.Contains(check.Tool)) return new ToolOutcome("Only skills can use that.", IsError: true);
         if (ActionPolicy.Of(action) is not { } kind) return new ToolOutcome($"VoiceDash has no rule for {action.Action}, so it won't do it.", IsError: true);
         var source = modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel;
         var allowed = ActionPolicy.Decide(new PolicyRequest(kind, source, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules,

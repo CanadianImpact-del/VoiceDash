@@ -124,6 +124,34 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
         }
     }
 
+    public ISkillTalk Begin(Action<long> onTokens)
+    {
+        var client = _client ?? throw new InvalidOperationException("Claude isn't configured.");
+        var lines = new List<BetaMessageParam>();
+        return new ClaudeSkillTalk(async (system, message, ct) =>
+        {
+            lines.Add(new BetaUserMessageParam { Content = message });
+            var parameters = new MessageCreateParams
+            {
+                Model = Model,
+                MaxTokens = 8000,
+                System = system,
+                Messages = [.. lines],
+                OutputConfig = new BetaOutputConfig { Effort = Effort.Low },
+                Betas = ["server-side-fallback-2026-07-01"],
+                Fallbacks = new Default(),
+            };
+            var aggregator = new BetaMessageContentAggregator();
+            var reply = new StringBuilder();
+            await foreach (var ev in client.Beta.Messages.CreateStreaming(parameters, ct).CollectAsync(aggregator).WithCancellation(ct))
+                if (ev.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text)) reply.Append(text.Text);
+            var whole = aggregator.Message();
+            if (whole.Usage is { } usage) onTokens(usage.InputTokens + usage.OutputTokens + (usage.CacheCreationInputTokens ?? 0) + (usage.CacheReadInputTokens ?? 0));
+            lines.Add(new BetaAssistantMessageParam { Content = whole.Content.Select(ForHistory).ToList() });
+            return reply.ToString();
+        }, () => { });
+    }
+
     private static ToolOutcome RunTool(BetaToolUseBlock use, Func<ActionTag, ToolOutcome> runTool)
     {
         // Validate before acting: inputs can arrive incomplete if the stream was cut off.
