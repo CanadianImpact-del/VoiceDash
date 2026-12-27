@@ -10,9 +10,13 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'local-coder-lib.ps1')
 $script:failed = 0; $script:checks = 0
 
+# GitHub shows these on the run's page, also to those who can't read its log.
+function Show-OnGitHub([string]$Text) {
+    if ($env:GITHUB_ACTIONS) { Write-Host "::error::$($Text.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))" }
+}
 function Assert-True($Condition, [string]$What) {
     $script:checks++
-    if (-not $Condition) { $script:failed++; Write-Host "FAILED: $What" -ForegroundColor Red }
+    if (-not $Condition) { $script:failed++; Write-Host "FAILED: $What" -ForegroundColor Red; Show-OnGitHub "FAILED: $What" }
 }
 function Assert-Throws([scriptblock]$Action, [string]$Like, [string]$What) {
     $message = $null
@@ -146,7 +150,7 @@ class Fake {
         Assert-True ($r.passed -eq 2 -and $r.tokensPerSecond -eq 10 -and $r.verdict -like 'Worth*') "two of three pass at 10 tokens/s (got $($r.passed), $($r.tokensPerSecond))"
         Assert-True ($r.ubatch -eq 1024) 'retries with a smaller -ub when memory runs out'
         Assert-True ($byName.A.passed -and $byName.A.attempts -eq 3) "passes on the third attempt ($($byName.A.outcome))"
-        Assert-True ($byName.B.passed -and $byName.B.attempts -eq 1 -and $byName.B.promptTokensPerSecond -eq 100) 'passes at once'
+        Assert-True ($byName.B.passed -and $byName.B.attempts -eq 1 -and $byName.B.promptTokensPerSecond -eq 100) "passes at once ($($byName.B.outcome))"
         Assert-True (-not $byName.C.passed -and $byName.C.attempts -eq 3) 'gives up after three attempts'
         Assert-True ((Read-Text "$($main.Folder)\replies\A\prompt2.json") -like "*isn*t allowed*") 'the model hears why an edit was refused'
         Assert-True ((Read-Text "$($main.Folder)\replies\A\prompt3.json") -like '*These tests failed*Expected*5*') 'the model hears how a test failed'
@@ -168,6 +172,11 @@ finally {
             elseif ($line -match 'branch -D (experiment/local-coder-[A-E]-\S+)') { git -C $PSScriptRoot branch -q -D $Matches[1] 2>&1 | Out-Null }
             elseif ($line -match 'Remove-Item -Recurse "(.+?)"' -and (Test-Path $Matches[1]) -and -not (Get-ChildItem $Matches[1])) { Remove-Item $Matches[1] }
         }
+    }
+    if ($script:failed) {
+        $why = Get-ChildItem $temp -Recurse -Filter '*attempt*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+            "$($_.Directory.Name)/$($_.Name)"; @((Read-Shared $_.FullName).Split("`n") -match '^\s+Failed |Error Message|: error |^(Passed|Failed)!' | Select-Object -First 6) }
+        Show-OnGitHub ($why -join "`n")
     }
     if ($script:failed) { Write-Host "The runs' logs are in $temp" } else { Remove-Item -Recurse -Force $temp }
 }
