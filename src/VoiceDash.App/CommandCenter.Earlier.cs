@@ -62,6 +62,8 @@ public sealed partial class CommandCenter
         _conversation = 0;
         _keptLast = null;
         _reused = null;
+        _answeredHere = null;
+        _saidHere.Clear();
         DontSave = false;
     }
 
@@ -118,6 +120,27 @@ public sealed partial class CommandCenter
         if (!question || _reused is not { } before) return "";
         _reused = null;
         return $"(Just before, the user asked {JsonSerializer.Serialize(before)} and got an answer from their history.) ";
+    }
+
+    // ---------- what the local model said ----------
+
+    private (string Question, string Answer, DateTimeOffset At)? _answeredHere; // the last thing said, when the local model said it: Claude didn't hear that
+    private readonly HashSet<string> _saidHere = [];                            // its longer answers in this conversation
+    private string _before = "";                                                // goes to Claude ahead of the next question
+
+    /// <summary>
+    /// "You already told me that" makes no sense to Claude when the local model did the telling. Only then does its last answer go along:
+    /// never something from memory, and never anything that looks like a secret.
+    /// </summary>
+    private bool TellClaude(string phrase, ClaudeReason reason)
+    {
+        var last = _answeredHere;
+        _answeredHere = null; // from here on Claude has the last word
+        if (last is not { } l || Now - l.At > TimeSpan.FromMinutes(10) || !(reason == ClaudeReason.SaidBefore || LocalRouter.LooksBack(phrase))
+            || Privacy.Filter.Clean(l.Question + "\n" + l.Answer).Found) return false;
+        _before = $"(Just before, the user said {JsonSerializer.Serialize(l.Question)} and the small model on this PC, not you, answered {JsonSerializer.Serialize(l.Answer)}. " +
+            "The user has heard that, so don't give the same answer again.) ";
+        return true;
     }
 
     private string SayWhen(DateTimeOffset at)

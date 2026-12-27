@@ -384,6 +384,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _ = RefreshConversationsAsync();
         _keptLast = null;
         _askedLast = null;
+        _answeredHere = null;
+        _saidHere.Clear();
         _brief = null;
         _briefWaiting = null;
         Raise(nameof(TodaysBrief));
@@ -926,7 +928,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 LogRoute("local", clock.Elapsed, "from memory", started);
                 return;
             }
-            var deciding = _router.DecideAsync(phrase, forClaude, Apps, cts?.Token ?? CancellationToken.None);
+            var deciding = _router.DecideAsync(phrase, forClaude, Apps, cts?.Token ?? CancellationToken.None, Rules.Claude && ClaudeConfigured);
             if (!deciding.IsCompleted) { _askingLocal = true; State = MicState.Thinking; Raise(nameof(StatusText)); }
             decision = await deciding;
         }
@@ -942,9 +944,17 @@ public sealed partial class CommandCenter : Observable, IDisposable
             }
         }
 
+        // The local model says the same thing every time. Short ones ("You're welcome!") may come back.
+        if (decision is { Kind: RouteKind.Answer, LookedUp: false, Text: { Length: > 60 } said } && !_saidHere.Add(said) && Rules.Claude && ClaudeConfigured)
+        {
+            _answeredHere = (phrase, said, Now);
+            decision = RouteDecision.ToClaude(ClaudeReason.SaidBefore);
+        }
+
         switch (decision.Kind)
         {
             case RouteKind.Tool:
+                _answeredHere = null;
                 _lastAsked = phrase;
                 ToolOutcome outcome;
                 try { outcome = RunTool(decision.Action!, modelSpeaks: false, followUp: InFollowUp.Value); }
@@ -959,6 +969,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case RouteKind.Answer:
                 Reply(decision.Text!);
                 if (decision.LookedUp) Log.Add(new LogEntry(Who.VoiceDash, "From the copy of Wikipedia on this PC.", spoken: false));
+                _answeredHere = (phrase, decision.Text!, Now);
                 LogRoute("local", clock.Elapsed, decision.LookedUp ? "looked up" : "answered", started);
                 await KeepAsync(phrase, decision.Text!, "the local model", lasting: true);
                 break;
@@ -967,7 +978,10 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 LogRoute("local", clock.Elapsed, "still loading", started);
                 break;
             default:
+                bool told = TellClaude(phrase, decision.Reason);
                 var went = await askClaude();
+                _before = "";
+                if (told && went == "answered") went += ", with the last answer";
                 LogRoute("Claude", clock.Elapsed, $"{went} ({decision.Reason})", started);
                 break;
         }
@@ -1378,6 +1392,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
             Reply(SecretInQuestion);
             return "held back";
         }
+        var before = allowActions && said is null ? _before : "";
+        _before = "";
         _lastAsked = said ?? question;
         _claudeAsked = null;
         bool followUp = InFollowUp.Value;
@@ -1410,7 +1426,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             if (notes.Count > 0) ShowUsed(notes, "Sent to Claude with your question");
             bool acted = false;
             await (ViaClaudeCode ? _claudeCode : _claude).AskAsync(
-                AfterReuse(allowActions && said is null) + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
+                AfterReuse(allowActions && said is null) + before + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
                 Apps,
                 action => { acted = true; return allowActions ? _ui.Invoke(() => RunTool(action, followUp: followUp)) : ActionsOff; },
                 text => OnUi(() => entry.Text += text),

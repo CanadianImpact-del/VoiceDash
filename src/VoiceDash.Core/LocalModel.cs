@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace VoiceDash.Core;
 
@@ -56,6 +57,12 @@ public enum ClaudeReason
     NotFound,
     /// <summary>Looking it up failed or took too long.</summary>
     LookUpFailed,
+    /// <summary>A joke, a story: the local model has one of each, and tells it every time.</summary>
+    WantsVariety,
+    /// <summary>"You already told me that": the local model hears one sentence at a time.</summary>
+    LooksBack,
+    /// <summary>The local model came up with the very answer it gave before.</summary>
+    SaidBefore,
 }
 
 /// <summary>What to do with a phrase the parser didn't know.</summary>
@@ -71,7 +78,7 @@ public sealed record RouteDecision(RouteKind Kind, ActionTag? Action = null, str
 /// Decides between the local model and Claude for phrases the parser doesn't know. The model may run one tool, answer
 /// simple chat, look a fact up in the encyclopedia on this PC, or pass; anything unexpected at all goes to Claude, so the local model can only ever save time.
 /// </summary>
-public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null, ILookUpSource? source = null)
+public sealed partial class LocalRouter(ILocalModel model, TimeSpan? timeout = null, ILookUpSource? source = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(6);
     public const int MaxPhraseLength = 400;
@@ -81,13 +88,16 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null, ILo
 
     /// <param name="phrase">The words, without the wake word.</param>
     /// <param name="addressedToClaude">The user said "hey Claude".</param>
+    /// <param name="claudeReady">Without Claude, the local model's one joke is better than none.</param>
     /// <exception cref="OperationCanceledException">Only when <paramref name="ct"/> is cancelled.</exception>
-    public async Task<RouteDecision> DecideAsync(string phrase, bool addressedToClaude, IReadOnlyList<AppEntry> apps, CancellationToken ct = default)
+    public async Task<RouteDecision> DecideAsync(string phrase, bool addressedToClaude, IReadOnlyList<AppEntry> apps, CancellationToken ct = default, bool claudeReady = true)
     {
         if (!model.Enabled) return RouteDecision.ToClaude(ClaudeReason.LocalOff);
         if (addressedToClaude) return RouteDecision.ToClaude(ClaudeReason.Addressed);
         if (CommandParser.IsAboutPage(phrase)) return RouteDecision.ToClaude(ClaudeReason.AboutPage);
         if (phrase.Length > MaxPhraseLength) return RouteDecision.ToClaude(ClaudeReason.TooLong);
+        if (claudeReady && LooksBack(phrase)) return RouteDecision.ToClaude(ClaudeReason.LooksBack);
+        if (claudeReady && Variety().IsMatch(phrase)) return RouteDecision.ToClaude(ClaudeReason.WantsVariety);
         if (!model.Ready)
         {
             model.BeginLoading(); // nobody waits for it: Claude takes this one
@@ -110,6 +120,18 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null, ILo
         var decision = Read(reply, canLookUp);
         return decision.Kind == RouteKind.LookUp ? await LookUpAsync(decision.Text!, phrase, ct) : decision;
     }
+
+    /// <summary>Is it about what was just said: a complaint, or asking for a different one?</summary>
+    public static bool LooksBack(string phrase) => Back().IsMatch(phrase.Replace('\u2019', '\''));
+
+    [GeneratedRegex(@"\b(?:jokes?|riddles?|limericks?|poems?|fun facts?|knock,? knock|make me (?:laugh|smile)|something funny|cheer me up|surprise me|entertain me|(?:tell|read|make up|write) (?:me |us )?(?:a|another) (?:\w+ )?story)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Variety();
+
+    [GeneratedRegex(@"\b(?:already (?:told|said|heard|gave|given|answered|know)|(?:just|have) (?:told me|said) (?:that|this|it)|you (?:told me|said) (?:that|this|it|the same)|heard (?:that|this|it)(?: \w+)? (?:already|before)" +
+        @"|(?:the )?same (?:\w+ )?(?:joke|answer|reply|response|thing|one|story)(?: again)?|(?:keep|keeps|stop) (?:repeating|saying|telling|giving)|repeat(?:ing)? yourself" +
+        @"|(?:that's|that is|that was|you're|you are|you were) (?:wrong|incorrect|mistaken|not (?:right|true|correct|what))|(?:another|a different|a new|a better) (?:one|answer|joke)|what (?:do|did) you mean|why did you say)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Back();
 
     /// <summary>An answer from what the owner asked to be remembered, or null when it isn't in there or the model can't say.</summary>
     /// <exception cref="OperationCanceledException">Only when <paramref name="ct"/> is cancelled.</exception>
@@ -262,7 +284,7 @@ public sealed class LocalRouter(ILocalModel model, TimeSpan? timeout = null, ILo
         sb.Append("You route phrases spoken to VoiceDash, a voice assistant on a Windows PC. Speech recognition may have misheard a word. ");
         sb.Append("Reply with exactly one JSON object, one of:\n");
         sb.Append("{\"kind\":\"tool\",\"name\":...,\"args\":{...}} when the user clearly asks for one of the actions below.\n");
-        sb.Append("{\"kind\":\"answer\",\"text\":...} only for simple chat (hello, thank you, a joke) and for rewording text the user gives you. One or two short spoken sentences.\n");
+        sb.Append("{\"kind\":\"answer\",\"text\":...} only for simple chat (hello, thank you) and for rewording text the user gives you. One or two short spoken sentences.\n");
         if (canLookUp)
         {
             sb.Append("{\"kind\":\"look_up\",\"topic\":...} for a question about a lasting fact that an encyclopedia has: people, places, history, science, books, films. ");

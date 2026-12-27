@@ -75,6 +75,7 @@ Doing things (opening, typing, closing...) always needs the word.
 VoiceDash can try a small model on your own PC before Claude, for phrases that aren't a known command. Install llama.cpp, download a `.gguf` model, then set both paths in Settings › Local model and turn it on.
 
 - The order is: built-in commands, the local model, Claude. "Hey Claude, ..." and questions about a web page always go to Claude.
+- Jokes and stories go to Claude too, as does anything about the answer before ("you already told me that", "that's wrong"): the local model hears one sentence at a time and always says the same. For the latter, the local model's last answer goes to Claude along with your words.
 - The model can run one tool from `ToolRegistry`, answer small talk, or pass. Anything unexpected (a slow reply, bad JSON, an unknown tool, a server error) goes to Claude. Closing an app still asks first.
 - `llama-server` starts with the first phrase that needs it, and stops after 5 minutes without one. Claude answers while it loads.
 - While it's on, speech recognition uses only the quicker `base.en` model, to leave the graphics card's memory to the local model.

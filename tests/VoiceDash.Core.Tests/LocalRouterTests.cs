@@ -45,6 +45,39 @@ public class LocalRouterTests
         Assert.Equal((0, 0), (model.Loads, model.Asks));
     }
 
+    [Theory]
+    [InlineData("tell me a joke", ClaudeReason.WantsVariety)]
+    [InlineData("make me laugh", ClaudeReason.WantsVariety)]
+    [InlineData("tell me a bedtime story", ClaudeReason.WantsVariety)]
+    [InlineData("tell me another joke", ClaudeReason.LooksBack)]
+    [InlineData("you already told me that joke", ClaudeReason.LooksBack)]
+    [InlineData("You told me that one", ClaudeReason.LooksBack)]
+    [InlineData("I've heard that one before", ClaudeReason.LooksBack)]
+    [InlineData("that's the same joke", ClaudeReason.LooksBack)]
+    [InlineData("you keep repeating the same thing", ClaudeReason.LooksBack)]
+    [InlineData("that\u2019s wrong", ClaudeReason.LooksBack)]
+    public async Task What_it_would_repeat_goes_to_Claude(string phrase, ClaudeReason why)
+    {
+        var model = new FakeModel();
+        Assert.Equal(why, (await Ask(model, phrase)).Reason);
+        Assert.Equal(0, model.Asks);
+        await new LocalRouter(model).DecideAsync(phrase, false, Apps, claudeReady: false); // nobody else to ask
+        Assert.Equal(1, model.Asks);
+    }
+
+    [Theory]
+    [InlineData("another song")]
+    [InlineData("who was Ada Lovelace")]
+    [InlineData("what is the history of Troy")]
+    [InlineData("I'd like to check the bbc")]
+    [InlineData("thank you")]
+    public async Task The_rest_still_goes_to_the_local_model_first(string phrase)
+    {
+        var model = new FakeModel();
+        await Ask(model, phrase);
+        Assert.Equal(1, model.Asks);
+    }
+
     [Fact]
     public async Task A_cold_start_goes_to_Claude_at_once_and_loads_in_the_background()
     {

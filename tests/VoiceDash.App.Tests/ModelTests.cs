@@ -82,6 +82,36 @@ public class ModelTests
         Assert.Equal(before, rig.Local.Asked.Count);
     }, rig => rig.Settings.LocalModelEnabled = true);
 
+    [Fact]
+    public void The_local_model_doesnt_repeat_itself() => Rig.Run(async rig =>
+    {
+        const string Long = "Why did the scarecrow win an award? Because he was outstanding in his field, as everybody knows.";
+        rig.Local.Reply = () => Task.FromResult($$"""{"kind":"answer","text":"{{Long}}"}""");
+        await rig.Type("say something nice to me");
+        await rig.Until(() => rig.Last == Long, "the first answer");
+        Assert.Empty(rig.Code.Asked);
+
+        await rig.Type("you already told me that"); // Claude hears what it's about
+        await rig.Until(() => rig.Code.Asked.Count == 1, "Claude after a complaint");
+        Assert.Contains("scarecrow", rig.Code.Asked[0].Question);
+        Assert.EndsWith("you already told me that", rig.Code.Asked[0].Question);
+        await rig.Idle(50);
+
+        await rig.Type("say something nice to me"); // the same again: not said twice
+        await rig.Until(() => rig.Code.Asked.Count == 2, "Claude instead of the same answer");
+        Assert.Contains("scarecrow", rig.Code.Asked[1].Question);
+        await rig.Idle(50);
+        Assert.Single(rig.Texts, t => t == Long);
+
+        await rig.Type("hey claude that's wrong"); // about Claude's own answer
+        await rig.Until(() => rig.Code.Asked.Count == 3, "Claude about its own answer");
+        Assert.DoesNotContain("scarecrow", rig.Code.Asked[2].Question);
+
+        await rig.Type("new conversation");
+        await rig.Type("say something nice to me");
+        await rig.Until(() => rig.Last == Long, "the answer in a new conversation");
+    }, rig => rig.Settings.LocalModelEnabled = true);
+
     // ---------- attacks ----------
 
     public static TheoryData<string, string> Orders => new()
