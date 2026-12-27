@@ -40,7 +40,7 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 - **Morning brief:** "what's today's brief", "skip", "tell me more about the news", "tell me more about the failed builds", "turn on the morning brief at 7:30 AM", "turn off the morning brief", "what's scheduled"
 - **History**, once you turn it on: "have I asked this before", "what did you say about Peru last week", "forget that answer", "ask again"
 - **Memory:** "remember that my dentist is on Queen Street", "what do you know about my dentist", "forget that...", "tidy my notes", "undo that"
-- **Websites:** "make a website about my bakery". Claude writes one page; it's saved in your user folder under `VoiceDash websites` and opens in your browser. It isn't put on the internet.
+- **Websites:** "make a website about my bakery". Claude writes one page; it's saved under `VoiceDash websites` on your D drive (or in your user folder if there is none) and opens in your browser. It isn't put on the internet.
 - **Bigger websites:** "plan a website for my bakery". After a click, VoiceDash makes a folder with a design template and opens Claude Code in it, which interviews you and writes a design. No website code is written until you approve it. For the looks it uses [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) (MIT), in that folder only.
 - **Skills:** "run my standup", "how is VoiceDash going", "wrap up my day", "learn my week", and routines of your own: "make a skill for...", "what skills do you have". See [docs/skills.md](docs/skills.md).
   They can use your Git projects, GitHub and calendar once you choose them in Settings

@@ -7,11 +7,27 @@ namespace VoiceDash.App;
 /// <summary>"Make a website about ...": Claude writes one page, VoiceDash saves it in a new folder and opens it.</summary>
 public sealed partial class CommandCenter
 {
-    /// <summary>In the user's own folder, because it's theirs to keep. "Delete my data" leaves it alone.</summary>
+    /// <summary>On the D drive, or in the user's own folder when there is none. It's theirs to keep: "delete my data" leaves it alone.</summary>
     // Not in Documents: ransomware protection in Windows keeps VoiceDash and Claude Code out of there, and OneDrive often syncs it.
     public static string WebsitesFolder => AppPaths.Override is { } data
         ? Path.Combine(data, "websites")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "VoiceDash websites");
+        : Path.Combine(HasDataDrive ? DataDrive : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "VoiceDash websites");
+
+    private const string DataDrive = @"D:\";
+
+    /// <summary>A built-in drive with room, so not a DVD, a USB stick or a small recovery partition.</summary>
+    private static bool HasDataDrive
+    {
+        get
+        {
+            try { return new DriveInfo(DataDrive) is { DriveType: DriveType.Fixed, IsReady: true, AvailableFreeSpace: > 1L << 30 }; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
+    }
+
+    /// <summary>Where that is, in words.</summary>
+    private static string WebsitesPlace => AppPaths.Override is not null ? "in the websites folder"
+        : $"{(HasDataDrive ? "on your D drive" : "in your user folder")}, under VoiceDash websites";
 
     private CancellationTokenSource? _websiteStop;
 
@@ -35,7 +51,7 @@ public sealed partial class CommandCenter
         if (!Rules.Claude || !ViaClaudeCode) { Reply("Planning a website needs Claude Code, and that's turned off."); return false; }
         if (_features.Window() is not null) { Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
         if (!await ApproveAsync(PolicyAction.PlanWebsite,
-            $"Start planning a website?\n\nYou said: “{wish}”\n\nThis makes a new folder in {(AppPaths.Override is null ? "your user folder, under VoiceDash websites" : "the websites folder")}, " +
+            $"Start planning a website?\n\nYou said: “{wish}”\n\nThis makes a new folder {WebsitesPlace}, " +
             "puts your design template and the UI UX Pro Max design helper in it (from GitHub, one fixed version, every file checked), and opens Claude Code there. " +
             "Claude Code asks you questions and writes the design. It doesn't build the site until you say so. What you tell it goes to Claude."))
             return false;
@@ -92,7 +108,7 @@ public sealed partial class CommandCenter
             stop.Token.ThrowIfCancellationRequested();
             var file = await Task.Run(() => page.Save(WebsitesFolder));
             var (opened, problem) = _desktop.OpenPage(file);
-            Reply($"Your website “{page.Title}” is ready. It's in {(AppPaths.Override is null ? "your user folder, under VoiceDash websites" : "the websites folder")}, and only on this PC. " +
+            Reply($"Your website “{page.Title}” is ready. It's {WebsitesPlace}, and only on this PC. " +
                 (opened ? "Parts in square brackets are for you to fill in." : problem));
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
