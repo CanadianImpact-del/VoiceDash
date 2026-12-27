@@ -27,7 +27,8 @@ public sealed class UpdateScriptTests : IDisposable
         AssertRestarted();
         Assert.Collection(File.ReadAllLines(Calls),
             first => Assert.StartsWith("test tests\\VoiceDash.Core.Tests", first),
-            second => Assert.StartsWith("build src\\VoiceDash.App", second));
+            second => Assert.StartsWith("build src\\VoiceDash.App", second),
+            third => Assert.StartsWith("test tests\\VoiceDash.App.Tests", third)); // after the backup: building these replaces the app
     }
 
     [Fact]
@@ -50,6 +51,16 @@ public sealed class UpdateScriptTests : IDisposable
     }
 
     [Fact]
+    public void An_app_that_fails_its_own_tests_is_not_kept()
+    {
+        Assert.Equal(1, Run(testExit: 0, buildExit: 0, appTestExit: 1));
+        Assert.Equal("old", Read(Output));
+        Assert.False(File.Exists(Path.Combine(Output, "half-built.txt")));
+        Assert.Contains("The app's tests failed, so the previous version was put back.", _said);
+        AssertRestarted();
+    }
+
+    [Fact]
     public void Lines_end_the_way_cmd_needs()
     {
         var script = UpdateScript.Create(@"C:\100% mine\", @"C:\out\", @"C:\backup", @"C:\out\VoiceDash.exe", 1);
@@ -67,12 +78,14 @@ public sealed class UpdateScriptTests : IDisposable
         Assert.True(File.Exists(Marker), "VoiceDash wasn't started again.");
     }
 
-    private int Run(int testExit, int buildExit)
+    private string _said = "";
+
+    private int Run(int testExit, int buildExit, int appTestExit = 0)
     {
         foreach (var dir in new[] { Source, Output, Path.Combine(_root, "tools") }) Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(Output, "app.txt"), "old");
         File.WriteAllText(Path.Combine(_root, "tools", "dotnet.cmd"),
-            $"@echo off\r\necho %*>>\"{Calls}\"\r\nif \"%1\"==\"test\" exit /b {testExit}\r\n" +
+            $"@echo off\r\necho %*>>\"{Calls}\"\r\nif \"%2\"==\"tests\\VoiceDash.App.Tests\" exit /b {appTestExit}\r\nif \"%1\"==\"test\" exit /b {testExit}\r\n" +
             $"echo new>\"{Output}\\app.txt\"\r\necho x>\"{Output}\\half-built.txt\"\r\nexit /b {buildExit}\r\n");
         var exe = Path.Combine(_root, "app.cmd");
         File.WriteAllText(exe, $"@echo off\r\necho x>\"{Marker}\"\r\nexit\r\n");
@@ -85,12 +98,17 @@ public sealed class UpdateScriptTests : IDisposable
             ArgumentList = { "/c", script },
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardOutput = true,
             RedirectStandardInput = true, // closed below, so "pause" doesn't wait
         };
         psi.Environment["PATH"] = Path.Combine(_root, "tools") + ";" + system;
         using var process = Process.Start(psi)!;
         process.StandardInput.Close();
+        process.OutputDataReceived += (_, e) => _said += e.Data + "\n";
+        process.BeginOutputReadLine();
         if (!process.WaitForExit(30_000)) { process.Kill(entireProcessTree: true); Assert.Fail("The update script didn't finish."); }
+        // Not until the output ends: the stand-in for VoiceDash has it too.
+        for (int i = 0; i < 100 && process.ExitCode != 0 && !_said.Contains("so ", StringComparison.Ordinal); i++) Thread.Sleep(20);
         return process.ExitCode;
     }
 }

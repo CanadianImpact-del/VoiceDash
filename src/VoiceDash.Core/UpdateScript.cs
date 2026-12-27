@@ -1,8 +1,8 @@
 namespace VoiceDash.Core;
 
 /// <summary>
-/// The batch file that updates VoiceDash after it quits: test, back up the current version, build, and put the
-/// backup back if the build fails. Whatever happens, it starts VoiceDash again at the end.
+/// The batch file that updates VoiceDash after it quits: test, back up the current version, build, test the app itself, and
+/// put the backup back if either fails. Whatever happens, it starts VoiceDash again at the end.
 /// </summary>
 public static class UpdateScript
 {
@@ -13,7 +13,7 @@ public static class UpdateScript
     /// <param name="pid">The running copy, which has to quit first.</param>
     public static string Create(string source, string output, string backup, string exe, int pid)
     {
-        // Only the test project is built here: testing the whole solution would overwrite the current version before it's backed up.
+        // Only the test project without the app is built first: building the app's tests overwrites the current version, so they wait for the backup.
         // robocopy's exit codes below 8 all mean success. "start" comes before "pause", so VoiceDash is back even if nobody is at the keyboard.
         var script = $"""
             @echo off
@@ -36,12 +36,18 @@ public static class UpdateScript
 
             echo Building the new version...
             call dotnet build src\VoiceDash.App -c Release
-            if not errorlevel 1 goto done
+            if errorlevel 1 (set "problem=The build failed" & goto restore)
 
+            echo Testing the app itself. This takes a few minutes...
+            call dotnet test tests\VoiceDash.App.Tests -c Release
+            if not errorlevel 1 goto done
+            set "problem=The app's tests failed"
+
+            :restore
             echo Putting the previous version back...
             robocopy {Quote(backup)} {Quote(output)} /MIR /R:3 /W:1 /NFL /NDL /NJH /NJS /NP >nul
-            if errorlevel 8 (set "problem=The build failed and the previous version could not be put back. A copy of it is in the backup folder." & goto failed)
-            set "problem=The build failed, so the previous version was put back. Ask Claude Code to fix it."
+            if errorlevel 8 (set "problem=%problem% and the previous version could not be put back. A copy of it is in the backup folder." & goto failed)
+            set "problem=%problem%, so the previous version was put back. Ask Claude Code to fix it."
 
             :failed
             start "" {Quote(exe)}
