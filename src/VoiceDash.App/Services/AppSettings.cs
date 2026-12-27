@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace VoiceDash.App.Services;
 
@@ -77,7 +79,7 @@ public sealed class AppSettings
     public List<string> ApprovedSites { get; set; } = [];
 
     /// <summary>The choices an organization's policy can overrule. Use <see cref="Policies.Current"/> for what counts.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
+    [JsonIgnore]
     public Core.UserChoices Choices => new()
     {
         Profile = Profile == "developer" ? Core.PolicyProfile.Developer : Core.PolicyProfile.Restricted,
@@ -95,27 +97,105 @@ public sealed class AppSettings
         ApprovedSites = ApprovedSites,
     };
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    /// <summary>Settings of a newer version, kept so that going back to this one and forward again loses nothing.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Unknown { get; set; }
 
+    /// <summary>What the owner should hear about how the settings were loaded.</summary>
+    [JsonIgnore]
+    public string? LoadNotice { get; private set; }
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    private const int BackupsKept = 5;
+    private static readonly Lock Writing = new();
+
+    /// <summary>
+    /// Loads the settings. A version from before a setting existed leaves it out when it saves, so what's missing comes back from
+    /// what was last known. A file that can't be read is put aside, and the last good one is used.
+    /// </summary>
     public static AppSettings Load()
     {
+        var known = Read(AppPaths.SettingsKnown);
+        if (!File.Exists(AppPaths.Settings) && known is null) return new AppSettings();
+        AppSettings? settings = null;
         try
         {
-            if (File.Exists(AppPaths.Settings))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppPaths.Settings)) ?? new AppSettings();
+            if (JsonNode.Parse(File.ReadAllText(AppPaths.Settings)) is JsonObject now)
+            {
+                var missing = known?.Where(k => !now.ContainsKey(k.Key)).ToList() ?? [];
+                foreach (var (name, value) in missing) now[name] = value?.DeepClone();
+                settings = now.Deserialize<AppSettings>(Json);
+                var changed = missing.Where(m => !JsonNode.DeepEquals(m.Value, Defaults[m.Key])).Select(m => m.Key).ToList();
+                if (settings is not null && changed.Count > 0)
+                    settings.LoadNotice = $"An older copy of VoiceDash saved the settings and left out {changed.Count} of them. I put them back: {string.Join(", ", changed.Take(6).Select(Words))}{(changed.Count > 6 ? " and more" : "")}. Please don't open the older copy.";
+            }
         }
-        catch (Exception ex)
+        catch (Exception ex) { AppPaths.LogError("Loading settings", ex); }
+
+        if (settings is null)
         {
-            AppPaths.LogError("Loading settings", ex);
+            settings = TryDeserialize(known);
+            bool restored = settings is not null;
+            settings ??= new AppSettings();
+            settings.LoadNotice = restored
+                ? "The settings couldn't be read, so I'm using the last ones that worked."
+                : "The settings couldn't be read, so VoiceDash started with its defaults. Please check Settings.";
+            try { if (File.Exists(AppPaths.Settings)) File.Copy(AppPaths.Settings, AppPaths.Settings + ".damaged", overwrite: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Keeping the damaged settings", ex); }
         }
-        return new AppSettings();
+        settings.BackUp();
+        return settings;
     }
 
     public void Save()
     {
-        Directory.CreateDirectory(AppPaths.Folder);
-        var temp = AppPaths.Settings + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
-        File.Move(temp, AppPaths.Settings, overwrite: true);
+        lock (Writing)
+        {
+            var text = JsonSerializer.Serialize(this, Json);
+            Write(AppPaths.Settings, text);
+            Write(AppPaths.SettingsKnown, text);
+        }
     }
+
+    /// <summary>Remembers the settings as they are at the start, and keeps the last few that differ. Never stands in the way of starting.</summary>
+    private void BackUp()
+    {
+        try
+        {
+            lock (Writing)
+            {
+                var text = JsonSerializer.Serialize(this, Json);
+                Write(AppPaths.SettingsKnown, text);
+                var kept = Directory.GetFiles(AppPaths.SettingsBackups, "settings-*.json").Order(StringComparer.Ordinal).ToList();
+                if (kept.Count > 0 && File.ReadAllText(kept[^1]) == text) return;
+                Write(Path.Combine(AppPaths.SettingsBackups, $"settings-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.json"), text);
+                foreach (var old in kept.SkipLast(BackupsKept - 1)) File.Delete(old);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Backing up settings", ex); }
+    }
+
+    private static void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path + ".tmp", text);
+        File.Move(path + ".tmp", path, overwrite: true);
+    }
+
+    private static JsonObject? Read(string path)
+    {
+        try { return File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { AppPaths.LogError("Reading the known settings", ex); return null; }
+    }
+
+    private static AppSettings? TryDeserialize(JsonObject? from)
+    {
+        try { return from?.Deserialize<AppSettings>(Json); }
+        catch (JsonException) { return null; }
+    }
+
+    private static readonly JsonObject Defaults = JsonSerializer.SerializeToNode(new AppSettings(), Json)!.AsObject();
+
+    /// <summary>"LocalModelPath" as "local model path".</summary>
+    private static string Words(string name) => string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
 }

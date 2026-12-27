@@ -38,6 +38,7 @@ internal static class TestData
     {
         Assert.Equal(Folder, AppPaths.Folder); // never the user's data
         foreach (var file in Directory.EnumerateFiles(Folder)) Delete(file);
+        if (Directory.Exists(AppPaths.SettingsBackups)) foreach (var file in Directory.EnumerateFiles(AppPaths.SettingsBackups)) Delete(file);
     }
 
     /// <summary>

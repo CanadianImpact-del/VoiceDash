@@ -60,6 +60,7 @@ In `%AppData%\VoiceDash`:
 | `errors.log` | Errors, with secrets, page addresses and quoted words removed | Until you delete it |
 | `feature-requests.md`, `claude-code-request.md` | Features you asked it to build, in the words of the request | Until you delete them |
 | `settings.json`, `apps.json`, `token-usage.json` | Your settings, apps, and how much Claude was used | Until you delete them |
+| `settings-backups` | The last five versions of your settings, to bring back what an older VoiceDash leaves out or a damaged file loses | Until you delete them |
 | `claude.key` | Your API key, encrypted for your Windows account | Until you remove it in Settings |
 | `calendar.key` | Your private calendar link, encrypted for your Windows account. The calendar itself is only kept in memory | Until you remove it in Settings |
 | `outputs` in your memory folder | The morning brief and what scheduled skills found, as files. Not encrypted. A brief can have titles from your calendar and GitHub in it. No model gets the brief | Until you delete them |

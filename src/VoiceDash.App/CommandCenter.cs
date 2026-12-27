@@ -89,6 +89,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _local.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
 
         LocalFiles.Notice += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
+        if (settings.LoadNotice is { } notice) Log.Add(new LogEntry(Who.VoiceDash, notice, spoken: false));
         _speaker = _services.Speaker();
         _speaker.Started += () => _ui.BeginInvoke(OnSpeakingStarted);
         _speaker.Finished += () => _ui.BeginInvoke(OnSpeakingFinished);

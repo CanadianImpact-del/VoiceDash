@@ -42,6 +42,85 @@ public class SettingsAndStartTests
         Assert.Equal(PolicyProfile.Restricted, AppSettings.Load().Choices.Profile); // not understood: the stricter one
     }
 
+    /// <summary>What happened on 27 December 2026: a version from before the local model saved the settings, and it was off from then on.</summary>
+    [Fact]
+    public void An_older_version_cant_take_settings_away()
+    {
+        TestData.Clear();
+        new AppSettings { LocalModelEnabled = true, LookUpEnabled = true, WikipediaPath = @"D:\w.zim", Profile = "restricted", HomeCity = "ottawa" }.Save();
+        File.WriteAllText(AppPaths.Settings, """{"WakeWord":"jarvis","HomeCity":""}"""); // all that the older one knows
+        var loaded = AppSettings.Load();
+        Assert.Equal((true, true, @"D:\w.zim", "restricted"), (loaded.LocalModelEnabled, loaded.LookUpEnabled, loaded.WikipediaPath, loaded.Profile));
+        Assert.Equal(("jarvis", ""), (loaded.WakeWord, loaded.HomeCity)); // what it did save counts
+        Assert.Contains("left out 4 of them", loaded.LoadNotice);
+        Assert.Contains("wikipedia path", loaded.LoadNotice);
+        loaded.Save();
+        Assert.Null(AppSettings.Load().LoadNotice); // said once
+    }
+
+    [Fact]
+    public void The_owner_hears_about_settings_that_came_back() => Rig.Run(rig =>
+    {
+        Assert.True(rig.Settings.LookUpEnabled);
+        Assert.Contains(rig.Texts, t => t.Contains("older copy of VoiceDash"));
+        return Task.CompletedTask;
+    }, keepFiles: SavedByAnOlderVersion());
+
+    private static bool SavedByAnOlderVersion()
+    {
+        TestData.Clear();
+        new AppSettings { LookUpEnabled = true, NoticeAccepted = Privacy.NoticeVersion }.Save();
+        File.WriteAllText(AppPaths.Settings, """{"WakeWord":"dwayne"}""");
+        return true;
+    }
+
+    [Fact]
+    public void A_newer_versions_settings_are_kept()
+    {
+        TestData.Clear();
+        File.WriteAllText(AppPaths.Settings, """{"WakeWord":"jarvis","FromTheFuture":{"a":[1,2]}}""");
+        AppSettings.Load().Save();
+        Assert.Contains("FromTheFuture", File.ReadAllText(AppPaths.Settings));
+        Assert.Null(AppSettings.Load().LoadNotice);
+    }
+
+    [Theory]
+    [InlineData("{ damaged")]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("[1]")]
+    [InlineData("{\"Volume\":\"loud\"}")]
+    public void Damaged_settings_come_back_from_the_last_good_ones(string damaged)
+    {
+        TestData.Clear();
+        new AppSettings { WakeWord = "jarvis", Profile = "restricted" }.Save();
+        File.WriteAllText(AppPaths.Settings, damaged);
+        var loaded = AppSettings.Load();
+        Assert.Equal(("jarvis", "restricted"), (loaded.WakeWord, loaded.Profile));
+        Assert.Contains("last ones that worked", loaded.LoadNotice);
+        Assert.Equal(damaged, File.ReadAllText(AppPaths.Settings + ".damaged"));
+
+        File.WriteAllText(AppPaths.SettingsKnown, "{ also damaged");
+        Assert.Contains("defaults", AppSettings.Load().LoadNotice);
+    }
+
+    [Fact]
+    public void The_last_five_different_settings_are_kept()
+    {
+        TestData.Clear();
+        for (int i = 0; i < 8; i++)
+        {
+            new AppSettings { Volume = i }.Save();
+            AppSettings.Load();
+            AppSettings.Load(); // the same again isn't kept twice
+            Thread.Sleep(5);
+        }
+        var kept = Directory.GetFiles(AppPaths.SettingsBackups, "settings-*.json").Order().ToList();
+        Assert.Equal(5, kept.Count);
+        Assert.Contains("\"Volume\": 7", File.ReadAllText(kept[^1]));
+        Assert.Contains("\"Volume\": 3", File.ReadAllText(kept[0]));
+    }
+
     [Fact]
     public void Voice_that_cant_start_leaves_typing() => Rig.Run(async rig =>
     {

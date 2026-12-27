@@ -12,6 +12,9 @@ public static class AppPaths
 
     public static string Apps => Path.Combine(Folder, "apps.json");
     public static string Settings => Path.Combine(Folder, "settings.json");
+    /// <summary>The last few settings, and those last saved by a version that knows about this folder.</summary>
+    public static string SettingsBackups => Path.Combine(Folder, "settings-backups");
+    public static string SettingsKnown => Path.Combine(SettingsBackups, "last-known.json");
     public static string ClaudeKey => Path.Combine(Folder, "claude.key");
     public static string CalendarLink => Path.Combine(Folder, "calendar.key");
     public static string RoutingLog => Path.Combine(Folder, "routing.log");
