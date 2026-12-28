@@ -38,7 +38,7 @@ public sealed partial class CommandCenter
     public string RunningNow =>
         _skillRun is { } run ? $"Running: {run.Skill.SpokenName}{(run.Model is { } m ? $", with {m}" : "")}"
         : _preparing ? "Running: morning brief, without a model"
-        : _websiteStop is not null ? "Making a website, with Claude"
+        : _websites.Making ? "Making a website, with Claude"
         : State == MicState.Thinking ? _askingLocal ? "Asking the local model" : _claudeCts is not null ? "Asking Claude" : "Working"
         : "Nothing is running";
 

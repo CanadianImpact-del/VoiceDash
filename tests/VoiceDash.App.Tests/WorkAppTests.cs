@@ -1,4 +1,5 @@
 using System.IO;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -11,7 +12,7 @@ public class WorkAppTests
 
     private static void Run(Func<Rig, Task> test) => Rig.Run(test, _ =>
     {
-        foreach (var folder in new[] { Files, CommandCenter.WorkFolder }) if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        foreach (var folder in new[] { Files, OwnersFolders.Work.Path }) if (Directory.Exists(folder)) Directory.Delete(folder, true);
         Directory.CreateDirectory(Files);
         File.WriteAllText(Sales, "Month,Kg\n1,20\n");
     });
@@ -35,7 +36,7 @@ public class WorkAppTests
         await rig.Click(approve: false);
         await rig.Idle(200);
         Assert.Empty(rig.Features.Did);
-        Assert.False(Directory.Exists(CommandCenter.WorkFolder)); // nothing before the click
+        Assert.False(Directory.Exists(OwnersFolders.Work.Path)); // nothing before the click
 
         var folder = await Started(rig, "Dwayne, work on my coffee sales spreadsheet: make a pivot table by month and a graph");
         Assert.Equal(["Coffee sales.csv", "REQUEST.md"], Directory.GetFiles(folder).Select(Path.GetFileName).Order());

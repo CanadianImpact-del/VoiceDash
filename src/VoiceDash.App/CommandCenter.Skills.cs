@@ -366,7 +366,7 @@ public sealed partial class CommandCenter
     {
         var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, CommandSource.Voice, Rules: Rules));
         if (allowed.Decision == PolicyDecision.Block) { Reply(allowed.Reason); return false; }
-        if (Privacy.Filter.Clean(wish).Found) { Reply(SecretInQuestion); return false; }
+        if (Privacy.Filter.Clean(wish).Found) { Reply(Privacy.SecretInQuestion); return false; }
         if (!Rules.Claude || !ClaudeConfigured) { Reply("I need Claude to write a skill, and it isn't set up."); return false; }
         (Skill Skill, byte[] File) draft;
         try

@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Anthropic.Exceptions;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -83,6 +84,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _gitHub = new GitHubSource(_services.Commands, _git);
         _calendar = new CalendarSource(_services.Calendar);
         _keyboard = new GuardedKeyboard(_desktop.Keyboard, () => Rules.Profile);
+        var host = new FeatureHost(this);
+        _handlers = ByKind(_websites = new Websites(host, _features, _desktop), _jobs = new Jobs(host, _features, _desktop));
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);
         _wikipedia.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
@@ -247,7 +250,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         EndFollowUp();
         _speaker.StopAll();
         StopSkill();
-        StopWebsite();
+        _websites.Stop();
         _sequence++; // steps still to come don't run
         CancelApproval("Stopped");
         if (!_muted) ToggleMute();
@@ -377,7 +380,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     public async Task<bool> DeleteDataAsync()
     {
         _claudeCts?.Cancel();
-        StopWebsite();
+        _websites.Stop();
         _claude.Reset();
         _claudeCode.Reset();
         bool files = Privacy.DeleteFiles() & await Task.Run(() => Privacy.Delete(_memory.Folder.Own()));
@@ -734,8 +737,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (_gate.Pending is null && !Desktop.Gate.Pending && SkillCommand(text) is { } trigger) commands = [trigger];
         var command = commands[0];
         // Only when nothing else is waiting for a "no".
-        if (_websiteStop is not null && _skillRun is null && _gate.Pending is null && !Desktop.Gate.Pending && TextNormalizer.Normalize(text).Contains("stop", StringComparison.Ordinal)
-            && (command.Kind == CommandKind.Deny || FollowUp.IsDone(_parser.WithoutWakeWord(text))) && StopWebsite())
+        if (_websites.Making && _skillRun is null && _gate.Pending is null && !Desktop.Gate.Pending && TextNormalizer.Normalize(text).Contains("stop", StringComparison.Ordinal)
+            && (command.Kind == CommandKind.Deny || FollowUp.IsDone(_parser.WithoutWakeWord(text))) && _websites.Stop())
         {
             Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
             Reply("Okay, I stopped making the website.");
@@ -1007,6 +1010,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
         if (InFollowUp.Value && !ActionPolicy.FineWithoutName(command)) { Reply("Say my name first for that."); return false; }
 
+        if (_handlers.TryGetValue(command.Kind, out var feature)) return await feature.RunAsync(command);
         switch (command.Kind)
         {
             case CommandKind.TypeText:
@@ -1019,9 +1023,6 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 return await KeyboardStepAsync(new PageClicker(_desktop.Page, () => Rules).Prepare(command, source), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
-            case CommandKind.PlanWebsite: return await PlanWebsiteAsync(command.Text!, command.Target);
-            case CommandKind.MakeWebsite: return MakeWebsite(command.Text);
-            case CommandKind.StartWork: return await StartWorkAsync(command.Text!);
             case CommandKind.Brief: return await BriefCommandAsync(command, text);
             case CommandKind.Earlier: return await EarlierAsync(command);
             case CommandKind.Memory: return await MemoryCommandAsync(command, text);
@@ -1390,7 +1391,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         if (Privacy.Filter.Clean(said ?? question).Found)
         {
-            Reply(SecretInQuestion);
+            Reply(Privacy.SecretInQuestion);
             return "held back";
         }
         var before = allowActions && said is null ? _before : "";
@@ -1468,9 +1469,6 @@ public sealed partial class CommandCenter : Observable, IDisposable
         }
         return "failed";
     }
-
-    private const string SecretInQuestion =
-        "That sounded like it has a password, key, code or card number in it, so I didn't send it to Claude. Ask again without it.";
 
     private void ClaudeFailed(LogEntry entry, string message)
     {
@@ -1553,7 +1551,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private (bool Ok, string Message) OfferFeature(string feature, string spoken, bool alreadyAsked)
     {
         feature = feature.Trim().TrimEnd('.', '?');
-        if (Privacy.Filter.Clean(feature).Found || Privacy.Filter.Clean(spoken).Found) return (false, SecretInQuestion);
+        if (Privacy.Filter.Clean(feature).Found || Privacy.Filter.Clean(spoken).Found) return (false, Privacy.SecretInQuestion);
         if (_features.SourceFolder() is null)
         {
             if (!alreadyAsked) Reply("I can't do that yet, and I can't find my source code on this PC to have it built.");
@@ -1794,8 +1792,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
             "store_search" => _desktop.StoreSearch(action.Target),
             "site_search" => SearchSite(action.Target, null, action.Browser),
             "offer_feature" => OfferFeature(action.Target, _lastAsked ?? action.Target, alreadyAsked: modelSpeaks),
-            "offer_website" => OfferWebsite(action.Target),
-            "offer_work" => OfferWork(action.Target),
+            "offer_website" => _websites.Offer(action.Target),
+            "offer_work" => _jobs.Offer(action.Target),
             _ => ((bool Ok, string Message)?)null,
         };
         if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok, Spoken: action.Action is "offer_feature" or "offer_website" or "offer_work" ? "" : null); // it asks out loud itself
@@ -1910,8 +1908,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
     public void Dispose()
     {
         _claudeCts?.Cancel();
-        StopWebsite();
-        _workStop?.Cancel();
+        _websites.Stop();
+        _jobs.Stop();
         _local.Dispose();
         _wikipedia.Dispose();
         _runningTimer.Stop();

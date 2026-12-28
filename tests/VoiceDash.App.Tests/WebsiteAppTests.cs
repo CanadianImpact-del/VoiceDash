@@ -1,3 +1,4 @@
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -6,9 +7,9 @@ namespace VoiceDash.App.Tests;
 public class WebsiteAppTests
 {
     private const string Page = "<!DOCTYPE html><html><head><title>Rosa's Bakery</title></head><body>[your phone number]</body></html>";
-    private static string File => Path.Combine(CommandCenter.WebsitesFolder, "rosa-s-bakery", "index.html");
+    private static string File => Path.Combine(OwnersFolders.Websites.Path, "rosa-s-bakery", "index.html");
 
-    private static void Run(Func<Rig, Task> test) => Rig.Run(test, _ => { if (Directory.Exists(CommandCenter.WebsitesFolder)) Directory.Delete(CommandCenter.WebsitesFolder, true); });
+    private static void Run(Func<Rig, Task> test) => Rig.Run(test, _ => { if (Directory.Exists(OwnersFolders.Websites.Path)) Directory.Delete(OwnersFolders.Websites.Path, true); });
 
     [Fact]
     public void A_website_is_made_saved_and_opened() => Run(async rig =>
@@ -39,7 +40,7 @@ public class WebsiteAppTests
         rig.Code.SkillReplies.Enqueue("<!DOCTYPE html><html><head>");
         await rig.Say("Dwayne, make a website about tea");
         await rig.Until(() => rig.Last.Contains("didn't come out right"), "the problem");
-        Assert.False(Directory.Exists(CommandCenter.WebsitesFolder));
+        Assert.False(Directory.Exists(OwnersFolders.Websites.Path));
         Assert.Empty(rig.Desktop.Did);
     });
 
@@ -55,7 +56,7 @@ public class WebsiteAppTests
         await rig.Say("Dwayne, stop");
         Assert.Equal("Okay, I stopped making the website.", rig.Last);
         await rig.Until(() => rig.Center.RunningNow == "Nothing is running", "the end");
-        Assert.False(Directory.Exists(CommandCenter.WebsitesFolder));
+        Assert.False(Directory.Exists(OwnersFolders.Websites.Path));
     });
 
     [Fact]
@@ -132,6 +133,6 @@ public class WebsiteAppTests
     {
         await rig.Say("Dwayne, make a website about my key sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz0123456789");
         Assert.Empty(rig.Code.SkillHeard);
-        Assert.False(Directory.Exists(CommandCenter.WebsitesFolder));
+        Assert.False(Directory.Exists(OwnersFolders.Websites.Path));
     });
 }

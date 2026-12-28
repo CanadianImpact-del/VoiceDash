@@ -5,6 +5,9 @@ namespace VoiceDash.App.Services;
 /// <summary>What VoiceDash writes down and sends out, in one place: the secret filter, the logs, and deleting it all.</summary>
 public static class Privacy
 {
+    public const string SecretInQuestion =
+        "That sounded like it has a password, key, code or card number in it, so I didn't send it to Claude. Ask again without it.";
+
     /// <summary>Goes up when the notice shown at first start says something new, so everybody sees it again.</summary>
     public const int NoticeVersion = 2;
 
