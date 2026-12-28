@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions" revision="1.0" schemaVersion="1.0">
+  <displayName>VoiceDash</displayName>
+  <description>Policies for VoiceDash, a voice assistant for Windows.</description>
+  <resources>
+    <stringTable>
+      <string id="VoiceDash">VoiceDash</string>
+      <string id="SUPPORTED_VoiceDash">VoiceDash on Windows 10 version 2004 or newer</string>
+      <string id="Profile">Profile</string>
+      <string id="Profile_Developer">Developer: everything</string>
+      <string id="Profile_Restricted">Restricted: approved apps, sites and commands only</string>
+      <string id="Profile_Help">Restricted turns off typing, key presses, building features, updating by command, the voice that runs in Python and reading web pages, and allows only approved apps, sites and commands. If you do not configure this, users choose, and Developer is the default.</string>
+      <string id="HistoryDays">Days to keep the history</string>
+      <string id="HistoryDays_Help">How many days VoiceDash keeps its history of what it did, from 1 to 3650. It never holds spoken words, typed text or page contents. If you do not configure this, users choose, and 90 is the default.</string>
+      <string id="AllowClaude">Allow questions to Claude</string>
+      <string id="AllowClaude_Help">If you disable this, VoiceDash never sends anything to Claude. If you enable it, users can turn Claude on; in the Restricted profile it then works with an API key only. If you do not configure it, Claude is available in the Developer profile and off in the Restricted profile.</string>
+      <string id="AllowWakeWord">Allow listening for the wake word</string>
+      <string id="AllowWakeWord_Help">If you disable this, VoiceDash only listens after the user presses Ctrl + Alt + Space or the talk button, or while it waits for an answer. Otherwise users choose.</string>
+      <string id="AllowLocalModel">Allow the local model</string>
+      <string id="AllowLocalModel_Help">If you disable this, VoiceDash does not use a language model on the PC. Otherwise users choose.</string>
+      <string id="AllowPrivatePages">Allow reading pages on the local network</string>
+      <string id="AllowPrivatePages_Help">If you disable this, questions about a web page never read pages on the PC itself or the local network. Otherwise users choose; it is off by default.</string>
+      <string id="AllowLogHeardWords">Allow writing heard words to the log</string>
+      <string id="AllowLogHeardWords_Help">If you disable this, the words VoiceDash hears are never written to voice.log. Otherwise users choose; it is off by default.</string>
+      <string id="AllowConversations">Allow keeping questions and answers</string>
+      <string id="AllowConversations_Help">If you disable this, VoiceDash never keeps the questions it is asked and their answers. If you enable it, users can turn that on, also in the Restricted profile. If you do not configure it, only users of the Developer profile can. It is off by default.</string>
+      <string id="RequireWindowsHello">Require Windows Hello for approvals</string>
+      <string id="RequireWindowsHello_Help">If you enable this, a click on Approve also asks for Windows Hello. Otherwise users choose.</string>
+      <string id="ApprovedApps">Approved apps (Restricted profile)</string>
+      <string id="ApprovedApps_Help">The apps the Restricted profile may open and close, by full path, for example C:\Windows\System32\notepad.exe. Environment variables work. An app that is started with arguments needs them too: path, a space, arguments. Use ms-windows-store: for Microsoft Store searches and spotify: for Spotify. If you enable this with no entries, no app can be opened.</string>
+      <string id="ApprovedSites">Approved sites (Restricted profile)</string>
+      <string id="ApprovedSites_Help">The sites the Restricted profile may open, for example example.com, which includes its subdomains. Add duckduckgo.com to allow web searches. This limits what VoiceDash opens; it is not a filter for the browser.</string>
+      <string id="ApprovedCommands">Approved commands (Restricted profile)</string>
+      <string id="ApprovedCommands_Help">The kinds of command the Restricted profile accepts: AskClaude, Launch, CloseApp, OpenWebsite, BrowserControl, WindowControl, OpenFolder, Media, Timers, System, RunSkill. If you do not configure this, all of those are accepted. What skills may look at is off unless you list it here: ReadGit, ReadGitHub, ReadCalendar, ReadWeather, ReadNews, ReadHistory. Other entries are ignored.</string>
+      <string id="BlockedSites">Blocked sites</string>
+      <string id="BlockedSites_Help">Sites whose pages are never read or sent to Claude, for example bank.example. Users can add more. If an entry is not a valid site, no page is read at all.</string>
+      <string id="ApprovedSkills">Approved skills (Restricted profile)</string>
+      <string id="ApprovedSkills_Help">Skills the Restricted profile may run besides the ones that come with VoiceDash, each as the SHA-256 of its SKILL.md file, 64 hexadecimal digits (PowerShell: Get-FileHash). A file that changes needs a new entry. Other entries are ignored.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="Profile"><dropdownList refId="Profile" noSort="true" defaultItem="1">Profile:</dropdownList></presentation>
+      <presentation id="HistoryDays"><decimalTextBox refId="HistoryDays" defaultValue="90">Days:</decimalTextBox></presentation>
+      <presentation id="ApprovedApps"><listBox refId="ApprovedApps">Entries:</listBox></presentation>
+      <presentation id="ApprovedSites"><listBox refId="ApprovedSites">Entries:</listBox></presentation>
+      <presentation id="ApprovedCommands"><listBox refId="ApprovedCommands">Entries:</listBox></presentation>
+      <presentation id="BlockedSites"><listBox refId="BlockedSites">Entries:</listBox></presentation>
+      <presentation id="ApprovedSkills"><listBox refId="ApprovedSkills">Entries:</listBox></presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

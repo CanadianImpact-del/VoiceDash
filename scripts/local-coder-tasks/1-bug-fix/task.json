@@ -1,0 +1,12 @@
+{
+  "title": "Bug fix: token counts that round up",
+  "allow": ["src/VoiceDash.Core/TokenUsage.cs"],
+  "context": [{ "file": "src/VoiceDash.Core/TokenUsage.cs" }],
+  "seed": [
+    {
+      "file": "src/VoiceDash.Core/TokenUsage.cs",
+      "find": "        (v < 100 ? Math.Floor(v * 10) / 10 : Math.Floor(v)).ToString(\"0.#\", CultureInfo.InvariantCulture);\n\n    // Speech:",
+      "replace": "        (v < 100 ? Math.Round(v, 1) : Math.Round(v)).ToString(\"0.#\", CultureInfo.InvariantCulture);\n\n    // Speech:"
+    }
+  ]
+}

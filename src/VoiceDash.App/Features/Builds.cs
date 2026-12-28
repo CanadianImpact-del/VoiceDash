@@ -1,0 +1,108 @@
+using VoiceDash.App.Services;
+using VoiceDash.Core;
+
+namespace VoiceDash.App.Features;
+
+/// <summary>"Do you support X?", having Claude Code build it, and updating to another version.</summary>
+internal sealed class Builds(IFeatureHost host, IFeatures features, IUpdates updates) : ICommandHandler
+{
+    /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
+    public bool CanInstall => updates.IsInstalled;
+
+    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.FeatureCheck, CommandKind.FeatureRequest, CommandKind.UpdateSelf];
+
+    public Task<bool> RunAsync(VoiceCommand command, CommandSource source, string text)
+    {
+        if (command.Kind == CommandKind.UpdateSelf) return UpdateAsync(command.Target == "previous", source);
+        if (command.Kind == CommandKind.FeatureCheck) _ = CheckAsync(command.Target!, command.Text, text); // what comes after it needn't wait
+        else Offer(command.Target!, text, alreadyAsked: false);
+        return Task.FromResult(true);
+    }
+
+    /// <summary>"Do you support X?": yes if VoiceDash understands it; otherwise Claude checks the wider list, then offers to build it.</summary>
+    private async Task CheckAsync(string feature, string? howToSay, string spoken)
+    {
+        if (howToSay is not null) { host.Reply($"Yes, I can do that. Just say “Dwayne, {howToSay}”."); return; }
+        if (!host.ClaudeReady) { Offer(feature, spoken, alreadyAsked: false); return; }
+        await host.AskClaudeAsync(
+            $"Can VoiceDash already do this: “{feature}”? If it can, say yes and exactly what to say. " +
+            "If it can't, say so in one short sentence and add the feature tag for it.", spoken);
+    }
+
+    /// <summary>Asks "send it to Claude Code?"; yes opens Claude Code in plan mode on VoiceDash's source.</summary>
+    public (bool Ok, string Message) Offer(string feature, string spoken, bool alreadyAsked)
+    {
+        feature = feature.Trim().TrimEnd('.', '?');
+        if (Privacy.Filter.Clean(feature).Found || Privacy.Filter.Clean(spoken).Found) return (false, Privacy.SecretInQuestion);
+        if (features.SourceFolder() is null)
+        {
+            if (!alreadyAsked) host.Reply("I can't do that yet, and I can't find my source code on this PC to have it built.");
+            return (false, "VoiceDash's source code isn't on this PC, so it can't be built here.");
+        }
+        if (Services.Desktop.Gate.Pending) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
+        _ = AskToBuildAsync();
+        return (true, "VoiceDash is now asking the user to click Approve to have it built. Don't ask again.");
+
+        async Task AskToBuildAsync()
+        {
+            var question = (alreadyAsked ? "" : $"I can't {Lower(feature)} yet. ") + $"Open Claude Code to build this: “{feature}”?";
+            if (!await host.ApproveAsync(PolicyAction.StartFeatureBuild, question)) return;
+            try
+            {
+                var (ok, message) = features.Start(feature, spoken);
+                host.History.Job(JobKind.FeatureBuild, ok);
+                host.Reply(message);
+            }
+            catch (Exception ex) { AppPaths.LogError("Starting a feature build", ex); host.Reply("I couldn't start Claude Code."); }
+        }
+
+        static string Lower(string s) => s.Length > 0 ? char.ToLowerInvariant(s[0]) + s[1..] : s;
+    }
+
+    private async Task<bool> UpdateAsync(bool previous, CommandSource source)
+    {
+        if (CanInstall) return await InstallAsync(previous, source);
+        if (previous) { host.Reply("This copy is built from source, so going back is done with Git. An installed copy can do it by itself."); return false; }
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Policies.Current)).Decision != PolicyDecision.Allow
+            && !await host.ApproveAsync(PolicyAction.UpdateSelf, "Update VoiceDash: test and build the source code on this PC, then restart with it.")) return false;
+        var (ok, message) = features.PrepareUpdate();
+        host.History.Job(JobKind.Update, ok);
+        if (ok) await host.History.FlushAsync(); // VoiceDash is about to quit
+        host.Reply(message);
+        if (ok) _ = Task.Delay(2500).ContinueWith(_ => host.Quit(), TaskScheduler.FromCurrentSynchronizationContext());
+        return ok;
+    }
+
+    /// <summary>Installs the newest published version, or the one before this. Always after a click.</summary>
+    public async Task<bool> InstallAsync(bool previous, CommandSource source)
+    {
+        var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Policies.Current));
+        if (decision.Decision == PolicyDecision.Block) { host.Reply(decision.Reason); return false; }
+        bool ok = false;
+        try
+        {
+            if (await updates.FindAsync(previous) is not { } found)
+            {
+                host.Reply(previous ? "There's no earlier version to go back to." : $"This is the newest version, {AppVersion.Current}.");
+                return false;
+            }
+            var question = (previous ? "Go back" : "Update") + $" from VoiceDash {AppVersion.Current} to {found.Version}, downloaded from its GitHub page, and restart.";
+            if (!await host.ApproveAsync(PolicyAction.UpdateSelf, question)) return false;
+            host.Reply($"Downloading VoiceDash {found.Version}. I'll restart when it's ready.");
+            await updates.DownloadAsync(found);
+            updates.InstallAfterExit(found);
+            ok = true;
+        }
+        catch (Exception ex)
+        {
+            // Offline, no such release, or a file that isn't what the release says: this version simply stays.
+            AppPaths.LogError("Installing another version", ex);
+            host.Reply("That didn't work, so I'm staying on this version. Details are in errors.log.");
+        }
+        host.History.Job(JobKind.Update, ok);
+        if (!ok) return false;
+        await host.History.FlushAsync();
+        host.Quit();
+        return true;
+    }
+}

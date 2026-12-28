@@ -1,0 +1,83 @@
+# Release checklist
+
+CI covers what can be tested without a person. This is the rest. Use a normal PC with a microphone; a separate Windows
+account or a virtual machine keeps your own VoiceDash out of it.
+
+## Before the tag
+
+1. `CHANGELOG.md` has a heading for the version, such as `## 1.0.0 - 2027-01-15`, with what changed.
+2. The pull request is merged, and CI and CodeQL are green on `main`.
+3. The newest speech check (Actions › Speech check, or `dotnet run --project tools/SpeechCheck -c Release`) isn't worse
+   than the last one. The first, `--quick` on 27 December 2026: 91.1% of the words right, 0 of 20 wake words missed, 7 of 12
+   false starts from words that sound like it ("Wayne", "Do win"), 0 of 8 from other talk.
+4. `dotnet run --project tools/ModelCheck -c Release -- <llama-server.exe> <model.gguf> <kiwix-serve.exe> <wikipedia.zim>`
+   passes, on a PC with the local model. The weekly mutation run (Actions) is green.
+5. Everything below was tried on a build from `./scripts/build-release.ps1 -Version 1.0.0 -Output C:\temp\release`.
+
+### Microphone
+
+- [ ] First start: the notice comes first, and nothing is heard before you accept.
+- [ ] Wake word and a command from across the room; two phrases in a row; a phrase with a long pause.
+- [ ] MIC ON sign and red dot come and go with mute, Ctrl + Alt + Space, and the wake word setting.
+- [ ] Unplug the microphone while it listens, and plug it back in. Change the default microphone.
+- [ ] VoiceDash doesn't answer its own voice, with loudspeakers on.
+- [ ] Without any microphone: it says so, and typing works.
+
+### Approvals and typing
+
+- [ ] "Press enter" in Notepad shows a card. Saying "yes" or "approve" does nothing; clicking does it. Leave one for 30
+      seconds: it expires.
+- [ ] The same with Windows Hello turned on: it asks, and cancelling it means no.
+- [ ] In Edge, Chrome and Firefox: "click" with a link's name, and "click the first video" on YouTube. A Submit button shows a card first.
+- [ ] Nothing is typed into PowerShell, a password box, or a program running as administrator.
+
+### Claude, for real
+
+The tests use a stand-in for Claude. A few minutes with the real one show what they can't:
+
+- [ ] "Tell me a joke", then "another one", then "you already told me that": three different answers.
+- [ ] "What did I just ask you?" is answered from the conversation.
+- [ ] "Build me a sample website for a bakery", after talking about it: a card, and nothing before the click.
+- [ ] A question about today's news is answered, or it says that it can't know.
+- [ ] With the internet off: it says so in a sentence, and commands still work.
+
+### Graphics card
+
+- [ ] With an NVIDIA, AMD or Intel card: `voice.log` shows recognition well under a second.
+- [ ] Without a usable graphics card: it still understands, more slowly.
+- [ ] With the local model on: both fit into memory, and it stops after the idle time.
+
+### Windows
+
+- [ ] Tray: closing the window keeps it running, double-click shows it, Exit ends it and no `piper` or `llama-server` stays.
+- [ ] Sleep and resume, and lock and unlock: it listens again, and the hotkey works.
+- [ ] Two monitors, also with different scaling: full screen on the right one; unplug the one it's on.
+- [ ] Start with Windows: after signing in it starts hidden, once.
+
+### Installing
+
+- [ ] The installer runs on a PC that never had .NET or VoiceDash. Windows shows its warning for unsigned programs.
+- [ ] "Update yourself" goes to this version from the one before, after a click. The settings are still there.
+- [ ] "Go back to the previous version" works too, and the settings are still there.
+- [ ] Uninstalling removes the program, its shortcut and its start with Windows, and leaves `%AppData%\VoiceDash`.
+
+An update can also be tried before publishing: put the packages of both versions and their `releases.win.json` in a folder,
+and start the installed copy with `VOICEDASH_DATA` (an empty folder) and `VOICEDASH_UPDATES` (that folder) set. Build with
+`-PackageId VoiceDashInstallTest` to keep it apart from a real installation.
+
+## The release
+
+1. On `main`: `git tag v1.0.0`, then `git push origin v1.0.0`. Only the repository's owner can start it.
+2. Actions › Release runs all checks and makes a **draft**. Nobody gets it yet.
+3. Download the installer from the draft and check it as its notes say. Install it once.
+4. Publish the draft. From then on installed copies can update to it.
+
+If something is wrong after publishing: unpublish or delete the release, so nobody else gets it. Then publish a fixed version
+with a higher number. People who have the bad one can say "go back to the previous version".
+
+## Signing
+
+Builds are unsigned, and the release notes say so. With an Azure Artifact Signing account, add these repository secrets and
+the next release is signed: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, and `SIGNING_METADATA` with
+`{"Endpoint": "...", "CodeSigningAccountName": "...", "CertificateProfileName": "..."}`. This step hasn't been tried, because
+there's no account yet. Take out the word "unsigned" here and in the README then.

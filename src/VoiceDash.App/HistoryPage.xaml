@@ -1,0 +1,42 @@
+<UserControl x:Class="VoiceDash.App.HistoryPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" LastChildFill="False">
+            <TextBlock Text="History" Style="{StaticResource HudTitle}" FontSize="20" VerticalAlignment="Center"/>
+            <Button DockPanel.Dock="Right" Content="Clear…" Margin="8,0,0,0" Click="Clear_Click"/>
+            <Button DockPanel.Dock="Right" Content="Export…" Click="Export_Click"/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource PaleGreenBrush}"
+                   Text="What you asked out loud, and the answers, so VoiceDash can find them again and needn't ask twice. Encrypted, only on this PC. Never what you type, questions about pages, or skills. Other voices near the microphone aren't kept, unless they say the wake word or speak right after an answer."/>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,8,0,8">
+            <CheckBox x:Name="On" Content="Keep my questions and answers" IsEnabled="{Binding MaySaveConversations, Mode=OneWay}" IsChecked="{Binding ConversationsOn, Mode=OneWay}" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Click="On_Click"/>
+            <TextBlock Text="for" Margin="12,0,8,0" VerticalAlignment="Center"/>
+            <TextBox x:Name="Days" Width="60" AutomationProperties.Name="Days to keep them, 1 to 365" LostFocus="Days_LostFocus"/>
+            <TextBlock Text="days" Margin="8,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,8,10">
+            <Button DockPanel.Dock="Right" Content="Search" Margin="8,0,0,0" Click="Search_Click"/>
+            <TextBox x:Name="About" AutomationProperties.Name="Search the history" KeyDown="About_KeyDown"/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding HistoryNotice, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,8"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding ExchangeRows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1" CornerRadius="4" Padding="14,8" Margin="0,0,8,8">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Delete" Margin="16,0,0,0" VerticalAlignment="Center" Click="Delete_Click"/>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Question, Mode=OneWay}" TextWrapping="Wrap" FontFamily="{StaticResource UiStrong}" Foreground="{StaticResource TextBrush}"/>
+                                    <TextBlock Text="{Binding Answer, Mode=OneWay}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    <TextBlock Text="{Binding When, Mode=OneWay}" FontSize="12" Margin="0,3,0,0" Foreground="{StaticResource MutedTextBrush}"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

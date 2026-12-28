@@ -1,0 +1,132 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using VoiceDash.Core;
+
+namespace VoiceDash.App.Tests;
+
+/// <summary>The real window, off the screen, with made-up data.</summary>
+public class DashboardTests
+{
+    /// <summary>With VOICEDASH_SHOTS set to a folder, each view is also saved there as a picture.</summary>
+    private static void Shoot(Window window, string name)
+    {
+        window.UpdateLayout();
+        if (Environment.GetEnvironmentVariable("VOICEDASH_SHOTS") is not { Length: > 0 } folder) return;
+        var content = (FrameworkElement)window.Content;
+        var picture = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(content);
+        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
+        png.Save(file);
+    }
+
+    [Theory]
+    [InlineData(1520, 800)]
+    [InlineData(1200, 740)]
+    [InlineData(1920, 1040)]
+    public void Every_view_shows(double width, double height) => Rig.Run(async rig =>
+    {
+        rig.Code.Reply = "For the headline, try “Exceptional coffee, imported raw and roasted here for your business.” Would you like more ideas?";
+        await rig.Say("Dwayne, suggest a headline for my coffee website");
+        await rig.Until(() => rig.Last.EndsWith("ideas?"), "an answer");
+        await rig.Say("Dwayne, set a timer for 10 minutes for the pasta");
+        foreach (var name in new[] { "File Explorer", "Paint", "Settings", "Google Chrome", "Microsoft Edge", "Discord", "VS Code" }) rig.Center.AddApp(new AppEntry(name, name + ".exe"));
+        await rig.Say("Dwayne, plan a website for my bakery");
+        await rig.Until(() => rig.Card is not null, "a question with buttons");
+
+        var window = new MainWindow(rig.Center, rig.Settings, () => throw new InvalidOperationException()) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -6000, Top = 0 };
+        try
+        {
+            window.Show();
+            window.Width = width;
+            window.Height = height;
+            await Task.Delay(1300); // the clock ticks every second
+            Shoot(window, $"command-{width}");
+            foreach (var (tab, name) in new[] { (window.AppsTab, "apps"), (window.SkillsTab, "skills"), (window.MemoryTab, "memory"), (window.HistoryTab, "history") })
+            {
+                tab.IsChecked = true;
+                await Task.Delay(100);
+                Shoot(window, $"{name}-{width}");
+            }
+            window.CommandTab.IsChecked = true;
+            rig.Center.EmergencyStop();
+            rig.Center.ShowPanel("skills", false);
+            rig.Center.ShowPanel("memory", false);
+            rig.Center.ShowPanel("brief", false);
+            await Task.Delay(200);
+            Shoot(window, $"muted-{width}");
+        }
+        finally { window.Close(); }
+        var options = new SettingsWindow(rig.Settings, rig.Center, new AutoStartManager(new SettingsAndStartTests.NoAutoStart(), "VoiceDash.exe")) { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -6000, Top = 0 };
+        try
+        {
+            options.Show();
+            await Task.Delay(100);
+            Shoot(options, $"settings-{width}");
+        }
+        finally { options.Close(); }
+    }, rig => rig.Settings.FullScreen = false);
+
+    /// <summary>The buttons of a question must be in sight without scrolling, also when it comes in while the window is open.</summary>
+    [Fact]
+    public void A_question_is_in_sight() => Rig.Run(async rig =>
+    {
+        var window = new MainWindow(rig.Center, rig.Settings, () => throw new InvalidOperationException()) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -6000, Top = 0 };
+        try
+        {
+            window.Show();
+            window.Width = 1200;
+            window.Height = 740;
+            for (int i = 0; i < 6; i++) await rig.Say("Dwayne, what's the date");
+            await rig.Say("Dwayne, plan a website for my bakery");
+            await rig.Until(() => rig.Card is not null, "a question with buttons");
+            await rig.Idle(200);
+            var approve = Assert.Single(Buttons(window), b => b is { Content: "Approve", IsVisible: true });
+            var at = approve.TranslatePoint(new Point(0, 0), window.LogScroll);
+            Assert.InRange(at.Y, 0, window.LogScroll.ActualHeight - approve.ActualHeight);
+            Assert.False(approve.Focusable); // a stray key press can't answer
+        }
+        finally { window.Close(); }
+    }, rig => rig.Settings.FullScreen = false);
+
+    private static IEnumerable<System.Windows.Controls.Button> Buttons(DependencyObject from)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)
+        {
+            var child = VisualTreeHelper.GetChild(from, i);
+            if (child is System.Windows.Controls.Button button) yield return button;
+            foreach (var deeper in Buttons(child)) yield return deeper;
+        }
+    }
+
+    [Theory]
+    [InlineData("TextBrush", "Panel2Brush", 7)]
+    [InlineData("PaleGreenBrush", "YouBubbleBrush", 4.5)]
+    [InlineData("MutedTextBrush", "Panel2Brush", 4.5)]
+    [InlineData("DimGreenBrush", "PanelBrush", 4.5)]
+    [InlineData("TextBrush", "ForestBrush", 4.5)]
+    [InlineData("BlackBrush", "NeonBrush", 4.5)]
+    [InlineData("WarningBrush", "PanelBrush", 4.5)]
+    [InlineData("Line2Brush", "PanelBrush", 3)] // the edge of a box or a switch
+    public void Text_is_easy_to_read(string text, string behind, double least) => Rig.Run(_ =>
+    {
+        Assert.True(Contrast(Color(text), Color(behind)) >= least, $"{text} on {behind}: {Contrast(Color(text), Color(behind)):0.0}");
+        Assert.True(Contrast(Colors.White, Color("DangerBrush")) >= 4.5);
+        return Task.CompletedTask;
+    });
+
+    private static Color Color(string brush) => ((SolidColorBrush)Application.Current.Resources[brush]).Color;
+
+    private static double Contrast(Color a, Color b)
+    {
+        static double Light(Color c)
+        {
+            static double Part(byte v) => v / 255.0 is <= 0.04045 and var low ? low / 12.92 : Math.Pow((v / 255.0 + 0.055) / 1.055, 2.4);
+            return 0.2126 * Part(c.R) + 0.7152 * Part(c.G) + 0.0722 * Part(c.B);
+        }
+        double x = Light(a), y = Light(b);
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+}

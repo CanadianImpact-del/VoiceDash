@@ -46,6 +46,12 @@ public sealed class AutoStartManager
         if (_key.GetValue(ValueName) is not null) _key.DeleteValue(ValueName);
     }
 
+    /// <summary>Turns it off only when it starts this copy, for uninstalling: another copy keeps its own.</summary>
+    public void DisableIfThisCopy()
+    {
+        if (State == AutoStartState.On) Disable();
+    }
+
     /// <summary>Rewrites a stale entry (app moved or updated). Does nothing when auto-start is off.</summary>
     public bool RepairIfNeeded()
     {

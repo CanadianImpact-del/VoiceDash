@@ -1,0 +1,5 @@
+{
+  "title": "New class: spoken lengths of time",
+  "allow": ["src/VoiceDash.Core/SpokenDuration.cs"],
+  "context": [{ "file": "src/VoiceDash.Core/TextNormalizer.cs" }]
+}

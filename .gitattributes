@@ -1,0 +1,4 @@
+* text=auto
+*.cmd text eol=crlf
+*.admx text eol=crlf
+*.adml text eol=crlf

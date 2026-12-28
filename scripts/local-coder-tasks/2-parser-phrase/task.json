@@ -1,0 +1,10 @@
+{
+  "title": "New phrase: read the clipboard",
+  "allow": ["src/VoiceDash.Core/CommandParser.cs", "src/VoiceDash.Core/Models.cs"],
+  "context": [
+    { "file": "src/VoiceDash.Core/Models.cs", "from": "public enum CommandKind", "to": "    Search," },
+    { "file": "src/VoiceDash.Core/Models.cs", "from": "    /// <summary>Control Spotify:", "to": "}" },
+    { "file": "src/VoiceDash.Core/CommandParser.cs", "from": "public sealed class CommandParser", "to": "    private static readonly HashSet<string> Here =" },
+    { "file": "src/VoiceDash.Core/CommandParser.cs", "from": "    public VoiceCommand Parse(string? transcript)", "to": "        if (CodeWindowPhrase.Match(text)" }
+  ]
+}

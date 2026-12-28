@@ -1,0 +1,202 @@
+<Window x:Class="VoiceDash.App.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="VoiceDash settings" Width="640" Height="760" MinHeight="420"
+        Background="{StaticResource BlackBrush}" Foreground="{StaticResource TextBrush}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel" IsCancel="True" Margin="0,0,10,0"/>
+                <Button Content="Save" IsDefault="True" Style="{StaticResource PrimaryButton}" Click="Save_Click"/>
+            </StackPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="20">
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Listening" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="WakeEnabled" Content="Listen for a wake word all the time"/>
+                        <Label Content="Wake word" Target="{Binding ElementName=WakeWord}" Margin="0,8,0,0"/>
+                        <TextBox x:Name="WakeWord" Width="220" HorizontalAlignment="Left"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Ctrl + Alt + Space always works too, without the wake word. Pick a word you don't say often in conversation."/>
+                        <CheckBox x:Name="FollowUpEnabled" Content="After a spoken answer, take a follow-up question without the wake word" Margin="0,12,0,0"/>
+                        <Label Content="For this many seconds (3 to 15)" Target="{Binding ElementName=FollowUpSeconds}" Margin="0,8,0,0"/>
+                        <TextBox x:Name="FollowUpSeconds" Width="80" HorizontalAlignment="Left"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Only questions, pausing, turning the volume down and muting work then. Other people talking in those seconds may be taken for you."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Content="Test voice" Click="TestVoice_Click"/>
+                            <Button DockPanel.Dock="Right" Content="Compare voices…" Margin="0,0,8,0" Click="CompareVoices_Click"/>
+                            <TextBlock Text="Spoken replies" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <CheckBox x:Name="SpeakReplies" Content="Speak replies out loud (they always show as text too)"/>
+                        <Label Content="Voice" Target="{Binding ElementName=VoiceBox}" Margin="0,8,0,0"/>
+                        <ComboBox x:Name="VoiceBox" Width="420" HorizontalAlignment="Left" MinHeight="34" SelectionChanged="VoiceBox_Changed"/>
+                        <TextBlock x:Name="VoiceNote" Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <Label Content="Speed" Target="{Binding ElementName=RateSlider}" Margin="0,10,0,0"/>
+                        <Slider x:Name="RateSlider" Minimum="-10" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"/>
+                        <Label Content="Volume" Target="{Binding ElementName=VolumeSlider}" Margin="0,10,0,0"/>
+                        <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100"/>
+                        <Label Content="Names and places the voice gets wrong, one per line, like: Siobhan = Shi vawn" Target="{Binding ElementName=Pronunciations}" Margin="0,10,0,0"/>
+                        <TextBox x:Name="Pronunciations" AcceptsReturn="True" MinLines="2" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="Morning brief and skills" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="CalendarStatus" Margin="12,0,0,0" FontSize="12" Foreground="{StaticResource PaleGreenBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <CheckBox x:Name="BriefOn" Content="Have a morning brief ready"/>
+                        <Label Content="When: daily, weekdays, or days like mon wed fri, and the time" Target="{Binding ElementName=BriefWhen}" Margin="0,4,0,0"/>
+                        <TextBox x:Name="BriefWhen" Width="220" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="BriefNews" Content="Include the top news headlines from CBC" Margin="0,0,0,8"/>
+                        <Label Content="Project folders (with Git), one per line" Target="{Binding ElementName=ProjectFolders}"/>
+                        <TextBox x:Name="ProjectFolders" AcceptsReturn="True" MinLines="2" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                        <Label Content="Private calendar link (iCal or .ics)" Target="{Binding ElementName=CalendarBox}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button x:Name="RemoveCalendarButton" DockPanel.Dock="Right" Content="Remove link" Margin="8,0,0,0" Click="RemoveCalendar_Click"/>
+                            <PasswordBox x:Name="CalendarBox" ToolTip="Paste a link to replace the saved one; leave empty to keep it"/>
+                        </DockPanel>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Anyone with this link can read your calendar, so it's stored encrypted for your Windows account only. It's never logged or sent to a model. When a skill uses your calendar, the titles, times and places go to the model that carries it out. GitHub is checked with the gh program, if you're signed in to it."/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0" BorderBrush="{StaticResource AccentLineBrush}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="Claude" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="KeyStatus" Margin="12,0,0,0" FontSize="12" Foreground="{StaticResource PaleGreenBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <CheckBox x:Name="ClaudeEnabled" Content="Send anything that isn't a known command to Claude"/>
+                        <TextBlock Text="Connect through" Margin="0,12,0,6"/>
+                        <RadioButton x:Name="ViaCode" GroupName="ClaudeVia" Foreground="{StaticResource TextBrush}" Margin="0,0,0,2"
+                                     Content="Claude Code on this PC: uses your Claude plan (Pro, Max), no API key or extra bill"/>
+                        <TextBlock x:Name="CodeStatus" Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,8"/>
+                        <RadioButton x:Name="ViaApi" GroupName="ClaudeVia" Foreground="{StaticResource TextBrush}"
+                                     Content="API key: billed separately, pay as you go, in the Claude Console"/>
+                        <Label Content="API key" Target="{Binding ElementName=KeyBox}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button x:Name="RemoveKeyButton" DockPanel.Dock="Right" Content="Remove key" Margin="8,0,0,0" Click="RemoveKey_Click"/>
+                            <PasswordBox x:Name="KeyBox" ToolTip="Paste a key to replace the saved one; leave empty to keep it"/>
+                        </DockPanel>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Create a key in the Claude Console (platform.claude.com). It's stored encrypted for your Windows account only, never in the settings file. API use is billed to your Console account; a claude.ai subscription doesn't cover it."/>
+                        <TextBlock Text="With an API key the model is Claude Opus 5.5; with Claude Code it's your Claude Code default." FontSize="13" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Local model" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="LocalEnabled" Content="Try a small model on this PC first, then Claude"/>
+                        <Label Content="llama-server.exe" Target="{Binding ElementName=LlamaPath}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseLlama_Click"/>
+                            <TextBox x:Name="LlamaPath"/>
+                        </DockPanel>
+                        <Label Content="Model file (.gguf)" Target="{Binding ElementName=ModelPath}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseModel_Click"/>
+                            <TextBox x:Name="ModelPath"/>
+                        </DockPanel>
+                        <CheckBox x:Name="LookUpEnabled" Content="Let it look facts up in a copy of Wikipedia on this PC" Margin="0,12,0,0"/>
+                        <Label Content="kiwix-serve.exe" Target="{Binding ElementName=KiwixPath}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseKiwix_Click"/>
+                            <TextBox x:Name="KiwixPath"/>
+                        </DockPanel>
+                        <Label Content="Wikipedia file (.zim)" Target="{Binding ElementName=WikipediaPath}" Margin="0,8,0,0"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseWikipedia_Click"/>
+                            <TextBox x:Name="WikipediaPath"/>
+                        </DockPanel>
+                        <Label Content="Unload after this many minutes without a question" Target="{Binding ElementName=IdleMinutes}" Margin="0,8,0,0"/>
+                        <TextBox x:Name="IdleMinutes" Width="80" HorizontalAlignment="Left"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="For phrases that aren't a known command. It opens things and handles small talk, and passes the rest to Claude; “Hey Claude” and questions about a web page always go to Claude. To leave it room on the graphics card, speech recognition uses its quicker model while this is on."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="What VoiceDash may do" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <StackPanel x:Name="ProfileChoice">
+                            <RadioButton x:Name="DeveloperProfile" GroupName="Profile" Foreground="{StaticResource TextBrush}" Margin="0,0,0,2" Content="Developer: everything"/>
+                            <RadioButton x:Name="RestrictedProfile" GroupName="Profile" Foreground="{StaticResource TextBrush}" Checked="Restricted_Checked"
+                                         Content="Restricted: only the apps and sites below"/>
+                        </StackPanel>
+                        <StackPanel x:Name="ApprovedLists" Visibility="{Binding IsChecked, ElementName=RestrictedProfile, Converter={StaticResource BoolToVis}}">
+                            <Label Content="Approved apps, by path, one per line" Target="{Binding ElementName=ApprovedApps}" Margin="0,8,0,0"/>
+                            <TextBox x:Name="ApprovedApps" AcceptsReturn="True" MinLines="3" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                            <Label Content="Approved sites, one per line (add duckduckgo.com to allow web searches)" Target="{Binding ElementName=ApprovedSites}" Margin="0,8,0,0"/>
+                            <TextBox x:Name="ApprovedSites" AcceptsReturn="True" MinLines="3" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                        </StackPanel>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Restricted also turns off typing and key presses, building features, updating by command, the Mike voice, page questions and Claude. An organization can allow Claude there with an API key."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Approvals" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="ApproveWithHello" Content="Also ask for Windows Hello when I click Approve"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Pressing Enter outside a browser, approving code, building features and updating always need a click, because anyone near the microphone could say them. VoiceDash never types into terminals, password boxes or windows running as administrator."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Privacy" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <Label Content="Sites whose pages never go to Claude, one per line" Target="{Binding ElementName=BlockedSites}"/>
+                        <TextBox x:Name="BlockedSites" AcceptsReturn="True" MinLines="3" MaxLines="8" VerticalScrollBarVisibility="Auto"/>
+                        <CheckBox x:Name="ReadPrivatePages" Content="Let page questions read pages on this PC and my own network" Margin="0,10,0,0"/>
+                        <CheckBox x:Name="LogHeardWords" Content="Write the words it hears to voice.log, to look into mistakes"/>
+                        <Label Content="Keep the history for this many days" Target="{Binding ElementName=HistoryDays}" Margin="0,8,0,0"/>
+                        <TextBox x:Name="HistoryDays" Width="80" HorizontalAlignment="Left"/>
+                        <TextBlock x:Name="DiskNote" Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        <Button x:Name="StartFresh" Content="Start a new history…" HorizontalAlignment="Left" Margin="0,12,0,0" Click="StartFresh_Click" Visibility="Collapsed"/>
+                        <Button x:Name="OldChats" Content="Delete old conversations saved by Claude Code…" HorizontalAlignment="Left" Margin="0,12,0,0" Click="OldChats_Click" Visibility="Collapsed"/>
+                        <Button Content="Delete my data…" HorizontalAlignment="Left" Margin="0,12,0,0" Click="DeleteData_Click"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="The history says when VoiceDash did what, encrypted on this PC only, without your words, what it typed or what a page said. Things that look like passwords, keys and card numbers are taken out before anything goes to Claude, but unusual ones can be missed."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Weather" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <Label Content="Your city" Target="{Binding ElementName=CityBox}"/>
+                        <TextBox x:Name="CityBox" Width="300" HorizontalAlignment="Left"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Used for “what's the weather”. Weather comes from Open-Meteo, a free service; only the city name is sent."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Startup" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="StartWithWindows" Content="Start VoiceDash when I sign in to Windows"/>
+                        <CheckBox x:Name="StartMinimized" Content="Start hidden in the system tray"/>
+                        <TextBlock x:Name="AutoStartNote" Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Version" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="VersionNote" Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

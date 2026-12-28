@@ -1,0 +1,142 @@
+<UserControl x:Class="VoiceDash.App.DashboardPanels"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Shown"/>
+        <Style x:Key="Panel" TargetType="Border" BasedOn="{StaticResource HudPanel}">
+            <Setter Property="Margin" Value="0,0,10,10"/>
+            <Setter Property="Padding" Value="12,8"/>
+        </Style>
+        <Style x:Key="Hide" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="DockPanel.Dock" Value="Right"/>
+            <Setter Property="Content" Value="✕"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="Padding" Value="7,0"/>
+            <Setter Property="ToolTip" Value="Hide this panel. “Panels” brings it back."/>
+        </Style>
+        <Style x:Key="Line" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="Small" TargetType="TextBlock" BasedOn="{StaticResource Line}">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel Margin="0,10,0,0">
+        <DockPanel Margin="4,0,0,6">
+            <Button x:Name="PanelsButton" DockPanel.Dock="Right" Content="Panels" FontSize="12" MinHeight="24" Padding="10,0" Click="Panels_Click" ToolTip="Choose which panels to show"/>
+            <TextBlock VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Off">
+                <Run Text="{Binding RunningNow, Mode=OneWay}" Foreground="{StaticResource TextBrush}"/><Run Text="   "/><Run Text="{Binding LastHandled, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}"/>
+            </TextBlock>
+        </DockPanel>
+        <UniformGrid x:Name="Row" Columns="2" Margin="0,0,-10,-10">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowBriefPanel, Converter={StaticResource Shown}}">
+                <DockPanel Height="106">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button Style="{StaticResource Hide}" Tag="brief" Click="Hide_Click" AutomationProperties.Name="Hide today's brief"/>
+                        <Button DockPanel.Dock="Right" Content="Read it" FontSize="12" MinHeight="26" Padding="8,0" Margin="0,0,6,0" Click="Read_Click"/>
+                        <TextBlock Text="Today's brief" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding NextUp, Mode=OneWay}" Style="{StaticResource Small}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <ItemsControl ItemsSource="{Binding TodaysBrief.Sections, Mode=OneWay}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,6,4">
+                                            <TextBlock Text="{Binding Title}" FontSize="12" Foreground="{StaticResource TextBrush}"/>
+                                            <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel>
+                                                            <Button x:Name="Open" DockPanel.Dock="Right" Content="Open" FontSize="12" MinHeight="24" Padding="6,0" Click="Open_Click"/>
+                                                            <TextBlock Text="{Binding Text}" FontSize="13" TextWrapping="Wrap"/>
+                                                        </DockPanel>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding Link}" Value=""><Setter TargetName="Open" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding TodaysBrief.NotChecked, Mode=OneWay}" Focusable="False">
+                                <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowTimersPanel, Converter={StaticResource Shown}}">
+                <DockPanel Height="106">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button Style="{StaticResource Hide}" Tag="timers" Click="Hide_Click" AutomationProperties.Name="Hide timers and reminders"/>
+                        <TextBlock Text="Timers and reminders" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="NoTimers" DockPanel.Dock="Bottom" Text="Say “set a timer for 10 minutes”." Style="{StaticResource Small}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="TimerList" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,2,6,2">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Style="{StaticResource HudValue}" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding What}" Style="{StaticResource Line}" ToolTip="{Binding What}"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowSkillsPanel, Converter={StaticResource Shown}}">
+                <DockPanel Height="106">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button Style="{StaticResource Hide}" Tag="skills" Click="Hide_Click" AutomationProperties.Name="Hide skills"/>
+                        <TextBlock Text="Skills" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding SkillRows}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,6,4">
+                                        <Button DockPanel.Dock="Right" Content="Run" FontSize="12" MinHeight="26" Padding="8,0" Margin="6,0,0,0" Click="Run_Click"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Line}"/>
+                                            <TextBlock Text="{Binding Last}" Style="{StaticResource Small}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowMemoryPanel, Converter={StaticResource Shown}}">
+                <DockPanel Height="106">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button Style="{StaticResource Hide}" Tag="memory" Click="Hide_Click" AutomationProperties.Name="Hide memory"/>
+                        <TextBlock Text="Memory" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
+                        <TextBox x:Name="About" Margin="10,0,6,0" MinHeight="24" Padding="6,1" FontSize="12" AutomationProperties.Name="Search memory" ToolTip="Search your notes and press Enter" KeyDown="About_KeyDown"/>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding MemoryNotice, Mode=OneWay}" Style="{StaticResource Small}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding MemoryRows}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,6,4">
+                                        <TextBlock Text="{Binding Text, Mode=OneWay}" Style="{StaticResource Line}" ToolTip="{Binding Text, Mode=OneWay}"/>
+                                        <TextBlock Text="{Binding When, Mode=OneWay}" Style="{StaticResource Small}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </UniformGrid>
+    </StackPanel>
+</UserControl>

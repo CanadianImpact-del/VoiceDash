@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- The Windows version adds Windows Hello. The output folder keeps its old name: updating and starting with Windows both point there. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\net8.0-windows\</OutputPath>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon (NotifyIcon). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>VoiceDash</AssemblyName>
+    <RootNamespace>VoiceDash.App</RootNamespace>
+    <StartupObject>VoiceDash.App.Program</StartupObject>
+    <!-- The version comes from the Git tag, see VersionFromGit below. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WinForms implicit usings clash with WPF names (Application, Button...). -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VoiceDash.Core\VoiceDash.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="VoiceDash.App.Tests" />
+    <EmbeddedResource Include="piper-requirements.txt" LogicalName="piper-requirements.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.25.0" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <!-- Speech with Pocket TTS and Kokoro. Its own program files are downloaded when such a voice is picked (Downloads.cs), so they stay out here. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-arm64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-x64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-arm64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-x64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-arm64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-x64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-arm64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x86" Version="2.0.4" ExcludeAssets="all" />
+    <PackageReference Include="System.Speech" Version="10.0.16" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- Not 1.9: recognition took 0.95 s a phrase instead of 0.27 s on an RTX 3050 (tools/SpeechCheck, December 2026). -->
+    <PackageReference Include="Whisper.net" Version="1.8.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.8.1" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.8.1" />
+  </ItemGroup>
+
+  <!-- v1.2.0 becomes 1.2.0, and five commits later 1.2.0+5.g1a2b3c4. Without a tag, or without Git, it's 0.0.0 and the commit if known. -->
+  <Target Name="VersionFromGit" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo">
+    <Exec Command="git describe --tags --match &quot;v[0-9]*&quot; --always" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" Condition="'$(ReleaseVersion)' == ''">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitVersion"/>
+      <Output TaskParameter="ExitCode" PropertyName="GitExitCode"/>
+    </Exec>
+    <PropertyGroup>
+      <GitVersion Condition="'$(ReleaseVersion)' != ''">v$(ReleaseVersion)</GitVersion>
+      <GitVersion Condition="'$(ReleaseVersion)' == '' and '$(GitExitCode)' != '0'"></GitVersion>
+      <InformationalVersion>0.0.0</InformationalVersion>
+      <InformationalVersion Condition="'$(GitVersion)' != ''">0.0.0+$(GitVersion)</InformationalVersion>
+      <InformationalVersion Condition="$(GitVersion.StartsWith('v'))">$([System.Text.RegularExpressions.Regex]::Replace($(GitVersion.Substring(1)), '-(\d+)-(g[0-9a-f]+)$', '+$1.$2'))</InformationalVersion>
+      <FileVersion>$([System.Text.RegularExpressions.Regex]::Match($(InformationalVersion), '^\d+\.\d+\.\d+')).0</FileVersion>
+      <AssemblyVersion>$(FileVersion)</AssemblyVersion>
+    </PropertyGroup>
+  </Target>
+
+</Project>

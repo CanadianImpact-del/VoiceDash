@@ -1,0 +1,64 @@
+# Changelog
+
+What changed for people who use VoiceDash. The version is the Git tag, for example `v1.0.0`. Each release needs a heading
+here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as the release notes.
+
+## Unreleased
+
+### Added
+
+- An installer. Installed copies update from the published releases, and "go back to the previous version" undoes it.
+- A privacy notice before the first listening, and a MIC ON sign and a red dot on the tray icon while the microphone is live.
+- Settings for what VoiceDash may do: a Restricted profile, blocked sites, Windows Hello for approvals, how long the history
+  is kept, and "Delete my data".
+- Machine policy for organizations, with ADMX templates. See `docs/policy.md`.
+- After a spoken answer you can ask a follow-up without the wake word for a few seconds. Only questions, pausing, turning the
+  volume down and muting work then. The notice at the first start explains it, so it's shown again.
+- Clicking links, buttons and videos on web pages: "click Sign in", "click the first video". Buttons that buy, send, delete,
+  install or allow something need a click on Approve. Off in the Restricted profile.
+- Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
+- Four panels on the dashboard, each of which can be hidden: today's brief, timers and reminders, skills, and memory. A line above them says what's running, which model handled the last request, and what left the PC for it.
+- Built-in skills: standup, project status, wrap-up, and learn my week, which asks about your week and suggests skills.
+- Morning brief, if you turn it on: ready at the time and on the days you choose, put together without a model, and read only when you say so. It has your calendar, reminders, the weather and CBC's top headlines, which Settings can turn off. "What's today's brief" reads it at any time. Skills with a `schedule` now run by themselves, and may then only look things up.
+- History: questions you ask out loud and their answers, if you turn it on. The same question gets the earlier answer when it can't have changed.
+- Memory: notes you ask it to remember, in plain Markdown files that also open in Obsidian. A model can never save one.
+- "Make a website about my bakery", or talk it through first and say "build me a sample": Claude writes one page, which is saved in a new folder under `VoiceDash websites`, on the D drive or else in your user folder, and opened. It can't load or send anything.
+- "Plan a website for my bakery": Claude Code interviews you, with a template for the design, security and tests, before any code is written.
+- "Work on my sales spreadsheet" or "explain this in depth": Claude Code does the job on a copy, in a folder of its own, and VoiceDash opens the result.
+- A calmer dashboard: one place to talk, the conversation as high as the window so a question's Approve button is always in sight, near-white text, green only for what's live or the main button, and red for the microphone and Emergency stop. It stands still if Windows is set to show less animation.
+- The local model no longer tells the same joke every time: jokes, stories and complaints about the last answer go to Claude, which hears what that answer was.
+- Settings can't get lost quietly: the last five are kept, a damaged file is replaced by the last good one, and what an older copy of VoiceDash leaves out comes back. VoiceDash says so when that happens.
+- "Stop repeating yourself" is no longer taken for an app to close, "not this song" goes to the next one, and "open Notepad and after that ..." does both.
+- "Update yourself" also runs the app's own tests on the new version, and puts the previous one back if they fail. It takes about three minutes.
+- Skills: routines in a text file, or made by voice, that may only use the tools they list. See `docs/skills.md`.
+- Skills can look at your Git projects, GitHub, your calendar, the weather, and counts of what VoiceDash did.
+- Much more natural voices, made entirely on this PC: Pocket TTS and Kokoro. Settings has a page that plays the same replies in
+  three voices without saying which is which. Your voice stays what it is until you pick another. If a voice can't keep up,
+  VoiceDash goes back to Piper or Windows and says so once.
+- Times, dates, prices, units and versions are read out the way people say them, and you can list names a voice gets wrong.
+- VoiceDash says once when the microphone is muted, turned down or very quiet. It never changes it.
+- A history of what VoiceDash did, without your words, in `history.db`. It replaces `routing.log`. The file is encrypted, and
+  one from an earlier version is moved across.
+
+### Changed
+
+- Claude Code no longer saves what you say to VoiceDash. One Claude Code runs per conversation, and answers are spoken as they
+  come in. Settings can delete the conversations saved before.
+- VoiceDash runs on .NET 10. Building it from source needs the .NET 10 SDK.
+- Some things now need a click on Approve, because anyone near the microphone could say them: pressing Enter outside a
+  browser, approving code, building features and updating.
+- VoiceDash doesn't type into terminals, password boxes or windows that run as administrator.
+- With the wake word off, nothing you say is turned into words until you press the hotkey or VoiceDash asks you something.
+- The words it hears are no longer written to `voice.log`, unless you turn that on. Old logs are cleaned once.
+- Things that look like passwords, keys and card numbers are taken out before anything goes to Claude. A question that holds
+  one isn't sent.
+- Page questions can't act on your PC, aren't kept in the conversation, don't go through a proxy, and refuse pages on your
+  own network unless you allow them.
+- Every download is checked against a known hash. The Mike voice needs Python 3.11 or newer and is set up again once.
+
+### Fixed
+
+- A natural voice isn't given up after one hiccup: it's started again first. Pocket TTS no longer gets marks without words, which made it stall.
+- VoiceDash starts on a PC without a sound device.
+- Closing VoiceDash waits for the last things to be written, also when the PC is busy.
+- No voice is downloaded while spoken replies are off.

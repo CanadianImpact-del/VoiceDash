@@ -6,12 +6,13 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call: # the release workflow runs all of this first
 
-permissions:
-  contents: read
+# Each job asks for what it needs. Actions are pinned to a commit; Dependabot keeps them current.
+permissions: {}
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -19,15 +20,19 @@ jobs:
     name: Build and test
     runs-on: windows-latest   # the app is Windows-only, so test where it runs
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: 8.0.x
+          persist-credentials: false
 
-      - name: Restore
-        run: dotnet restore
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore (exactly the packages in the lock files)
+        run: dotnet restore --locked-mode
 
       - name: Build (warnings fail the build)
         run: dotnet build --no-restore -c Release -warnaserror
@@ -35,14 +40,92 @@ jobs:
       - name: Test
         run: >
           dotnet test --no-build -c Release
-          --logger "trx;LogFileName=results.trx"
+          --settings coverage.runsettings
+          --logger "trx"
           --results-directory TestResults
           --collect:"XPlat Code Coverage"
 
+      - name: Name the failing tests
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem TestResults -Recurse -Filter *.trx) {
+              foreach ($test in ([xml](Get-Content -Raw $file.FullName)).TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed') {
+                  $why = "$($test.Output.ErrorInfo.Message)`n$($test.Output.ErrorInfo.StackTrace)" -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+                  Write-Host "::error title=$($test.testName -replace '[,:%\r\n]', ' ')::$why"
+              }
+          }
+
+      - name: Coverage is high enough
+        run: python scripts/check-coverage.py TestResults
+
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: TestResults
           retention-days: 14
+
+  checks:
+    name: Format, packages and script self test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet restore --locked-mode
+
+      - name: The code is formatted
+        run: dotnet format --no-restore --verify-no-changes
+
+      - name: No package has a known security problem
+        shell: powershell
+        run: ./scripts/check-packages.ps1
+
+      - name: Local coder script self test
+        shell: powershell
+        run: ./scripts/test-local-coder.selftest.ps1
+
+  secrets:
+    name: No secrets in the history
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan with gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL --proto '=https' -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --redact --no-banner --verbose .
+
+  dependencies:
+    name: New packages in this pull request
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

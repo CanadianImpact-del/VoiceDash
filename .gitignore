@@ -482,3 +482,11 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# The rule *.app above is for macOS bundles; it would also hide this project folder.
+!src/VoiceDash.App/
+
+# Speech check: downloaded models and the owner's own recordings
+tools/SpeechCheck/data/
+tools/SpeechCheck/recordings/
+StrykerOutput/
