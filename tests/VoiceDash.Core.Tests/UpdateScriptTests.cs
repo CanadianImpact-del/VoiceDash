@@ -88,9 +88,10 @@ public sealed class UpdateScriptTests : IDisposable
             $"@echo off\r\necho %*>>\"{Calls}\"\r\nif \"%2\"==\"tests\\VoiceDash.App.Tests\" exit /b {appTestExit}\r\nif \"%1\"==\"test\" exit /b {testExit}\r\n" +
             $"echo new>\"{Output}\\app.txt\"\r\necho x>\"{Output}\\half-built.txt\"\r\nexit /b {buildExit}\r\n");
         var exe = Path.Combine(_root, "app.cmd");
-        File.WriteAllText(exe, $"@echo off\r\necho x>\"{Marker}\"\r\nexit\r\n");
+        File.WriteAllText(exe, $"@echo x>\"{Marker}\" & exit\r\n"); // on one line: the folder may be gone before a second one is read
         var script = Path.Combine(_root, "update.cmd");
-        File.WriteAllText(script, UpdateScript.Create(Source, Output + "\\", Backup, exe, pid: int.MaxValue));
+        File.WriteAllText(script, UpdateScript.Create(Source, Output + "\\", Backup, exe, pid: int.MaxValue)
+            .Replace("start \"\" ", "start \"\" /b ", StringComparison.Ordinal)); // VoiceDash has no console, but the stand-in would open a window on the owner's screen
 
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         var psi = new ProcessStartInfo(Path.Combine(system, "cmd.exe"))

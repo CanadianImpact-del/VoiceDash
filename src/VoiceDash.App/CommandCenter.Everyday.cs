@@ -13,7 +13,7 @@ public sealed partial class CommandCenter
     private static readonly AsyncLocal<bool> InFollowUp = new();
 
     private readonly DispatcherTimer _followTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
-    private DateTime _followEnds;
+    private DateTimeOffset _followEnds;
     private bool _followUpOpen;
     private bool _answering;  // what's being said is an answer the user asked for, so a follow-up may come after it
     private bool _spoke;      // and it has been heard
@@ -48,7 +48,7 @@ public sealed partial class CommandCenter
         if (_question is null && !FollowUpOn) return;
         if (_services.Windows.MicUsedByOtherApp) return; // a call or a recording: whatever is said is for that
         if (_question is { } q) q.Heard = true;
-        _followEnds = DateTime.UtcNow + (_question is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds)));
+        _followEnds = Now + (_question is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds)));
         _toldName = false;
         FollowUpOpen = true;
         FollowUpTick();
@@ -58,7 +58,7 @@ public sealed partial class CommandCenter
 
     private void FollowUpTick()
     {
-        var left = _followEnds - DateTime.UtcNow;
+        var left = _followEnds - Now;
         if (left <= TimeSpan.Zero && _listener?.InSpeech != true && _deciding == 0) { EndFollowUp(); return; } // someone still talking may finish
         FollowUpSeconds = (int)Math.Ceiling(Math.Max(0, left.TotalSeconds));
         FollowUpShare = Math.Clamp(left / (_question is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds))), 0, 1);

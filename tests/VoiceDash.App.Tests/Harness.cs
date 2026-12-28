@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -34,22 +35,25 @@ internal static class TestData
         return db;
     }
 
-    public static void Clear()
+    /// <summary>Not on the UI thread: a test there that's still finishing needs it to let go of its files. See <see cref="ClearAsync"/>.</summary>
+    public static void Clear() => Task.Run(ClearAsync).GetAwaiter().GetResult();
+
+    public static async Task ClearAsync()
     {
         Assert.Equal(Folder, AppPaths.Folder); // never the user's data
-        foreach (var file in Directory.EnumerateFiles(Folder)) Delete(file);
-        if (Directory.Exists(AppPaths.SettingsBackups)) foreach (var file in Directory.EnumerateFiles(AppPaths.SettingsBackups)) Delete(file);
+        foreach (var file in Directory.EnumerateFiles(Folder)) await DeleteAsync(file);
+        if (Directory.Exists(AppPaths.SettingsBackups)) foreach (var file in Directory.EnumerateFiles(AppPaths.SettingsBackups)) await DeleteAsync(file);
     }
 
     /// <summary>
     /// A virus scanner may hold a new file for a moment, and on a slow disk the last writes take a while. One that
     /// VoiceDash doesn't let go of still fails, and says who has it.
     /// </summary>
-    private static void Delete(string file)
+    private static async Task DeleteAsync(string file)
     {
         for (int i = 0; ; i++)
             try { File.Delete(file); return; }
-            catch (IOException) when (i < 150) { Thread.Sleep(100); }
+            catch (IOException) when (i < 150) { await Task.Delay(100); }
             catch (IOException ex) { throw new IOException($"{Path.GetFileName(file)} is still open after 15 seconds, in: {FileHolders.Of(file)}.", ex); }
     }
 }
@@ -362,7 +366,7 @@ internal sealed class Rig : IDisposable
     {
         var done = Ui.Value.InvokeAsync(async () =>
         {
-            if (!keepFiles) TestData.Clear();
+            if (!keepFiles) await TestData.ClearAsync();
             VoiceDash.App.Services.Desktop.Gate.Cancel();
             var settings = keepFiles ? AppSettings.Load() : new AppSettings { NoticeAccepted = Privacy.NoticeVersion };
             using var rig = new Rig(settings) { Pages = pages ?? new PageFetcher() };
@@ -372,7 +376,7 @@ internal sealed class Rig : IDisposable
             await rig.Idle();
             await test(rig);
         }).Task.Unwrap();
-        Assert.True(((IAsyncResult)done).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(40)), "The test didn't finish.");
+        Assert.True(((IAsyncResult)done).AsyncWaitHandle.WaitOne(TimeSpan.FromMinutes(2)), "The test didn't finish.");
         done.GetAwaiter().GetResult();
     }
 
@@ -404,11 +408,19 @@ internal sealed class Rig : IDisposable
     // GitHub's machines are slower, and busy with other tests at the same time.
     private static readonly int Patience = Environment.GetEnvironmentVariable("CI") is null ? 1 : 4;
 
-    /// <summary>Lets everything that's under way finish.</summary>
+    /// <summary>
+    /// Lets everything that's under way finish. That takes the time, but also turns: when the PC is so busy that VoiceDash
+    /// hardly ran meanwhile, it waits for longer.
+    /// </summary>
     public async Task Idle(int ms = 60)
     {
-        await Task.Delay(ms * Patience);
-        await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var clock = Stopwatch.StartNew();
+        for (int turns = 0; turns < ms / 15 || clock.ElapsedMilliseconds < ms * Patience; turns++)
+        {
+            await Task.Delay(10);
+            await Task.Run(() => { }); // what was waiting for a thread has had one
+            await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        }
     }
 
     public async Task Until(Func<bool> done, string what)

@@ -16,7 +16,7 @@ public class FollowUpWindowTests
         Assert.False(rig.Center.FollowUpOpen); // not before the voice has stopped
         await rig.Spoken();
         Assert.True(rig.Center.FollowUpOpen);
-        Assert.InRange(rig.Center.FollowUpSeconds, 6, 8);
+        Assert.Equal(8, rig.Center.FollowUpSeconds);
         Assert.True(rig.Center.MicLive);
 
         await rig.Say("And what about at sunset?");
@@ -117,6 +117,10 @@ public class FollowUpWindowTests
         await rig.Say("Dwayne, what time is it?");
         await rig.Spoken();
         Assert.True(rig.Center.FollowUpOpen);
+        rig.Clock.Time += TimeSpan.FromSeconds(2);
+        await rig.Until(() => rig.Center.FollowUpSeconds == 1, "one second left");
+        Assert.True(rig.Center.FollowUpOpen);
+        rig.Clock.Time += TimeSpan.FromSeconds(1);
         await rig.Until(() => !rig.Center.FollowUpOpen, "The window should close by itself");
         await rig.Say("what about tomorrow then");
         Assert.Empty(rig.Code.Asked);
