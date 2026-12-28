@@ -7,7 +7,7 @@ namespace VoiceDash.Core.Tests;
 public sealed class SkillTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("vd-skills").FullName;
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFiles.DeleteFolder(_folder);
 
     private const string Good = "---\nname: standup\ndescription: Summarize recent work.\ntriggers: [\"run my standup\", 'what did I do, yesterday']\ntools: [battery, media]\nmodel: auto\nschedule: none\n---\n\n1. Look.\n2. Speak.\n";
     private static Skill Parse(string text) => Skill.Parse(Encoding.UTF8.GetBytes(text), builtIn: false);

@@ -9,7 +9,7 @@ public sealed class MemoryFolderTests : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 7, 6, 9, 30, 12, TimeSpan.FromHours(-4));
 
     public MemoryFolderTests() => _folder = new(_root);
-    public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
+    public void Dispose() { TempFiles.DeleteFolder(_root); }
 
     private MemoryNote Mine(string text, int minutes = 0) => _folder.Save(text, NoteSource.Owner, "", Now.AddMinutes(minutes));
     private string Put(string file, string text)
@@ -135,7 +135,7 @@ public sealed class WikiTidyTests : IDisposable
         _polo = _folder.Save("My car is a Polo", NoteSource.Owner, "", at.AddDays(1));
         _page = _folder.Save("Cars [[Home]] ![x](http://evil.test/a.png) #tag <img src=x>", NoteSource.WebPage, "https://cars.test/", at.AddDays(2));
     }
-    public void Dispose() => Directory.Delete(_root, true);
+    public void Dispose() => TempFiles.DeleteFolder(_root);
 
     [Fact]
     public void A_model_cant_add_a_word_of_its_own()

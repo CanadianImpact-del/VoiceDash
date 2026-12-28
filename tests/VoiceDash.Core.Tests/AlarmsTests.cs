@@ -8,7 +8,7 @@ public sealed class AlarmsTests : IDisposable
     private readonly MemoryKey _key = new();
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 14, 30, 0, TimeSpan.FromHours(-5));
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFiles.DeleteFolder(_folder);
     private Database Open() => new(Path.Combine(_folder, "a.db"), _key, _ => { });
 
     [Fact]

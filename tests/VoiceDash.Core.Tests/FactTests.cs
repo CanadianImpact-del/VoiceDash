@@ -188,7 +188,7 @@ public sealed class GitSourceTests : IDisposable
     public void Dispose()
     {
         foreach (var f in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
-        Directory.Delete(_folder, recursive: true);
+        TempFiles.DeleteFolder(_folder);
     }
 
     private async Task Git(params string[] arguments)

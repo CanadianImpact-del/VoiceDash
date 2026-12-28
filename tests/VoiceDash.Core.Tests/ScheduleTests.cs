@@ -18,7 +18,7 @@ public sealed class ScheduleTests : IDisposable
     public void Dispose()
     {
         foreach (var d in _open) d.Dispose();
-        foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(_file) + "*")) File.Delete(f);
+        foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(_file) + "*")) TempFiles.DeleteFile(f);
     }
 
     private static DateTimeOffset At(string local, TimeZoneInfo zone) { var t = DateTime.Parse(local, System.Globalization.CultureInfo.InvariantCulture); return new(t, zone.GetUtcOffset(t)); }

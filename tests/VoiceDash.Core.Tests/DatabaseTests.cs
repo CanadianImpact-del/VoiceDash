@@ -21,7 +21,7 @@ public sealed class DatabaseTests : IDisposable
     private readonly List<Exception> _faults = [];
     private string Db => Path.Combine(_folder, "history.db");
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFiles.DeleteFolder(_folder);
 
     private Database Open(Action<string>? step = null) => new(Db, _key, _faults.Add, step);
 
@@ -90,7 +90,7 @@ public sealed class DatabaseTests : IDisposable
             using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // written, and let go of
         }
         finally { release.Set(); await Task.WhenAll(busy); }
-        Directory.Delete(folder, recursive: true);
+        TempFiles.DeleteFolder(folder);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public sealed class DownloadTests : IDisposable
     private static readonly DownloadItem Item = new("test file", "https://example.test/file", Good.Length, Convert.ToHexString(SHA256.HashData(Good)));
     private string Target => Path.Combine(_folder, "sub", "file.bin");
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFiles.DeleteFolder(_folder);
 
     private sealed class Server(Func<Uri, HttpResponseMessage> answer) : HttpMessageHandler
     {

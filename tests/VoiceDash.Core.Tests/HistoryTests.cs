@@ -9,7 +9,7 @@ public sealed class HistoryTests : IDisposable
     private string Db => Path.Combine(_folder, "history.db");
     private readonly List<Exception> _faults = [];
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => TempFiles.DeleteFolder(_folder);
 
     private readonly MemoryKey _key = new();
 

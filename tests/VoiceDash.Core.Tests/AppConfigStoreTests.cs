@@ -9,7 +9,7 @@ public sealed class AppConfigStoreTests : IDisposable
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 26, 9, 30, 0, TimeSpan.Zero);
 
     public AppConfigStoreTests() => Directory.CreateDirectory(_dir);
-    public void Dispose() { if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true); }
+    public void Dispose() { TempFiles.DeleteFolder(_dir); }
 
     private AppConfigStore Store() => new(FilePath, () => FixedNow);
 
