@@ -85,7 +85,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _calendar = new CalendarSource(_services.Calendar);
         _keyboard = new GuardedKeyboard(_desktop.Keyboard, () => Rules.Profile);
         var host = new FeatureHost(this);
-        _handlers = ByKind(_websites = new Websites(host, _features, _desktop), _jobs = new Jobs(host, _features, _desktop));
+        _handlers = ByKind(_websites = new Websites(host, _features, _desktop), _jobs = new Jobs(host, _features, _desktop),
+            _builds = new Builds(host, _features, _services.Updates));
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);
         _wikipedia.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
@@ -1010,7 +1011,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
         if (InFollowUp.Value && !ActionPolicy.FineWithoutName(command)) { Reply("Say my name first for that."); return false; }
 
-        if (_handlers.TryGetValue(command.Kind, out var feature)) return await feature.RunAsync(command);
+        if (_handlers.TryGetValue(command.Kind, out var feature)) return await feature.RunAsync(command, source, text);
         switch (command.Kind)
         {
             case CommandKind.TypeText:
@@ -1026,7 +1027,6 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case CommandKind.Brief: return await BriefCommandAsync(command, text);
             case CommandKind.Earlier: return await EarlierAsync(command);
             case CommandKind.Memory: return await MemoryCommandAsync(command, text);
-            case CommandKind.UpdateSelf: return await UpdateSelfAsync(command.Target == "previous", source);
             case CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.NavigateTab or CommandKind.FindInPage
                 or CommandKind.WindowSize or CommandKind.SiteSearch or CommandKind.Spotify or CommandKind.NewTab or CommandKind.FocusApp:
                 Execute(command, text, afterPageChange);
@@ -1163,8 +1163,6 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case CommandKind.OpenFolder: Reply(_desktop.OpenFolder(command.Target!).Message); break;
             case CommandKind.RecentDownloads: Reply(_desktop.RecentDownloads().Message); break;
             case CommandKind.StoreSearch: Reply(_desktop.StoreSearch(command.Target!).Message); break;
-            case CommandKind.FeatureCheck: _ = CheckFeatureAsync(command.Target!, command.Text, text); break;
-            case CommandKind.FeatureRequest: OfferFeature(command.Target!, text, alreadyAsked: false); break;
             case CommandKind.SiteSearch: InBrowser(() => SearchSite(command.Target!, command.Text, command.Browser), afterPageChange); break;
             case CommandKind.CloseTab: Reply(_desktop.CloseTab().Message); break;
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
@@ -1532,103 +1530,19 @@ public sealed partial class CommandCenter : Observable, IDisposable
         return Root(a).Equals(Root(b), StringComparison.OrdinalIgnoreCase);
     }
 
-    // ---------- features built by Claude Code ----------
+    // ---------- features and updates, see Builds ----------
 
     private DateTimeOffset? _claudeAsked; // when Claude ended its answer with a question
     private string? _lastAsked; // the words of the last question to Claude, for a feature it offers to build
 
-    /// <summary>"Do you support X?": yes if VoiceDash understands it; otherwise Claude checks the wider list, then offers to build it.</summary>
-    private async Task CheckFeatureAsync(string feature, string? howToSay, string spoken)
-    {
-        if (howToSay is not null) { Reply($"Yes, I can do that. Just say “Dwayne, {howToSay}”."); return; }
-        if (!Rules.Claude || !ClaudeConfigured) { OfferFeature(feature, spoken, alreadyAsked: false); return; }
-        await AskClaudeAsync(
-            $"Can VoiceDash already do this: “{feature}”? If it can, say yes and exactly what to say. " +
-            "If it can't, say so in one short sentence and add the feature tag for it.", said: spoken);
-    }
-
-    /// <summary>Asks "send it to Claude Code?"; yes opens Claude Code in plan mode on VoiceDash's source.</summary>
-    private (bool Ok, string Message) OfferFeature(string feature, string spoken, bool alreadyAsked)
-    {
-        feature = feature.Trim().TrimEnd('.', '?');
-        if (Privacy.Filter.Clean(feature).Found || Privacy.Filter.Clean(spoken).Found) return (false, Privacy.SecretInQuestion);
-        if (_features.SourceFolder() is null)
-        {
-            if (!alreadyAsked) Reply("I can't do that yet, and I can't find my source code on this PC to have it built.");
-            return (false, "VoiceDash's source code isn't on this PC, so it can't be built here.");
-        }
-        if (Desktop.Gate.Pending) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
-        _ = AskToBuildAsync();
-        return (true, "VoiceDash is now asking the user to click Approve to have it built. Don't ask again.");
-
-        async Task AskToBuildAsync()
-        {
-            var question = (alreadyAsked ? "" : $"I can't {Lower(feature)} yet. ") + $"Open Claude Code to build this: “{feature}”?";
-            if (!await ApproveAsync(PolicyAction.StartFeatureBuild, question)) return;
-            try
-            {
-                var (ok, message) = _features.Start(feature, spoken);
-                _history.Job(JobKind.FeatureBuild, ok);
-                Reply(message);
-            }
-            catch (Exception ex) { AppPaths.LogError("Starting a feature build", ex); Reply("I couldn't start Claude Code."); }
-        }
-
-        static string Lower(string s) => s.Length > 0 ? char.ToLowerInvariant(s[0]) + s[1..] : s;
-    }
-
-    private async Task<bool> UpdateSelfAsync(bool previous, CommandSource source)
-    {
-        if (CanInstallUpdates) return await InstallPublishedAsync(previous, source);
-        if (previous) { Reply("This copy is built from source, so going back is done with Git. An installed copy can do it by itself."); return false; }
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Rules)).Decision != PolicyDecision.Allow
-            && !await ApproveAsync(PolicyAction.UpdateSelf, "Update VoiceDash: test and build the source code on this PC, then restart with it.")) return false;
-        var (ok, message) = _features.PrepareUpdate();
-        _history.Job(JobKind.Update, ok);
-        if (ok) await _history.FlushAsync(); // VoiceDash is about to quit
-        Reply(message);
-        if (ok) _ = Task.Delay(2500).ContinueWith(_ => ExitRequested?.Invoke(), TaskScheduler.FromCurrentSynchronizationContext());
-        return ok;
-    }
-
     /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
-    public bool CanInstallUpdates => _services.Updates.IsInstalled;
+    public bool CanInstallUpdates => _builds.CanInstall;
 
     /// <summary>VoiceDash has to quit, so that another version can take its place.</summary>
     public event Action? ExitRequested;
 
-    /// <summary>Installs the newest published version, or the one before this. Always after a click.</summary>
-    public async Task<bool> InstallPublishedAsync(bool previous, CommandSource source = CommandSource.Typed)
-    {
-        var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Rules));
-        if (decision.Decision == PolicyDecision.Block) { Reply(decision.Reason); return false; }
-        bool ok = false;
-        try
-        {
-            if (await _services.Updates.FindAsync(previous) is not { } found)
-            {
-                Reply(previous ? "There's no earlier version to go back to." : $"This is the newest version, {AppVersion.Current}.");
-                return false;
-            }
-            var question = (previous ? "Go back" : "Update") + $" from VoiceDash {AppVersion.Current} to {found.Version}, downloaded from its GitHub page, and restart.";
-            if (!await ApproveAsync(PolicyAction.UpdateSelf, question)) return false;
-            Reply($"Downloading VoiceDash {found.Version}. I'll restart when it's ready.");
-            await _services.Updates.DownloadAsync(found);
-            _services.Updates.InstallAfterExit(found);
-            ok = true;
-        }
-        catch (Exception ex)
-        {
-            // Offline, no such release, or a file that isn't what the release says: this version simply stays.
-            AppPaths.LogError("Installing another version", ex);
-            Reply("That didn't work, so I'm staying on this version. Details are in errors.log.");
-        }
-        _history.Job(JobKind.Update, ok);
-        if (!ok) return false;
-        await _history.FlushAsync();
-        ExitRequested?.Invoke();
-        return true;
-    }
+    /// <summary>For the tray menu.</summary>
+    public Task<bool> InstallPublishedAsync(bool previous) => _builds.InstallAsync(previous, CommandSource.Typed);
 
     /// <summary>Scrolls the window you were using (or the browser named) like a mouse wheel.</summary>
     private (bool Ok, string Message) ScrollWindow(string direction, string? amount, string? browser)
@@ -1791,7 +1705,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             }),
             "store_search" => _desktop.StoreSearch(action.Target),
             "site_search" => SearchSite(action.Target, null, action.Browser),
-            "offer_feature" => OfferFeature(action.Target, _lastAsked ?? action.Target, alreadyAsked: modelSpeaks),
+            "offer_feature" => _builds.Offer(action.Target, _lastAsked ?? action.Target, alreadyAsked: modelSpeaks),
             "offer_website" => _websites.Offer(action.Target),
             "offer_work" => _jobs.Offer(action.Target),
             _ => ((bool Ok, string Message)?)null,

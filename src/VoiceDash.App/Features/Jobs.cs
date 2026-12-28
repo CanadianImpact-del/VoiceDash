@@ -11,7 +11,7 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
 
     public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.StartWork];
 
-    public Task<bool> RunAsync(VoiceCommand command) => StartAsync(command.Text!);
+    public Task<bool> RunAsync(VoiceCommand command, CommandSource source, string text) => StartAsync(command.Text!);
 
     /// <summary>Stops waiting for a result. The job itself goes on in its own window.</summary>
     public void Stop() => _watching?.Cancel();

@@ -9,6 +9,7 @@ public sealed partial class CommandCenter
 {
     private readonly Websites _websites;
     private readonly Jobs _jobs;
+    private readonly Builds _builds;
     private readonly Dictionary<CommandKind, ICommandHandler> _handlers;
 
     private static Dictionary<CommandKind, ICommandHandler> ByKind(params IEnumerable<ICommandHandler> handlers) =>
@@ -24,5 +25,8 @@ public sealed partial class CommandCenter
         public void Handled(string by, params IEnumerable<string> sent) => center.Handled(by, sent);
         public void RunningChanged() => center.Raise(nameof(RunningNow));
         public ISkillTalk BeginClaude(bool longReply) => center.BeginClaude(longReply);
+        public Task AskClaudeAsync(string question, string said) => center.AskClaudeAsync(question, said: said);
+        public History History => center._history;
+        public void Quit() => center.ExitRequested?.Invoke();
     }
 }

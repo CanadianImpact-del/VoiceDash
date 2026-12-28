@@ -8,8 +8,9 @@ internal interface ICommandHandler
 {
     IReadOnlyList<CommandKind> Kinds { get; }
 
+    /// <param name="text">The words that were said or typed.</param>
     /// <returns>False when it wasn't done, so the steps after it must not run.</returns>
-    Task<bool> RunAsync(VoiceCommand command);
+    Task<bool> RunAsync(VoiceCommand command, CommandSource source, string text);
 }
 
 /// <summary>All that a feature may ask of the rest of VoiceDash. A feature gets this, never the CommandCenter itself.</summary>
@@ -30,4 +31,10 @@ internal interface IFeatureHost
     void RunningChanged();
     /// <summary>A conversation of its own with Claude, apart from the owner's.</summary>
     ISkillTalk BeginClaude(bool longReply);
+    /// <summary>A question in the owner's conversation with Claude, which answers out loud.</summary>
+    Task AskClaudeAsync(string question, string said);
+    /// <summary>Counts of what was done.</summary>
+    History History { get; }
+    /// <summary>Ends VoiceDash, so that another version can take its place.</summary>
+    void Quit();
 }

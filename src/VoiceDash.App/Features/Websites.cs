@@ -13,7 +13,7 @@ internal sealed class Websites(IFeatureHost host, IFeatures features, IDesktop d
 
     public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.MakeWebsite, CommandKind.PlanWebsite];
 
-    public Task<bool> RunAsync(VoiceCommand command) =>
+    public Task<bool> RunAsync(VoiceCommand command, CommandSource source, string text) =>
         command.Kind == CommandKind.PlanWebsite ? PlanAsync(command.Text!, command.Target) : Task.FromResult(Make(command.Text));
 
     /// <summary>Starts it. The microphone keeps working meanwhile, since it takes a few minutes.</summary>
