@@ -489,3 +489,4 @@ $RECYCLE.BIN/
 # Speech check: downloaded models and the owner's own recordings
 tools/SpeechCheck/data/
 tools/SpeechCheck/recordings/
+StrykerOutput/

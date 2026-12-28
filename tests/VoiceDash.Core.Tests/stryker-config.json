@@ -1,0 +1,10 @@
+{
+  "stryker-config": {
+    "project": "VoiceDash.Core.csproj",
+    "configuration": "Release",
+    "mutate": [ "**/ActionPolicy.cs" ],
+    "test-case-filter": "FullyQualifiedName~Policy|FullyQualifiedName~GuardedKeyboard|FullyQualifiedName~ClickPage|FullyQualifiedName~EverydayCommand|FullyQualifiedName~FactTests|FullyQualifiedName~MemoryTests|FullyQualifiedName~SkillTests|FullyQualifiedName~WebsiteTests|FullyQualifiedName~WorkTests",
+    "reporters": [ "html", "cleartext" ],
+    "thresholds": { "high": 98, "low": 95, "break": 93 }
+  }
+}

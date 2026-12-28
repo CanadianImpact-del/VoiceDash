@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 # Just below what was measured, so it can only go up. The rules on what may run have to be covered best.
 # Measured with coverlet 10, which also counts async code that version 6 left out (72% became 70% for the same tests).
 # GitHub's machines have no microphone or graphics card, so they reach a little less than a PC.
-MINIMUM = {"all": (66, 55), "ActionPolicy.cs": (98, 93)}
+MINIMUM = {"all": (75, 65), "ActionPolicy.cs": (98, 93)}
 
 lines, branches = {}, {}
 for report in pathlib.Path(sys.argv[1]).rglob("coverage.cobertura.xml"):

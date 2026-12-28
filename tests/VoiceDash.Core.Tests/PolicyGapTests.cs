@@ -152,6 +152,30 @@ public class PolicyGapTests
     public void These_need_the_name_although_they_do_no_harm(CommandKind kind) => Assert.False(ActionPolicy.FineWithoutName(new VoiceCommand(kind)));
 
     [Theory]
+    [InlineData(CommandKind.Spotify, "pause", true)]
+    [InlineData(CommandKind.Media, "pause", true)]
+    [InlineData(CommandKind.Volume, "down", true)]
+    [InlineData(CommandKind.Volume, "mute", true)]
+    [InlineData(CommandKind.Volume, "level", true)]
+    [InlineData(CommandKind.AskClaude, null, true)]
+    [InlineData(CommandKind.Time, null, true)]
+    [InlineData(CommandKind.Spotify, "next", false)]
+    [InlineData(CommandKind.Media, "next", false)]
+    [InlineData(CommandKind.Volume, "up", false)]
+    [InlineData(CommandKind.Volume, "pause", false)]
+    [InlineData(CommandKind.Launch, "notepad", false)]
+    public void What_may_be_said_after_an_answer(CommandKind kind, string? target, bool fine) => Assert.Equal(fine, ActionPolicy.FineWithoutName(new VoiceCommand(kind, target)));
+
+    [Theory]
+    [InlineData(CommandSource.Voice, PolicyDecision.Allow)]
+    [InlineData(CommandSource.Typed, PolicyDecision.Allow)]
+    [InlineData(CommandSource.Skill, PolicyDecision.AskPhysically)]
+    [InlineData(CommandSource.Claude, PolicyDecision.Block)]
+    [InlineData(CommandSource.LocalModel, PolicyDecision.Block)]
+    public void Only_the_owner_changes_the_memory(CommandSource source, PolicyDecision expected) =>
+        Assert.Equal(expected, ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, source)).Decision);
+
+    [Theory]
     [InlineData("spotify", "pause", true)]
     [InlineData("media", "pause", true)]
     [InlineData("volume", "down", true)]
