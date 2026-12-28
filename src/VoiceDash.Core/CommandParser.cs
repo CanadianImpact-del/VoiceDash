@@ -7,6 +7,8 @@ public sealed class CommandParser
 {
     private static readonly string[] LaunchVerbs = ["open", "launch", "start", "run", "fire up", "load"];
     private static readonly string[] CloseVerbs = ["close", "quit", "exit", "kill", "stop", "shut down"];
+    // "Stop repeating yourself" is a complaint, not an app to close.
+    private static readonly Regex StopDoing = new(@"^(?:please )?(?:stop|quit) (?:repeating|saying|telling|giving|asking|doing|being|answering|calling)\b", RegexOptions.Compiled);
     private static readonly string[] LeadingFillers =
         ["please", "can you", "could you", "would you", "will you", "go ahead and", "i want to", "i'd like to"];
     private static readonly string[] TrailingFillers = ["please", "for me", "now"];
@@ -501,7 +503,7 @@ public sealed class CommandParser
 
         if (TryVerb(text, LaunchVerbs, out var launchTarget))
             return launchTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Launch, launchTarget);
-        if (TryVerb(text, CloseVerbs, out var closeTarget))
+        if (!StopDoing.IsMatch(text) && TryVerb(text, CloseVerbs, out var closeTarget))
             return closeTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Close, closeTarget);
 
         return new VoiceCommand(CommandKind.AskClaude, Text: original.Trim());
@@ -615,7 +617,7 @@ public sealed class CommandParser
         return null;
     }
 
-    private static readonly Regex Joiner = new(@"\s*(?:[,;]|\band then\b|\bthen\b|\band\b|\balso\b)\s*",
+    private static readonly Regex Joiner = new(@"\s*(?:[,;]|\band then\b|\band after that\b|\bthen\b|\band\b|\balso\b)\s*",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>

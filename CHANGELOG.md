@@ -28,6 +28,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - A calmer dashboard: one place to talk, the conversation as high as the window so a question's Approve button is always in sight, near-white text, green only for what's live or the main button, and red for the microphone and Emergency stop. It stands still if Windows is set to show less animation.
 - The local model no longer tells the same joke every time: jokes, stories and complaints about the last answer go to Claude, which hears what that answer was.
 - Settings can't get lost quietly: the last five are kept, a damaged file is replaced by the last good one, and what an older copy of VoiceDash leaves out comes back. VoiceDash says so when that happens.
+- "Stop repeating yourself" is no longer taken for an app to close, "not this song" goes to the next one, and "open Notepad and after that ..." does both.
 - "Update yourself" also runs the app's own tests on the new version, and puts the previous one back if they fail. It takes about five minutes.
 - Skills: routines in a text file, or made by voice, that may only use the tools they list. See `docs/skills.md`.
 - Skills can look at your Git projects, GitHub, your calendar, the weather, and counts of what VoiceDash did.

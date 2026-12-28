@@ -260,6 +260,7 @@ public sealed partial class LocalRouter(ILocalModel model, TimeSpan? timeout = n
         ("back to the beginning of the page", """{"kind":"tool","name":"scroll","args":{"target":"top"}}"""),
         ("hide this window", """{"kind":"tool","name":"minimize","args":{}}"""),
         ("another song", """{"kind":"tool","name":"spotify","args":{"target":"next"}}"""),
+        ("not this song again", """{"kind":"tool","name":"spotify","args":{"target":"next"}}"""),
         ("does the store have a chess game", """{"kind":"tool","name":"store_search","args":{"target":"chess"}}"""),
         ("open word and then make a new tab", """{"kind":"escalate"}"""), // two actions
         ("what will the news say tomorrow", """{"kind":"escalate"}"""),

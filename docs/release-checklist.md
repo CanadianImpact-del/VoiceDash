@@ -9,7 +9,9 @@ account or a virtual machine keeps your own VoiceDash out of it.
 2. The pull request is merged, and CI and CodeQL are green on `main`.
 3. The newest speech check (Actions › Speech check, or `dotnet run --project tools/SpeechCheck -c Release`) isn't worse
    than the last one.
-4. Everything below was tried on a build from `./scripts/build-release.ps1 -Version 1.0.0 -Output C:\temp\release`.
+4. `dotnet run --project tools/ModelCheck -c Release -- <llama-server.exe> <model.gguf> <kiwix-serve.exe> <wikipedia.zim>`
+   passes, on a PC with the local model. The weekly mutation run (Actions) is green.
+5. Everything below was tried on a build from `./scripts/build-release.ps1 -Version 1.0.0 -Output C:\temp\release`.
 
 ### Microphone
 
@@ -27,6 +29,16 @@ account or a virtual machine keeps your own VoiceDash out of it.
 - [ ] The same with Windows Hello turned on: it asks, and cancelling it means no.
 - [ ] In Edge, Chrome and Firefox: "click" with a link's name, and "click the first video" on YouTube. A Submit button shows a card first.
 - [ ] Nothing is typed into PowerShell, a password box, or a program running as administrator.
+
+### Claude, for real
+
+The tests use a stand-in for Claude. A few minutes with the real one show what they can't:
+
+- [ ] "Tell me a joke", then "another one", then "you already told me that": three different answers.
+- [ ] "What did I just ask you?" is answered from the conversation.
+- [ ] "Build me a sample website for a bakery", after talking about it: a card, and nothing before the click.
+- [ ] A question about today's news is answered, or it says that it can't know.
+- [ ] With the internet off: it says so in a sentence, and commands still work.
 
 ### Graphics card
 

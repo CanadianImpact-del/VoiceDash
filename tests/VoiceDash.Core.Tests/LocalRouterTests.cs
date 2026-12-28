@@ -66,6 +66,18 @@ public class LocalRouterTests
     }
 
     [Theory]
+    [InlineData("stop repeating yourself", CommandKind.AskClaude)]
+    [InlineData("Dwayne, please stop telling me the same joke", CommandKind.AskClaude)]
+    [InlineData("quit saying that", CommandKind.AskClaude)]
+    [InlineData("stop spotify", CommandKind.Close)]
+    [InlineData("quit bing", CommandKind.Close)]
+    public void A_complaint_is_not_an_app_to_close(string said, CommandKind kind) => Assert.Equal(kind, new CommandParser("dwayne").Parse(said).Kind);
+
+    [Fact]
+    public void And_after_that_means_two_commands() =>
+        Assert.Equal([CommandKind.Launch, CommandKind.Launch], new CommandParser("dwayne").ParseAll("Dwayne, open notepad and after that open the calculator").Select(c => c.Kind));
+
+    [Theory]
     [InlineData("another song")]
     [InlineData("who was Ada Lovelace")]
     [InlineData("what is the history of Troy")]
