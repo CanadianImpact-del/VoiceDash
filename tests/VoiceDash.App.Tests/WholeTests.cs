@@ -136,7 +136,7 @@ public class WholeTests
     public void Nothing_said_noted_or_looked_up_is_readable_in_any_other_file() => Run(async rig =>
     {
         KeyStore.Calendar.Save("https://calendar.example/private-linkmarker/basic.ics");
-        rig.Calendar = _ => Task.FromResult($"BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:titlemarker\nDTSTART;VALUE=DATE:{DateTime.Now:yyyyMMdd}\nEND:VEVENT\nEND:VCALENDAR");
+        rig.Calendar = _ => Task.FromResult($"BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:titlemarker\nDTSTART;VALUE=DATE:{rig.Clock.Time:yyyyMMdd}\nEND:VEVENT\nEND:VCALENDAR");
         rig.Code.Reply = "The answermarker is Lima.";
         rig.Settings.SaveConversations = true;
         await rig.Say("Dwayne, what is the capital of Peru with questionmarker?");
@@ -147,6 +147,7 @@ public class WholeTests
         await rig.Type("why is typedmarker so typed?");
         await rig.Say("Dwayne, give me my brief");
         await rig.Until(() => rig.Last.StartsWith("Good"), "the brief");
+        Assert.Contains("titlemarker", rig.Last); // or the check below would prove nothing about the calendar
         rig.Calendar = _ => throw new HttpRequestException("No route to https://calendar.example/private-linkmarker/basic.ics");
         await rig.Say("Dwayne, tell me more about nothingmarker");
         await rig.Idle(300);
