@@ -159,6 +159,6 @@ public static class FeatureBuilder
         var backup = Path.Combine(AppPaths.Folder, "previous-version");
         File.WriteAllText(script, UpdateScript.Create(source, AppContext.BaseDirectory, backup, exe, pid), new UTF8Encoding(false));
         Processes.Start(new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", script }, UseShellExecute = false });
-        return (true, "Updating. I'll test the new version first, so give me about five minutes.");
+        return (true, "Updating. I'll test the new version first, so give me about three minutes.");
     }
 }

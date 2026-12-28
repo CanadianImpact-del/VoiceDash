@@ -8,7 +8,8 @@ account or a virtual machine keeps your own VoiceDash out of it.
 1. `CHANGELOG.md` has a heading for the version, such as `## 1.0.0 - 2027-01-15`, with what changed.
 2. The pull request is merged, and CI and CodeQL are green on `main`.
 3. The newest speech check (Actions › Speech check, or `dotnet run --project tools/SpeechCheck -c Release`) isn't worse
-   than the last one.
+   than the last one. The first, `--quick` on 27 December 2026: 91.1% of the words right, 0 of 20 wake words missed, 7 of 12
+   false starts from words that sound like it ("Wayne", "Do win"), 0 of 8 from other talk.
 4. `dotnet run --project tools/ModelCheck -c Release -- <llama-server.exe> <model.gguf> <kiwix-serve.exe> <wikipedia.zim>`
    passes, on a PC with the local model. The weekly mutation run (Actions) is green.
 5. Everything below was tried on a build from `./scripts/build-release.ps1 -Version 1.0.0 -Output C:\temp\release`.
