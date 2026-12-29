@@ -202,7 +202,7 @@ public sealed partial class CommandCenter
     private async Task<IReadOnlyList<MemoryNote>> NotesForAsync(string question)
     {
         if (!Directory.Exists(_memory.Folder.Root) || !MayReadMemory) return [];
-        try { return await _memory.ForQuestionAsync(question, Privacy.Filter); }
+        try { return await LookBackAsync(() => _memory.ForQuestionAsync(question, Privacy.Filter)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Memory", ex); return []; }
     }
 

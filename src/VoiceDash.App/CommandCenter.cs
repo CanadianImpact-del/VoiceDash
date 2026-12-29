@@ -32,7 +32,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private readonly IMicrophone? _listener;
     private readonly IClaude _claude, _claudeCode;
     private readonly TokenCounter _tokens = new();
-    private readonly Database _database;
+    internal readonly Database _database; // the tests can keep it busy
     private readonly History _history;
     private readonly PageFetcher _pages;
     private long _event; // the history's number for what's being handled

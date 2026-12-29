@@ -43,6 +43,11 @@ internal static class TestData
         Assert.Equal(Folder, AppPaths.Folder); // never the user's data
         foreach (var file in Directory.EnumerateFiles(Folder)) await DeleteAsync(file);
         if (Directory.Exists(AppPaths.SettingsBackups)) foreach (var file in Directory.EnumerateFiles(AppPaths.SettingsBackups)) await DeleteAsync(file);
+        // With this folder there, every question is looked up in it first: a test must not depend on which one ran before.
+        var memory = Path.Combine(Folder, "memory");
+        if (!Directory.Exists(memory)) return;
+        foreach (var file in Directory.EnumerateFiles(memory, "*", SearchOption.AllDirectories)) await DeleteAsync(file);
+        Directory.Delete(memory, recursive: true);
     }
 
     /// <summary>
@@ -429,16 +434,24 @@ internal sealed class Rig : IDisposable
         Assert.True(done(), $"{what}. On screen: {string.Join(" / ", Texts)}");
     }
 
-    public async Task Type(string text) { Center.HandleTyped(text); await Idle(); }
+    public async Task Type(string text) { Center.HandleTyped(text); await Idle(); await Handled(60); }
+
+    /// <summary>Waits for what VoiceDash itself says it's still busy with, however slow the PC is.</summary>
+    private async Task Handled(int ms)
+    {
+        while (Center.Handling)
+        {
+            await Until(() => !Center.Handling, "handling what was said");
+            await Idle(ms); // one step may lead to the next
+        }
+    }
 
     /// <summary>Says something, and waits until it's handled. (The words show for a moment before they count.)</summary>
     public async Task Say(string text)
     {
         Mic.Say(text);
         await Idle(200);
-        if (!Center.Handling) return;
-        await Until(() => !Center.Handling, "handling what was said"); // a busy PC takes longer
-        await Idle(200);
+        await Handled(200);
     }
 
     /// <summary>Lets VoiceDash's voice finish, and waits for the pause after it.</summary>

@@ -19,7 +19,15 @@ public sealed partial class CommandCenter
     private bool _spoke;      // and it has been heard
     private int _deciding;    // phrases being turned into words: the window stays open for them
     /// <summary>Something was said that isn't carried out yet.</summary>
-    internal bool Handling => _deciding > 0 || _pendingSend is not null;
+    internal bool Handling => _deciding > 0 || _pendingSend is not null || _lookingBack > 0;
+    private int _lookingBack; // searches of the memory and the history, which come before a model is asked
+
+    private async Task<T> LookBackAsync<T>(Func<Task<T>> search)
+    {
+        _lookingBack++;
+        try { return await search(); }
+        finally { _lookingBack--; }
+    }
     private bool _toldName;
 
     public bool FollowUpOn => Rules.MayWakeWord && (_settings.FollowUp ?? Core.FollowUp.IsOn(null, Rules.Profile) && Rules.WakeWord);
