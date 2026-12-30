@@ -32,6 +32,24 @@ says ten minutes
 hears it out
     now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
 
+# A timer without a length, asked out loud and answered by typing
+given the voice = speaks at once
+says Dwayne, start a timer
+    on screen, heard: You: Dwayne, start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Timer
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+types ten minutes
+    on screen: You: ten minutes
+    answers: Timer set for 10 minutes.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed answer
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+
 # An answer that isn't one
 types start a timer
     on screen: You: start a timer
