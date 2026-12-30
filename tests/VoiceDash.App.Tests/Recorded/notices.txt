@@ -1,0 +1,486 @@
+# A timer is done
+types set a pasta timer for ten minutes
+    on screen: You: set a pasta timer for ten minutes
+    answers: Pasta timer set for 10 minutes.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+waits 599
+waits 2
+    does: chime
+    on screen: Your pasta timer is done.
+    notifies: Timer: Your pasta timer is done.
+    aloud: Your pasta timer is done.
+
+# A timer is done while nobody is there
+given locked = true
+types set a timer for ten minutes
+    on screen: You: set a timer for ten minutes
+    answers: Timer set for 10 minutes.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+waits 601
+    does: chime
+    on screen: Your 10 minute timer is done.
+    notifies: Timer: Your 10 minute timer is done.
+    aloud: Your 10 minute timer is done.
+
+# A timer that went off long ago
+types set a timer for ten minutes
+    on screen: You: set a timer for ten minutes
+    answers: Timer set for 10 minutes.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+waits 7200
+    does: chime
+    on screen: Your 10 minute timer went off at 2:40 PM.
+    notifies: Timer: Your 10 minute timer went off at 2:40 PM.
+    aloud: Your 10 minute timer went off at 2:40 PM.
+
+# A reminder
+types remind me in ten minutes to call Sam
+    on screen: You: remind me in ten minutes to call Sam
+    answers: Okay, 2:40 PM: call Sam.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+waits 601
+    on screen: Here's your reminder: call Sam.
+    notifies: Reminder: Here's your reminder: call Sam.
+    aloud: Here's your reminder: call Sam.
+
+# A reminder on the lock screen
+types remind me in ten minutes to call Sam
+    on screen: You: remind me in ten minutes to call Sam
+    answers: Okay, 2:40 PM: call Sam.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+given locked = true
+waits 601
+    on screen: Here's your reminder: call Sam.
+    notifies: Reminder: You have a reminder.
+    aloud: You have a reminder.
+
+# A reminder that must not disturb
+given do not disturb = true
+types remind me in ten minutes to call Sam
+    on screen: You: remind me in ten minutes to call Sam
+    answers: Okay, 2:40 PM: call Sam.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+waits 601
+    on screen only: Here's your reminder: call Sam.
+    notifies: Reminder: Here's your reminder: call Sam.
+
+# A timer that's done while a question is open
+types set a timer for one minute
+    on screen: You: set a timer for one minute
+    answers: Timer set for 1 minute.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+says Dwayne, remind me to call Sam
+    on screen, heard: You: Dwayne, remind me to call Sam
+    answers: When should I remind you?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: Reminder
+waits 61
+    does: chime
+    on screen: Your 1 minute timer is done.
+    notifies: Timer: Your 1 minute timer is done.
+    aloud: Your 1 minute timer is done.
+types at 6 pm
+    on screen: You: at 6 pm
+    answers: Okay, 6 PM: call Sam.
+    history: Typed answer
+
+# Answers aren't spoken
+given SpeakReplies = false
+types set a timer for one minute
+    on screen: You: set a timer for one minute
+    on screen only: Timer set for 1 minute.
+    not aloud, the voice is off: Timer set for 1 minute.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+waits 61
+    does: chime
+    on screen only: Your 1 minute timer is done.
+    notifies: Timer: Your 1 minute timer is done.
+    not aloud, the voice is off: Your 1 minute timer is done.
+
+# The brief
+given BriefNews = false
+types give me my brief
+    on screen: You: give me my brief
+    Last request: morning brief, without a model. Nothing left this PC.
+    answers: Good afternoon. There's nothing that needs you today.
+    history: Typed command; parser: Skill; morning-brief Done
+types what's on my schedule
+    on screen: You: what's on my schedule
+    asks Claude: what's on my schedule
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+types turn off the morning brief
+    on screen: You: turn off the morning brief
+    answers: The morning brief is off. You can still say “give me my brief”.
+    history: Typed command; parser: Brief
+types turn on the morning brief at 7:30 AM
+    on screen: You: turn on the morning brief at 7:30 AM
+    answers: Okay, I'll have your brief ready every day at 7:30 AM.
+    history: Typed command; parser: Brief
+
+# What VoiceDash remembers
+types remember that I like tomatoes
+    on screen: You: remember that I like tomatoes
+    answers: I'll remember: “I like tomatoes”. If that's not right, say “Dwayne, undo that”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+types what do you know about tomatoes
+    on screen: You: what do you know about tomatoes
+    answers: Today you told me: “I like tomatoes”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+types what do you know about black holes
+    on screen: You: what do you know about black holes
+    asks Claude: what do you know about black holes
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+types search my notes for peppers
+    on screen: You: search my notes for peppers
+    answers: I have no notes about peppers.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+
+# What was asked before
+types have I asked about tomatoes before
+    on screen: You: have I asked about tomatoes before
+    answers: I don't keep what you ask. You can turn that on on the History page.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Earlier (stopped)
+types ask again
+    on screen: You: ask again
+    answers: There's no question I can ask again.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Earlier (stopped)
+types forget that answer
+    on screen: You: forget that answer
+    answers: I haven't kept that answer.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Earlier (stopped)
+types don't save this conversation
+    on screen: You: don't save this conversation
+    answers: I'm not saving conversations.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Earlier
+types start over
+    on screen: You: start over
+    answers: Started a new conversation.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: NewConversation
+
+# Skills
+types what skills do you have
+    on screen: You: what skills do you have
+    answers: I have 5 skills: learn my week, say “learn my week”; morning brief, say “give me my brief”; project status, say “how is something going”; standup, say “run my standup”; wrap up, say “wrap up my day”.
+    history: Typed command; parser: Skill
+types run my standup
+    on screen: You: run my standup
+    now: Thinking, microphone on: Asking Claude… (The reply will be spoken as it arrives)
+    history: Typed command
+types turn off the week review skill
+    on screen: You: turn off the week review skill
+    answers: I don't have a skill called week review.
+    history: Typed command; parser: Skill (stopped)
+
+# The morning brief is ready by itself
+given BriefNews = false
+types turn on the morning brief at 7:30 AM
+    on screen: You: turn on the morning brief at 7:30 AM
+    answers: Okay, I'll have your brief ready every day at 7:30 AM.
+    history: Typed command; parser: Brief
+waits 61260
+    Last request: morning brief, without a model. Nothing left this PC.
+    history: morning-brief Done
+waits 2
+    notifies: Morning brief: Your morning brief is ready. It's on the dashboard.
+    on screen: Your morning brief is ready. Shall I read it?  [Yes] [No]
+    aloud: Your morning brief is ready. Shall I read it?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+clicks Yes
+    on screen: You: yes
+    answers: Good morning. There's nothing that needs you today.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed answer
+types tell me more about the weather
+    on screen: You: tell me more about the weather
+    asks Claude: tell me more about the weather
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+types what's scheduled
+    on screen: You: what's scheduled
+    answers: Morning brief: every day at 7:30 AM, next 7:30 AM tomorrow.
+    history: Typed command; parser: Brief
+
+# The morning brief can wait
+given BriefNews = false
+types turn on the morning brief at 7:30 AM
+    on screen: You: turn on the morning brief at 7:30 AM
+    answers: Okay, I'll have your brief ready every day at 7:30 AM.
+    history: Typed command; parser: Brief
+given locked = true
+waits 61260
+    Last request: morning brief, without a model. Nothing left this PC.
+    history: morning-brief Done
+waits 2
+given locked = false
+waits 2
+    notifies: Morning brief: Your morning brief is ready. It's on the dashboard.
+    on screen: Your morning brief is ready. Shall I read it?  [Yes] [No]
+    aloud: Your morning brief is ready. Shall I read it?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+types not now
+    on screen: You: not now
+    answers: Okay.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed answer
+
+# The morning brief is cut short
+given BriefNews = false
+given the voice = speaks at once
+given HomeCity = Paris
+types give me my brief
+    on screen: You: give me my brief
+    Last request: morning brief, without a model. Left this PC: your city, to the weather service.
+    answers: Good afternoon. It's sunny.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Skill; morning-brief Done
+types skip
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+types tell me more about the weather
+    on screen: You: tell me more about the weather
+    answers: Weather. It's sunny.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Brief
+types tell me more about black holes
+    on screen: You: tell me more about black holes
+    asks Claude: tell me more about black holes
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+
+# The morning brief without the internet
+given HomeCity = Paris
+given weather = offline
+types give me my brief
+    on screen: You: give me my brief
+    Last request: morning brief, without a model. Left this PC: your city, to the weather service; a request for the headlines, to CBC.
+    answers: Good afternoon. I have nothing else for you. The weather couldn't be checked.
+    history: Typed command; parser: Skill; morning-brief Done
+    in the error log: Weather: System.Net.Http.HttpRequestException: offline
+
+# A skill that runs by itself
+given BriefOn = false
+given battery = 50 plugged in
+given a skill = night-check | run my night check | battery, open_website | daily 15:00
+types what's scheduled
+    on screen: You: what's scheduled
+    answers: Night check: every day at 3 PM, next 3 PM.
+    history: Typed command; parser: Brief
+waits 1800
+    on screen only: The skill “night check” was due, but it's new or has changed. Run it once to see what it may do.
+given claude writes = {"kind":"answer","text":"First run."}
+types run my night check
+    on screen: You: run my night check
+    on screen: Let the skill “night check” run? This skill is new, or its file has changed. /  / A test. /  / Say: “run my night check” / May use: battery (Says how full the battery is); open_website (Opens a website in a new tab) / Wants to run by itself: daily 15:00 /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    Last request: night check, with Claude. Left this PC: what it found, to Claude.
+    answers: First run.
+    on screen only: Night check, worded by Claude. What it found went to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Approved; parser: Skill; night-check Done
+given claude writes = {"kind":"tool","name":"open_website","args":{"target":"garden.test"}}
+given claude writes = {"kind":"tool","name":"battery","args":{}}
+given claude writes = {"kind":"answer","text":"All quiet."}
+waits 86400
+    on screen only: The skill “night check” wanted to use open_website with “garden.test”. It may not when it runs by itself, so that's up to you.
+    Last request: night check, with Claude. Left this PC: what it found, to Claude.
+    on screen only: Night check: All quiet.
+    notifies: Night check: It ran as scheduled. The result is in VoiceDash.
+    on screen only: Night check, worded by Claude, with battery. What it found went to Claude.
+    history: Skill open_website Block failed; Skill battery Allow ok; night-check Done
+
+# A skill about the day
+given ProjectFolders = C:\none
+given HomeCity = Paris
+given a skill = day | how was my day | git_activity, github_status, calendar_today, weather_today, history_summary, memory_search
+given claude writes = {"kind":"tool","name":"git_activity","args":{"target":"today"}}
+given claude writes = {"kind":"tool","name":"github_status","args":{}}
+given claude writes = {"kind":"tool","name":"calendar_today","args":{"target":"today"}}
+given claude writes = {"kind":"tool","name":"weather_today","args":{"target":"today"}}
+given claude writes = {"kind":"tool","name":"history_summary","args":{"target":"today"}}
+given claude writes = {"kind":"tool","name":"memory_search","args":{"target":"garden"}}
+given claude writes = {"kind":"answer","text":"A quiet day."}
+types how was my day
+    on screen: You: how was my day
+    on screen: Let the skill “day” run? This skill is new, or its file has changed. /  / A test. /  / Say: “how was my day” / May use: git_activity (The owner's own commits, the branch and uncommitted files in their projects); github_status (Failed workflow runs, open pull requests, and reviews waiting for the owner on GitHub); calendar_today (What's in the owner's calendar); weather_today (The weather where the owner lives); history_summary (Counts of what VoiceDash did: how many requests, which tools, and what failed. No words); memory_search (What the owner asked VoiceDash to remember about something) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    Last request: day, with Claude. Left this PC: your calendar link, to its own server; your city, to the weather service; what it found, to Claude.
+    answers: A quiet day.
+    on screen only: Day, worded by Claude, with weather_today, history_summary, memory_search. What it found went to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Skill git_activity Allow failed; Skill github_status Allow failed; Skill calendar_today Allow failed; Skill weather_today Allow ok; Skill history_summary Allow ok; Skill memory_search Allow ok; RunSkill by click: Approved; parser: Skill; day Done
+
+# A skill that's turned off
+given a skill = tea | time for tea | timer
+types turn off the tea skill
+    on screen: You: turn off the tea skill
+    answers: The tea skill is off.
+    history: Typed command; parser: Skill
+types time for tea
+    on screen: You: time for tea
+    answers: The tea skill is turned off. Say “turn on the tea skill” first.
+    history: Typed command; parser: Skill (stopped)
+types turn on the tea skill
+    on screen: You: turn on the tea skill
+    answers: The tea skill is on.
+    history: Typed command; parser: Skill
+types run the nonsense skill
+    on screen: You: run the nonsense skill
+    answers: I don't have a skill called nonsense.
+    history: Typed command; parser: Skill (stopped)
+
+# A website is being made, and is stopped
+types make a website about my bakery
+    on screen: You: make a website about my bakery
+    answers: Okay, I'm making it. That can take a few minutes, and I'll open it when it's done.
+    Last request: a website, with Claude. Left this PC: what you asked for, to Claude.
+    history: Typed command; parser: MakeWebsite
+types stop
+    on screen: You: stop
+    answers: Okay, I stopped making the website.
+types no
+    on screen: You: no
+    answers: There's nothing waiting for a yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Deny
+
+# Tidying the notes
+types remember that my car is a Golf
+    on screen: You: remember that my car is a Golf
+    answers: I'll remember: “my car is a Golf”. If that's not right, say “Dwayne, undo that”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+given claude writes = {"topics":[{"title":"Car","notes":[1],"summary":"A Golf"}],"conflicts":[]}
+types tidy my notes
+    on screen: You: tidy my notes
+    on screen: Tidy your notes like this? Claude sorted them; the words are yours. /  / wiki\Car.md (new) / + --- / + voicedash: topic / + --- / + # Car / + - my car is a Golf [[2026-12-27 143000 my car is a golf|27 Dec 2026]]  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: Done. The earlier versions are kept.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: ChangeMemory by click: Approved; parser: Memory
+types tidy my notes
+    on screen: You: tidy my notes
+    answers: Your notes are tidy already.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+
+# A secret isn't remembered
+types remember that my bank password is purple monkey 42
+    on screen: You: remember that my bank password is purple monkey 42
+    answers: That sounded like it has a password, key, code or card number in it, so I didn't save it. A password manager is the place for those.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory (stopped)
+
+# The battery
+given battery = none
+types how much battery is left
+    on screen: You: how much battery is left
+    answers: This PC doesn't have a battery that I can see.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Battery
+given battery = 100 plugged in
+types how much battery is left
+    on screen: You: how much battery is left
+    answers: The battery is full and it's plugged in.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Battery
+given battery = 40 plugged in
+types how much battery is left
+    on screen: You: how much battery is left
+    answers: The battery is at 40 percent and it's plugged in.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Battery
+given battery = 40
+types how much battery is left
+    on screen: You: how much battery is left
+    answers: The battery is at 40 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Battery
+
+# Players that don't play along
+given player = none
+types pause
+    on screen: You: pause
+    does: spotify pause
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+given player = Radio
+types pause
+    on screen: You: pause
+    does: spotify pause
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+
+# Programs that don't open or close
+given programs fail = true
+types open notepad
+    on screen: You: open notepad
+    answers: I couldn't open Notepad. It may have been moved or uninstalled.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+    in the error log: Launching Notepad: System.ComponentModel.Win32Exception (2): The system cannot find the file specified.
+given installed = Blender
+types open blender
+    on screen: You: open blender
+    answers: I couldn't open Blender. It may have been moved or uninstalled.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+    in the error log: Launching Blender: System.ComponentModel.Win32Exception (2): The system cannot find the file specified.
+
+# Downloads
+types what did I download
+    on screen: You: what did I download
+    does: recent downloads
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: RecentDownloads
+types unmute
+    on screen: You: unmute
+    answers: The sound is back on.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume

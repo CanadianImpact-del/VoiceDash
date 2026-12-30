@@ -1,0 +1,879 @@
+# A timer without a length
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types ten minutes
+    on screen: You: ten minutes
+    answers: Timer set for 10 minutes.
+    history: Typed answer
+types how long is left on my timer
+    on screen: You: how long is left on my timer
+    answers: 10 minutes left on your 10 minute timer.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+
+# A timer without a length, said out loud
+given the voice = speaks at once
+says Dwayne, start a timer
+    on screen, heard: You: Dwayne, start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Timer
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+says ten minutes
+    on screen, heard: You: ten minutes
+    answers: Timer set for 10 minutes.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice answer
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+
+# An answer that isn't one
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types purple
+    on screen: You: purple
+    asks Claude: purple
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+types ten minutes
+    on screen: You: ten minutes
+    asks Claude: ten minutes
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+
+# Never mind
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types never mind
+    on screen: You: never mind
+    answers: Okay.
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types that's all
+    on screen: You: that's all
+    answers: Okay.
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types stop
+    on screen: You: stop
+    answers: Okay.
+
+# Something else is said, so the question is dropped
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types open notepad
+    on screen: You: open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+types ten minutes
+    on screen: You: ten minutes
+    asks Claude: ten minutes
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+
+# A question nobody answers
+given the voice = speaks at once
+says Dwayne, start a timer
+    on screen, heard: You: Dwayne, start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Timer
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+waits 9
+    now: FollowUp, microphone on: I'm listening for your answer. 1 (No wake word needed)
+waits 2
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says ten minutes
+
+# An answer that isn't one, out loud
+given the voice = speaks at once
+says Dwayne, start a timer
+    on screen, heard: You: Dwayne, start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Timer
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+says the weather is lovely today
+says ten minutes
+    on screen, heard: You: ten minutes
+    answers: Timer set for 10 minutes.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice answer
+
+# A reminder that needs everything asked
+types remind me to call Sam
+    on screen: You: remind me to call Sam
+    answers: When should I remind you?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types at four
+    on screen: You: at four
+    answers: Okay, 4 PM: call Sam.
+    history: Typed answer
+types evening
+    on screen: You: evening
+    asks Claude: evening
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+types what are my reminders
+    on screen: You: what are my reminders
+    answers: You have one reminder: 4 PM, call Sam.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types cancel my reminder
+    on screen: You: cancel my reminder
+    answers: Cancelled the one at 4 PM, call Sam.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+
+# A reminder without what
+types remind me at 5 pm
+    on screen: You: remind me at 5 pm
+    answers: What should I remind you about?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types to water the plants
+    on screen: You: to water the plants
+    answers: Okay, 5 PM: water the plants.
+    history: Typed answer
+types remind me
+    on screen: You: remind me
+    answers: What should I remind you about?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types to stretch
+    on screen: You: to stretch
+    answers: When should I remind you?
+    history: Typed answer
+types in an hour
+    on screen: You: in an hour
+    answers: Okay, 3:30 PM: stretch.
+    history: Typed answer
+
+# A time that has passed
+types remind me on December 20 at 5 pm to call Sam
+    on screen: You: remind me on December 20 at 5 pm to call Sam
+    answers: When should I remind you?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+
+# Which one
+types set a pasta timer for ten minutes
+    on screen: You: set a pasta timer for ten minutes
+    answers: Pasta timer set for 10 minutes.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types set a tea timer for four minutes
+    on screen: You: set a tea timer for four minutes
+    answers: Tea timer set for 4 minutes.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types how long is left on my timers
+    on screen: You: how long is left on my timers
+    answers: You have 2 timers. Tea timer: 4 minutes left. Pasta timer: 10 minutes left.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types cancel my timer
+    on screen: You: cancel my timer
+    answers: Which one: the tea timer or the pasta timer?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types the pasta one
+    on screen: You: the pasta one
+    answers: Cancelled the pasta timer.
+    history: Typed answer
+types cancel my timer
+    on screen: You: cancel my timer
+    answers: Cancelled the tea timer.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types cancel my timer
+    on screen: You: cancel my timer
+    answers: There's no timer to cancel.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+
+# All of them
+types set a timer for ten minutes
+    on screen: You: set a timer for ten minutes
+    answers: Timer set for 10 minutes.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types set a timer for four minutes
+    on screen: You: set a timer for four minutes
+    answers: Timer set for 4 minutes.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types cancel my timer
+    on screen: You: cancel my timer
+    answers: Which one: the 4 minute timer or the 10 minute timer?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types both
+    on screen: You: both
+    answers: Cancelled 2 timers.
+    history: Typed answer
+
+# Closing an app
+given running = Notepad
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+types yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Closing Notepad.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+
+# Closing an app, said out loud
+given the voice = speaks at once
+given running = Notepad
+says Dwayne, close notepad
+    on screen, heard: You: Dwayne, close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
+    history: Voice command; parser: Close
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+says yes
+    on screen, heard: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Closing Notepad.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; CloseApp by yes or no: Yes; parser: Confirm
+
+# Closing an app with a click
+given running = Notepad
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+clicks Yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Closing Notepad.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+
+# Not closing it after all
+given running = Notepad
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+types no
+    on screen: You: no
+    the card says: No
+    Last request: a command, without a model. Nothing left this PC.
+    answers: Okay, leaving it open.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: No; parser: Deny
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+clicks No
+    on screen: You: no
+    the card says: No
+    Last request: a command, without a model. Nothing left this PC.
+    answers: Okay, leaving it open.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: No; parser: Deny
+
+# Closing an app, and nobody answers
+given running = Notepad
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+waits 16
+    the card says: Timed out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: CloseApp by yes or no: Timed out
+types yes
+    on screen: You: yes
+    answers: There's nothing waiting for a yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Confirm
+
+# Closing an app, and the answer comes too late
+given the voice = speaks at once
+given running = Notepad
+says Dwayne, close notepad
+    on screen, heard: You: Dwayne, close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
+    history: Voice command; parser: Close
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+sleeps 14
+sleeps 14
+says yes
+    on screen, heard: You: yes
+    the card says: Timed out
+    answers: There's nothing waiting for a yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; CloseApp by yes or no: Timed out; parser: Confirm
+
+# Closing an app, and something else is said
+given running = Notepad
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+types open paint
+    on screen: You: open paint
+    the card says: Skipped
+    does: launch Paint
+    answers: Opening Paint.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Skipped; parser: Launch
+types yes
+    on screen: You: yes
+    answers: There's nothing waiting for a yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Confirm
+
+# Closing what isn't open, isn't there or could be two
+types close notepad
+    on screen: You: close notepad
+    answers: Notepad isn't running.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Close
+types close krita
+    on screen: You: close krita
+    answers: I couldn't find krita on your dashboard.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Close
+types close visual
+    on screen: You: close visual
+    answers: Which one: Visual Studio or Visual Studio Code?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Close
+
+# Claude wants to close an app
+given running = Notepad
+claude close_app notepad
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    tells Claude: VoiceDash is now asking the user out loud whether to close Notepad. Don't ask again or add more.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; Claude close_app AskByVoice ok; Claude: answered (LocalOff)
+types yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Closing Notepad.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+claude close_app krita
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I can only close apps on the dashboard, and krita isn't one.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude close_app AskByVoice failed; Claude: answered (LocalOff)
+
+# A question replaces the one before
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types remind me to call Sam
+    on screen: You: remind me to call Sam
+    answers: When should I remind you?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types ten minutes
+    on screen: You: ten minutes
+    answers: Okay, 2:40 PM: call Sam.
+    history: Typed answer
+types at 6 pm
+    on screen: You: at 6 pm
+    asks Claude: at 6 pm
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+
+# Stop with a question open
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+presses Stop
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+types ten minutes
+    on screen: You: ten minutes
+    asks Claude: ten minutes
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+
+# Stop with an app about to be closed
+given running = Notepad
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+presses Stop
+    the card says: Stopped
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+    history: CloseApp by yes or no: Stopped
+types yes
+    on screen: You: yes
+    answers: There's nothing waiting for a yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Confirm
+
+# Morning or evening
+types remind me tomorrow at eight to call Sam
+    on screen: You: remind me tomorrow at eight to call Sam
+    answers: 8 AM tomorrow, or 8 PM tomorrow? Morning or evening?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types evening
+    on screen: You: evening
+    answers: Okay, 8 PM tomorrow: call Sam.
+    history: Typed answer
+types remind me tomorrow at eight to call Kim
+    on screen: You: remind me tomorrow at eight to call Kim
+    answers: 8 AM tomorrow, or 8 PM tomorrow? Morning or evening?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types in the morning
+    on screen: You: in the morning
+    answers: Okay, 8 AM tomorrow: call Kim.
+    history: Typed answer
+types remind me tomorrow at eight to call Lee
+    on screen: You: remind me tomorrow at eight to call Lee
+    answers: 8 AM tomorrow, or 8 PM tomorrow? Morning or evening?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types whenever
+    on screen: You: whenever
+    asks Claude: whenever
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+types what are my reminders
+    on screen: You: what are my reminders
+    answers: You have 2 reminders: 8 AM tomorrow, call Kim; 8 PM tomorrow, call Sam.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+
+# A time that has just passed
+types remind me today at 9 am to call Sam
+    on screen: You: remind me today at 9 am to call Sam
+    answers: That time has already passed.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+
+# A question gets its time again after a timer
+given the voice = speaks at once
+types set a timer for five seconds
+    on screen: You: set a timer for five seconds
+    answers: Timer set for 5 seconds.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Timer
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says Dwayne, remind me to call Sam
+    on screen, heard: You: Dwayne, remind me to call Sam
+    answers: When should I remind you?
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Reminder
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+waits 6
+    does: chime
+    on screen: Your 5 second timer is done.
+    notifies: Timer: Your 5 second timer is done.
+    aloud: Your 5 second timer is done.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+says at six pm
+    on screen, heard: You: at six pm
+    answers: Okay, 6 PM: call Sam.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice answer
+
+# The microphone is turned down, and the sound settings may open
+given microphone level = 10
+given microphone = Headset
+clicks Yes
+    on screen: You: yes
+    does: start ms-settings:sound
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed answer
+
+# The microphone is turned down, and that's fine
+given microphone level = 10
+given microphone = Headset
+says yes
+says Dwayne, no
+    on screen, heard: You: Dwayne, no
+    now: Heard, microphone on: Heard: “Dwayne, no”
+    history: Voice answer
+
+# The microphone is muted in Windows
+given microphone level = muted
+given microphone = Headset
+types open paint
+    on screen: You: open paint
+    does: launch Paint
+    answers: Opening Paint.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; parser: Launch
+
+# A skill asks the owner
+given a skill = ask | ask me something | ask_owner
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"And after that?"}}
+given claude writes = {"kind":"answer","text":"Bread, then cheese."}
+types ask me something
+    on screen: You: ask me something
+    on screen: Let the skill “ask” run? This skill is new, or its file has changed. /  / A test. /  / Say: “ask me something” / May use: ask_owner (Asks the owner one short question out loud and gives you the answer) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: What comes first?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Approved
+types bread
+    on screen: You: bread
+    answers: And after that?
+    history: Typed answer; Skill ask_owner Allow ok
+types cheese
+    on screen: You: cheese
+    Last request: ask, with Claude. Left this PC: what it found, to Claude.
+    answers: Bread, then cheese.
+    on screen only: Ask, worded by Claude, with ask_owner. What it found went to Claude.
+    history: Typed answer; Skill ask_owner Allow ok; parser: Skill; ask Done
+
+# A skill asks out loud
+given the voice = speaks at once
+given a skill = ask | ask me something | ask_owner
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}
+given claude writes = {"kind":"answer","text":"Bread it is."}
+types ask me something
+    on screen: You: ask me something
+    on screen: Let the skill “ask” run? This skill is new, or its file has changed. /  / A test. /  / Say: “ask me something” / May use: ask_owner (Asks the owner one short question out loud and gives you the answer) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: What comes first?
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: RunSkill by click: Approved
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+says bread
+    on screen, heard: You: bread
+    Last request: ask, with Claude. Left this PC: what it found, to Claude.
+    answers: Bread it is.
+    on screen only: Ask, worded by Claude, with ask_owner. What it found went to Claude.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice answer; Skill ask_owner Allow ok; parser: Skill; ask Done
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+
+# A skill asks, and nobody answers
+given the voice = speaks at once
+given a skill = ask | ask me something | ask_owner
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}
+given claude writes = {"kind":"answer","text":"Then not."}
+types ask me something
+    on screen: You: ask me something
+    on screen: Let the skill “ask” run? This skill is new, or its file has changed. /  / A test. /  / Say: “ask me something” / May use: ask_owner (Asks the owner one short question out loud and gives you the answer) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: What comes first?
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: RunSkill by click: Approved
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+waits 11
+    Last request: ask, with Claude. Left this PC: what it found, to Claude.
+    answers: Then not.
+    on screen only: Ask, worded by Claude. What it found went to Claude.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Skill ask_owner Allow failed; parser: Skill; ask Done
+
+# A skill asks, and that's all
+given a skill = ask | ask me something | ask_owner
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}
+given claude writes = {"kind":"answer","text":"Then not."}
+types ask me something
+    on screen: You: ask me something
+    on screen: Let the skill “ask” run? This skill is new, or its file has changed. /  / A test. /  / Say: “ask me something” / May use: ask_owner (Asks the owner one short question out loud and gives you the answer) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: What comes first?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Approved
+types that's all
+    on screen: You: that's all
+    answers: Okay.
+    Last request: ask, with Claude. Left this PC: what it found, to Claude.
+    answers: Then not.
+    on screen only: Ask, worded by Claude. What it found went to Claude.
+    history: Skill ask_owner Allow failed; parser: Skill; ask Done
+
+# A skill asks, and is stopped
+given a skill = ask | ask me something | ask_owner
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}
+types ask me something
+    on screen: You: ask me something
+    on screen: Let the skill “ask” run? This skill is new, or its file has changed. /  / A test. /  / Say: “ask me something” / May use: ask_owner (Asks the owner one short question out loud and gives you the answer) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: What comes first?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Approved
+types stop
+    on screen: You: stop
+    Last request: ask, with Claude, not finished. Left this PC: what it found, to Claude.
+    answers: Okay, I stopped.
+    history: Skill ask_owner Allow failed; parser: Skill (stopped); ask Stopped
+
+# A skill asks, and Stop is pressed
+given a skill = ask | ask me something | ask_owner
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}
+types ask me something
+    on screen: You: ask me something
+    on screen: Let the skill “ask” run? This skill is new, or its file has changed. /  / A test. /  / Say: “ask me something” / May use: ask_owner (Asks the owner one short question out loud and gives you the answer) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: What comes first?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Approved
+presses Stop
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    Last request: ask, with Claude, not finished. Left this PC: what it found, to Claude.
+    on screen only: Okay, I stopped.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+    history: Skill ask_owner Allow failed; parser: Skill (stopped); ask Stopped
+types bread
+    on screen: You: bread
+    asks Claude: bread
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+
+# Something like it was asked before, and it's the same now
+given SaveConversations = true
+given claude = Lima.
+says Dwayne, what is the capital of Peru
+    on screen, heard: You: Dwayne, what is the capital of Peru
+    asks Claude: what is the capital of Peru
+    aloud: Lima.
+    on screen: Claude: Lima.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Voice command; Claude: answered (LocalOff)
+says Dwayne, what is the capital of Peru
+    on screen, heard: You: Dwayne, what is the capital of Peru
+    answers: You asked this earlier today. Lima.
+    on screen only: From your history, worded by Claude. Say “Dwayne, ask again” for a new answer.
+    Last request: an earlier answer, without a model. Nothing left this PC.
+    history: Voice command; history: reused
+says Dwayne, what is the capital of Peru called
+    on screen, heard: You: Dwayne, what is the capital of Peru called
+    Last request: an earlier answer, without a model. Nothing left this PC.
+    on screen: I answered something similar earlier today: “what is the capital of Peru”. Want that one?  [Yes] [No]
+    aloud: I answered something similar earlier today: “what is the capital of Peru”. Want that one?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Voice command; history: offered
+clicks Yes
+    on screen: You: yes
+    answers: Lima.
+    on screen only: From your history, worded by Claude. Say “Dwayne, ask again” for a new answer.
+    Last request: an earlier answer, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed answer; history: reused
+says Dwayne, what is the capital of Peru called
+    on screen, heard: You: Dwayne, what is the capital of Peru called
+    Last request: an earlier answer, without a model. Nothing left this PC.
+    on screen: I answered something similar earlier today: “what is the capital of Peru”. Want that one?  [Yes] [No]
+    aloud: I answered something similar earlier today: “what is the capital of Peru”. Want that one?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Voice command; history: offered
+clicks No
+    on screen: You: no
+    asks Claude: (Just before, the user asked "what is the capital of Peru" and got an answer from their history.) what is the capital of Peru called
+    aloud: Lima.
+    on screen: Claude: Lima.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed answer; Claude: answered (LocalOff)
+says Dwayne, what is the capital of Peru called
+    on screen, heard: You: Dwayne, what is the capital of Peru called
+    answers: You asked this earlier today. Lima.
+    on screen only: From your history, worded by Claude. Say “Dwayne, ask again” for a new answer.
+    Last request: an earlier answer, without a model. Nothing left this PC.
+    history: Voice command; history: reused
+
+# An app that can't be closed
+given running = Notepad
+given programs close = Refused
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+types yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: I won't close Notepad, because Windows needs it running.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+given programs close = NotRunning
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+types yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Notepad isn't running.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+given programs close = Unsupported
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+clicks Yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: I can only close apps added as .exe files, and Notepad isn't one.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm

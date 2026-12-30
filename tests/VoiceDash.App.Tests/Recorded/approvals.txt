@@ -1,0 +1,789 @@
+# Approve
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Approved
+    does: press enter
+    answers: Pressed Enter.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Approved; parser: PressKey
+
+# Cancel
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Cancelled; parser: PressKey (stopped)
+
+# A click that comes too early doesn't count
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+clicks Approve
+waits 1
+clicks Approve
+    the card says: Approved
+    does: press enter
+    answers: Pressed Enter.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Approved; parser: PressKey
+
+# Yes isn't a click, and no is a no
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+types yes
+    on screen: You: yes
+    Last request: a command, without a model. Nothing left this PC.
+    answers: I need a click for this one. Press Approve on the card in VoiceDash.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Confirm
+types no
+    on screen: You: no
+    Last request: a command, without a model. Nothing left this PC.
+    the card says: Cancelled
+    answers: Okay, I won't.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; PressEnter by click: Cancelled; parser: Deny; parser: PressKey (stopped)
+types yes
+    on screen: You: yes
+    answers: There's nothing waiting for a yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Confirm
+
+# Said out loud
+given the voice = speaks at once
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
+    history: Voice command
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+says Dwayne, yes
+    on screen, heard: You: Dwayne, yes
+    Last request: a command, without a model. Nothing left this PC.
+    answers: I need a click for this one. Press Approve on the card in VoiceDash.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
+    history: Voice command; parser: Confirm
+says Dwayne, no
+    on screen, heard: You: Dwayne, no
+    Last request: a command, without a model. Nothing left this PC.
+    the card says: Cancelled
+    answers: Okay, I won't.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; PressEnter by click: Cancelled; parser: Deny; parser: PressKey (stopped)
+
+# Too late
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+sleeps 31
+clicks Approve
+    the card says: Timed out
+    Last request: a command, without a model. Nothing left this PC.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”
+    history: PressEnter by click: Timed out; parser: PressKey (stopped)
+
+# One at a time
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    answers: I'm still waiting for your click on the last question.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Voice command; parser: PressKey (stopped)
+waits 1
+clicks Approve
+    the card says: Approved
+    does: press enter
+    answers: Pressed Enter.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Approved; parser: PressKey
+
+# Something else meanwhile
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+types what time is it
+    on screen: You: what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Time
+types open paint
+    on screen: You: open paint
+    does: launch Paint
+    answers: Opening Paint.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+waits 1
+clicks Approve
+    the card says: Approved
+    does: press enter
+    answers: Pressed Enter.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Approved; parser: PressKey
+
+# Stop with a card open
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+presses Stop
+    the card says: Stopped
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+    history: PressEnter by click: Stopped; parser: PressKey (stopped)
+clicks Approve
+
+# With Windows Hello
+given ApproveWithHello = true
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Approved
+    does: press enter
+    answers: Pressed Enter.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click and Windows Hello: Approved; parser: PressKey
+
+# Windows Hello says no
+given ApproveWithHello = true
+given windows hello = Windows Hello didn't recognize you.
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Not approved
+    answers: Windows Hello didn't recognize you.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click and Windows Hello: Not approved; parser: PressKey (stopped)
+clicks Approve
+
+# The next step only after the click
+says Dwayne, press enter and open paint
+    on screen, heard: You: Dwayne, press enter and open paint
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter and open paint”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Approved
+    does: press enter
+    answers: Pressed Enter.
+    does: launch Paint
+    answers: Opening Paint.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Approved; parser: PressKey+Launch
+
+# No click, no next step
+says Dwayne, press enter and open paint
+    on screen, heard: You: Dwayne, press enter and open paint
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter and open paint”, 1 open
+    history: Voice command
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Cancelled; parser: PressKey+Launch (stopped)
+
+# Building a feature
+types add a feature that waters the plants
+    on screen: You: add a feature that waters the plants
+    on screen: I can't waters the plants yet. Open Claude Code to build this: “waters the plants”?  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: FeatureRequest
+waits 1
+clicks Approve
+    the card says: Approved
+    does: build waters the plants
+    answers: Opening Claude Code.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: StartFeatureBuild by click: Approved; FeatureBuild ok
+
+# Claude offers to build a feature
+claude offer_feature water the plants
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    on screen: Open Claude Code to build this: “water the plants”?  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    tells Claude: VoiceDash is now asking the user to click Approve to have it built. Don't ask again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; Claude offer_feature AskPhysically ok; Claude: answered (LocalOff)
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: StartFeatureBuild by click: Cancelled
+
+# Planning a website
+types plan a website for my bakery
+    on screen: You: plan a website for my bakery
+    on screen: Start planning a website? /  / You said: “plan a website for my bakery” /  / This makes a new folder in the websites folder, puts your design template and the UI UX Pro Max design helper in it (from GitHub, one fixed version, every file checked), and opens Claude Code there. Claude Code asks you questions and writes the design. It doesn't build the site until you say so. What you tell it goes to Claude.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: Okay, I'm getting the folder ready.
+    does: plan my bakery: plan a website for my bakery
+    Last request: a website plan, with Claude Code. Left this PC: what you asked for, to Claude.
+    answers: Claude Code is opening.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PlanWebsite by click: Approved; parser: PlanWebsite
+
+# Making a website
+given claude writes = <!DOCTYPE html><html><head><title>Bakery</title></head><body><h1>Bread</h1></body></html>
+claude offer_website a page about my bakery
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    on screen: Make this website? /  / a page about my bakery /  / Claude writes one page. It's saved on this PC and opens in your browser.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    tells Claude: VoiceDash is now asking the user to click Approve to have it made. Don't ask again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; Claude offer_website AskPhysically ok; Claude: answered (LocalOff)
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: Okay, I'm making it. That can take a few minutes, and I'll open it when it's done.
+    Last request: a website, with Claude. Left this PC: what you asked for, to Claude.
+    does: page <data>\websites\bakery\index.html
+    answers: Your website “Bakery” is ready. It's in the websites folder, and only on this PC. Parts in square brackets are for you to fill in.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: MakeWebsite by click: Approved
+
+# A new skill
+given claude writes = {"name":"tea","description":"Starts a tea timer.","triggers":["time for tea"],"tools":["timer"],"steps":"1. Start a timer for 4 minutes."}
+types make a skill for tea
+    on screen: You: make a skill for tea
+    on screen: Save this new skill, “tea”? /  / Starts a tea timer. /  / Say: “time for tea” / May use: timer (Starts a timer) /  / Steps: / 1. Start a timer for 4 minutes.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Thinking, microphone on: Asking Claude… (The reply will be spoken as it arrives), 1 open
+    history: Typed command
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't save it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: MakeSkill by click: Cancelled; parser: Skill (stopped)
+
+# Telling Claude Code to go on
+given claude code's window = VoiceDash build
+says Dwayne, tell claude code to continue
+    on screen, heard: You: Dwayne, tell claude code to continue
+    on screen: Send Claude Code this message: “continue”  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, tell claude code to continue”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Approved
+    does: drive tell continue True
+    answers: Told it.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: CodeApprove by click: Approved; parser: CodeWindow
+says Dwayne, choose option 2
+    on screen, heard: You: Dwayne, choose option 2
+    on screen: Choose option 2 in the Claude Code window.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, choose option 2”, 1 open
+    history: Voice command
+types no
+    on screen: You: no
+    Last request: a command, without a model. Nothing left this PC.
+    the card says: Cancelled
+    answers: Okay, I won't.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CodeApprove by click: Cancelled; parser: Deny; parser: CodeWindow (stopped)
+
+# Forgetting something
+types remember that I like tomatoes
+    on screen: You: remember that I like tomatoes
+    answers: I'll remember: “I like tomatoes”. If that's not right, say “Dwayne, undo that”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+types forget about tomatoes
+    on screen: You: forget about tomatoes
+    on screen: Forget this for good? /  / 27 Dec 2026  I like tomatoes  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I kept it.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: ChangeMemory by click: Cancelled; parser: Memory (stopped)
+types forget about tomatoes
+    on screen: You: forget about tomatoes
+    on screen: Forget this for good? /  / 27 Dec 2026  I like tomatoes  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 60
+clicks Approve
+    the card says: Approved
+    answers: Forgotten.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: ChangeMemory by click: Approved; parser: Memory
+types forget about tomatoes
+    on screen: You: forget about tomatoes
+    answers: I have no notes about tomatoes.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory (stopped)
+
+# Undoing it
+types remember that I like tomatoes
+    on screen: You: remember that I like tomatoes
+    answers: I'll remember: “I like tomatoes”. If that's not right, say “Dwayne, undo that”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+types undo that
+    on screen: You: undo that
+    answers: Okay, I've dropped that note.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+types undo that
+    on screen: You: undo that
+    answers: There's nothing I can undo.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory (stopped)
+
+# Updating
+says Dwayne, update yourself
+    on screen, heard: You: Dwayne, update yourself
+    on screen: Update VoiceDash: test and build the source code on this PC, then restart with it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, update yourself”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Approved
+    does: update
+    answers: It didn't build.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: UpdateSelf by click: Approved; parser: UpdateSelf (stopped); Update failed
+
+# Saving a new skill
+given claude writes = {"name":"tea","description":"Starts a tea timer.","triggers":["open youtube"],"tools":["timer"],"steps":"1. Start a timer for 4 minutes."}
+given claude writes = {"name":"tea","description":"Starts a tea timer.","triggers":["time for tea"],"tools":["timer"],"steps":"1. Start a timer for 4 minutes."}
+types make a skill for tea
+    on screen: You: make a skill for tea
+    on screen: Save this new skill, “tea”? /  / Starts a tea timer. /  / Say: “time for tea” / May use: timer (Starts a timer) /  / Steps: / 1. Start a timer for 4 minutes.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Thinking, microphone on: Asking Claude… (The reply will be spoken as it arrives), 1 open
+    history: Typed command
+types yes
+    on screen: You: yes
+    Last request: a command, without a model. Nothing left this PC.
+    answers: I need a click for this one. Press Approve on the card in VoiceDash.
+    history: Typed command; parser: Confirm
+waits 150
+clicks Approve
+    the card says: Approved
+    answers: Saved. Say “time for tea” to run it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: MakeSkill by click: Approved; parser: Skill
+given claude writes = {"kind":"tool","name":"timer","args":{"target":"4 minutes"}}
+given claude writes = {"kind":"answer","text":"Your tea timer runs."}
+types time for tea
+    on screen: You: time for tea
+    answers: Timer set for 4 minutes.
+    Last request: tea, with Claude. Left this PC: what it found, to Claude.
+    answers: Your tea timer runs.
+    on screen only: Tea, worded by Claude, with timer. What it found went to Claude.
+    history: Typed command; Skill timer Allow ok; parser: Skill; tea Done
+
+# A skill that's new, and one of its tools
+given a skill = checkup | run my checkup | battery, close_app, offer_note, ask_owner
+given running = Notepad
+given claude writes = {"kind":"tool","name":"battery","args":{}}
+given claude writes = {"kind":"tool","name":"offer_note","args":{}}
+given claude writes = {"kind":"tool","name":"close_app","args":{"target":"notepad"}}
+given claude writes = {"kind":"tool","name":"launch_app","args":{"target":"paint"}}
+given claude writes = {"kind":"answer","text":"All done."}
+types run my checkup
+    on screen: You: run my checkup
+    on screen: Let the skill “checkup” run? This skill is new, or its file has changed. /  / A test. /  / Say: “run my checkup” / May use: battery (Says how full the battery is); close_app (Closes a dashboard app. VoiceDash asks the user to confirm out loud, so don't ask yourself); offer_note (Offers to remember what the owner answered in this run, word for word); ask_owner (Asks the owner one short question out loud and gives you the answer) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: checkup, with Claude. Left this PC: what it found, to Claude.
+    answers: All done.
+    on screen only: Checkup, worded by Claude, with battery, close_app. What it found went to Claude.
+    history: Skill battery Allow ok; Skill close_app AskByVoice ok; RunSkill by click: Approved; parser: Skill; checkup Done
+types yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Closing Notepad.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+given claude writes = {"kind":"answer","text":"Done again."}
+types run my checkup
+    on screen: You: run my checkup
+    Last request: checkup, with Claude. Left this PC: what it found, to Claude.
+    answers: Done again.
+    on screen only: Checkup, worded by Claude. What it found went to Claude.
+    history: Typed command; parser: Skill; checkup Done
+
+# A skill that isn't approved
+given a skill = checkup | run my checkup | battery
+types run my checkup
+    on screen: You: run my checkup
+    on screen: Let the skill “checkup” run? This skill is new, or its file has changed. /  / A test. /  / Say: “run my checkup” / May use: battery (Says how full the battery is) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Cancelled; parser: Skill (stopped)
+
+# A skill that offers a note
+given a skill = week | learn about me | ask_owner, offer_note
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"What matters to you?"}}
+given claude writes = {"kind":"tool","name":"offer_note","args":{"target":"What matters"}}
+given claude writes = {"kind":"answer","text":"Got it."}
+types learn about me
+    on screen: You: learn about me
+    on screen: Let the skill “week” run? This skill is new, or its file has changed. /  / A test. /  / Say: “learn about me” / May use: ask_owner (Asks the owner one short question out loud and gives you the answer); offer_note (Offers to remember what the owner answered in this run, word for word) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: What matters to you?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Approved
+types my garden
+    on screen: You: my garden
+    on screen: Remember this? /  / What matters: my garden  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Thinking, microphone on: Asking Claude… (The reply will be spoken as it arrives), 1 open
+    history: Typed answer; Skill ask_owner Allow ok
+waits 1
+clicks Approve
+    the card says: Approved
+    Last request: week, with Claude. Left this PC: what it found, to Claude.
+    answers: Got it.
+    on screen only: Week, worded by Claude, with ask_owner, offer_note. What it found went to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Skill offer_note AskPhysically ok; ChangeMemory by click: Approved; parser: Skill; week Done
+types what do you know about my garden
+    on screen: You: what do you know about my garden
+    answers: Today you told me: “What matters: my garden”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory
+
+# Clearing the history
+given SaveConversations = true
+says Dwayne, how far away is the moon
+    on screen, heard: You: Dwayne, how far away is the moon
+    asks Claude: how far away is the moon
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Voice command; Claude: answered (LocalOff)
+types clear my history
+    on screen: You: clear my history
+    on screen: Delete every question and answer VoiceDash has kept? This can't be undone.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I kept them.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: ChangeMemory by click: Cancelled; parser: Earlier (stopped)
+says Dwayne, how far away is the moon
+    on screen, heard: You: Dwayne, how far away is the moon
+    asks Claude: how far away is the moon
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Voice command; Claude: answered (LocalOff)
+types clear my history
+    on screen: You: clear my history
+    on screen: Delete every question and answer VoiceDash has kept? This can't be undone.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: Your history is empty.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: ChangeMemory by click: Approved; parser: Earlier
+says Dwayne, how far away is the moon
+    on screen, heard: You: Dwayne, how far away is the moon
+    asks Claude: how far away is the moon
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Voice command; Claude: answered (LocalOff)
+
+# Installing the version before
+types go back to the previous version
+    on screen: You: go back to the previous version
+    answers: This copy is built from source, so going back is done with Git. An installed copy can do it by itself.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: UpdateSelf (stopped)
+
+# A second model asks while a card is open
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+claude offer_feature water the plants
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: VoiceDash is still waiting for the user to click on an earlier question.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; Claude offer_feature AskPhysically failed; Claude: answered (LocalOff)
+waits 1
+clicks Approve
+    the card says: Approved
+    does: press enter
+    answers: Pressed Enter.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Approved
+
+# Nobody clicks
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+waits 29
+waits 1
+    the card says: Timed out
+    Last request: a command, without a model. Nothing left this PC.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”
+    history: PressEnter by click: Timed out; parser: PressKey (stopped)
+clicks Approve
+
+# Nobody clicks on a skill
+given a skill = checkup | run my checkup | battery
+types run my checkup
+    on screen: You: run my checkup
+    on screen: Let the skill “checkup” run? This skill is new, or its file has changed. /  / A test. /  / Say: “run my checkup” / May use: battery (Says how full the battery is) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 179
+waits 1
+    the card says: Timed out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Timed out; parser: Skill (stopped)
+types run my checkup
+    on screen: You: run my checkup
+    on screen: Let the skill “checkup” run? This skill is new, or its file has changed. /  / A test. /  / Say: “run my checkup” / May use: battery (Says how full the battery is) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+
+# Windows Hello takes too long
+given ApproveWithHello = true
+given windows hello = asks
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+clicks Cancel
+types yes
+    on screen: You: yes
+    Last request: a command, without a model. Nothing left this PC.
+    answers: I need a click for this one. Press Approve on the card in VoiceDash.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Confirm
+waits 40
+given windows hello = yes
+    the card says: Timed out
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click and Windows Hello: Timed out; parser: PressKey (stopped)
+
+# Windows Hello, and Stop
+given ApproveWithHello = true
+given windows hello = asks
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+presses Stop
+    the card says: Stopped
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+    history: PressEnter by click and Windows Hello: Stopped; parser: PressKey (stopped)
+given windows hello = yes
+
+# The careful profile
+given Profile = restricted
+given running = Notepad
+types close notepad
+    on screen: You: close notepad
+    answers: That app isn't on this PC's list of approved apps.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Close
+types press enter
+    on screen: You: press enter
+    answers: Typing and key presses are turned off on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: PressKey (stopped)
+types type hello
+    on screen: You: type hello
+    answers: Typing and key presses are turned off on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: TypeText (stopped)
+types why is the sky blue
+    on screen: You: why is the sky blue
+    answers: Asking Claude is turned off on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: AskClaude (stopped)
+types what time is it
+    on screen: You: what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Time
+types remember that my car is a Golf
+    on screen: You: remember that my car is a Golf
+    answers: That kind of command isn't approved on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Memory (stopped)

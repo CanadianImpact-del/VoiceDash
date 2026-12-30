@@ -945,7 +945,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         ShowRequested?.Invoke(); // the card has to be on screen
         _speaker.Say("That needs a click. Press Approve in VoiceDash if you want it.");
 
-        while (await Task.WhenAny(answer.Task, Task.Delay(longest)) != answer.Task)
+        while (await Task.WhenAny(answer.Task, Task.Delay(longest, _services.Clock)) != answer.Task)
             if (!_checkingHello) { CancelApproval("Timed out"); break; }
         bool approved = await answer.Task;
         if (!approved && card.Answer == "Cancelled" && noReply is not null) Reply(noReply);
