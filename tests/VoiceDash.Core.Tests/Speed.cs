@@ -5,9 +5,9 @@ using Xunit.Abstractions;
 namespace VoiceDash.Core.Tests;
 
 /// <summary>
-/// How long something may take. With VOICEDASH_SPEED set, as in a step of its own in CI, that's measured. The limits are about 5
-/// times what GitHub's machines or one PC needed, or more, so they find what became much slower, and not what's a little slower.
-/// Without it, the same tests only show that it works, with little data.
+/// How long something may take. With VOICEDASH_SPEED set, as in a step of its own in CI, that's measured. The limits are about 4
+/// to 10 times what GitHub's machines or one busy PC needed, so they find what became much slower, and not what's a little
+/// slower. Without it, the same tests only show that it works, with little data.
 /// </summary>
 internal static class Speed
 {
