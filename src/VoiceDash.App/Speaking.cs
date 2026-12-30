@@ -33,6 +33,13 @@ internal sealed class Speaking(LogLines lines, ISpeaker speaker, AppSettings set
 
     public void Say(string words) => speaker.Say(words);
 
+    /// <summary>Something failed that nobody thought of. The owner hears that much, and errors.log has the rest.</summary>
+    public void DidntWork(string where, Exception ex)
+    {
+        AppPaths.LogError(where, ex);
+        Reply("That didn't work.");
+    }
+
     public void Notify(string title, string text) => Notified?.Invoke(title, text);
 
     /// <summary>Something the owner didn't just ask for: on screen, as a notification, and maybe out loud.</summary>

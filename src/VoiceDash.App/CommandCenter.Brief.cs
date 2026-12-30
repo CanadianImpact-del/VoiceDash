@@ -138,7 +138,7 @@ public sealed partial class CommandCenter
         _answering = false;
         _questions.Ask(ready + " Shall I read it?", said => TextNormalizer.Normalize(said) is "skip" or "skip it" or "not now" or "later" ? () => Reply("Okay.") : _parser.Parse(said).Kind switch
         {
-            CommandKind.Confirm => () => Unwaited(ReadBriefAsync()),
+            CommandKind.Confirm => () => _stop.Unwaited(ReadBriefAsync()),
             CommandKind.Deny => () => Reply("Okay."),
             _ => null,
         }, buttons: true);
@@ -151,7 +151,7 @@ public sealed partial class CommandCenter
         if (TodaysBrief is not { } brief || Now - brief.At > Stale || brief.NotChecked.Count > 0 && Now - brief.At > TimeSpan.FromMinutes(1))
         {
             State = MicState.Thinking;
-            try { brief = await UnlessStopped(PrepareBriefAsync()); }
+            try { brief = await _stop.UnlessPressed(PrepareBriefAsync()); }
             finally { if (State == MicState.Thinking) State = Resting; }
         }
         _readingBrief = true;
@@ -174,7 +174,7 @@ public sealed partial class CommandCenter
         {
             case "more":
                 if (TodaysBrief?.More(command.Text!) is { } more) Reply(more);
-                else Execute(new VoiceCommand(CommandKind.AskClaude, Text: _parser.WithoutWakeWord(text)), text);
+                else Ask(_parser.WithoutWakeWord(text), text);
                 return true;
             case "off":
                 _settings.BriefOn = false;
@@ -203,7 +203,7 @@ public sealed partial class CommandCenter
                 if (_schedulesLoaded) SetSchedules();
                 var all = _schedules.All;
                 Reply(all.Count == 0 ? "Nothing is scheduled. Say “turn on the morning brief”, if you'd like one." :
-                    string.Join(" ", all.Select(s => $"{Capitalize(s.Name.Replace('-', ' '))}: {Schedules.Say(s.When)}, next {SpokenTime.Say(Schedules.Next(s.When, Now, _services.Clock.LocalTimeZone), Now, _services.Clock.LocalTimeZone)}.")));
+                    string.Join(" ", all.Select(s => $"{Wording.Capitalize(s.Name.Replace('-', ' '))}: {Schedules.Say(s.When)}, next {SpokenTime.Say(Schedules.Next(s.When, Now, _services.Clock.LocalTimeZone), Now, _services.Clock.LocalTimeZone)}.")));
                 return true;
         }
     }

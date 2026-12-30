@@ -28,7 +28,7 @@ public sealed partial class CommandCenter
     /// <summary>Running timers with what's left, then the next reminders.</summary>
     public IReadOnlyList<ComingUp> Upcoming =>
     [
-        .. _alarms.Of(AlarmKind.Timer).Take(4).Select(a => new ComingUp(Capitalize(a.TimerName), Left(a.Due - Now))),
+        .. _alarms.Of(AlarmKind.Timer).Take(4).Select(a => new ComingUp(Wording.Capitalize(a.TimerName), Left(a.Due - Now))),
         .. _alarms.Of(AlarmKind.Reminder).Take(4).Select(a => new ComingUp(a.Text, SpokenTime.Say(a.Due, Now, _services.Clock.LocalTimeZone))),
     ];
 

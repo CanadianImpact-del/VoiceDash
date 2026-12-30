@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.Http;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -79,7 +80,7 @@ public sealed partial class CommandCenter
         {
             { Kind: CommandKind.None or CommandKind.AskClaude } => null,
             // "run my standup" sounds like opening something, but there may be nothing with that name.
-            { Kind: CommandKind.Launch, Target: { } app } => _matcher.Match(app).Status != MatchStatus.NotFound || WebSites.IsKnown(app) ? $"opening {app}" : null,
+            { Kind: CommandKind.Launch, Target: { } app } => _appList.Match(app).Status != MatchStatus.NotFound || WebSites.IsKnown(app) ? $"opening {app}" : null,
             _ => "a built-in command",
         };
     }
@@ -173,18 +174,18 @@ public sealed partial class CommandCenter
         if (run.Planned) _ = KeepOutputAsync(run.Skill, result);
         else Reply(result.Text, quiet);
         if (result.Model is not null)
-            Show($"{Capitalize(run.Skill.SpokenName)}, worded by {result.Model}" +
+            Show($"{Wording.Capitalize(run.Skill.SpokenName)}, worded by {result.Model}" +
                 (run.Used.Count > 0 ? $", with {string.Join(", ", run.Used.Distinct())}." : ".") + (result.Model == "Claude" ? " What it found went to Claude." : " Nothing went to Claude."));
     }
 
     /// <summary>What a skill found while nobody was there: shown and saved, not spoken.</summary>
     private async Task KeepOutputAsync(Skill skill, SkillResult result)
     {
-        Show($"{Capitalize(skill.SpokenName)}: {result.Text}");
+        Show($"{Wording.Capitalize(skill.SpokenName)}: {result.Text}");
         if (result.Outcome != SkillOutcome.Done) return;
-        _speaking.Notify(Capitalize(skill.SpokenName), "It ran as scheduled. The result is in VoiceDash.");
+        _speaking.Notify(Wording.Capitalize(skill.SpokenName), "It ran as scheduled. The result is in VoiceDash.");
         var (folder, name) = (_memory.Folder, $"{Today:yyyy-MM-dd} {skill.SpokenName}");
-        try { await Task.Run(() => folder.SaveOutput(name, $"# {Capitalize(skill.SpokenName)}\n\n{WikiTidy.Escape(result.Text)}")); }
+        try { await Task.Run(() => folder.SaveOutput(name, $"# {Wording.Capitalize(skill.SpokenName)}\n\n{WikiTidy.Escape(result.Text)}")); }
         catch (MemoryException ex) { AppPaths.LogError("Saving a result", ex); }
     }
 
@@ -244,7 +245,6 @@ public sealed partial class CommandCenter
                 if (run.Planned) Suggest(run.Skill, action);
                 return new(decision.Reason, Ok: false);
             }
-            var tool = ToolRegistry.Find(action.Action)!;
             TimeSpan waited = default;
             if (decision.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_skill" or "offer_feature" or "offer_website" or "offer_work" or "offer_note")) // these show a card of their own
             {
@@ -259,7 +259,7 @@ public sealed partial class CommandCenter
                 return fact;
             }
             run.Asked.Add(action.Action);
-            var outcome = await CarryOutAsync(tool, action, modelSpeaks: true);
+            var outcome = await _abilities.CarryOutAsync(new ToolRequest(action, ModelSpeaks: true, _lastAsked));
             return new(outcome.Result, !outcome.IsError, Waited: waited);
         }
     }
@@ -269,7 +269,7 @@ public sealed partial class CommandCenter
     {
         "ask_owner" => await AskOwnerAsync(run, action.Target, ct),
         "offer_skill" => await OfferSkillAsync(action.Target, ct),
-        "battery" => new(BatteryText()), // for the skill to say, not out loud by itself
+        "battery" => new(_pc.Battery()), // for the skill to say, not out loud by itself
         "git_activity" => Given(await GitAsync(action.Target, ct)),
         "github_status" => Given(await _gitHub.StatusAsync(_settings.ProjectFolders, action.Target, ct)),
         "calendar_today" => Given(await CalendarAsync(action.Target == "tomorrow" ? 1 : 0, ct)),

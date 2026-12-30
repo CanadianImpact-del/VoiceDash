@@ -5,7 +5,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Make a website about ...": Claude writes one page, VoiceDash saves it in a new folder and opens it. "Plan a website": Claude Code designs one.</summary>
-internal sealed class Websites(IFeatureHost host, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler
+internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
 {
     private CancellationTokenSource? _making;
 
@@ -13,7 +13,11 @@ internal sealed class Websites(IFeatureHost host, Speaking speaking, Questions q
 
     public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.MakeWebsite, CommandKind.PlanWebsite];
 
-    public Task<bool> RunAsync(VoiceCommand command, CommandSource source, string text) =>
+    public IReadOnlyList<string> Tools { get; } = ["offer_website"];
+
+    public Task<ToolOutcome> RunAsync(ToolRequest request) => Task.FromResult(Offer(request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
+
+    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase) =>
         command.Kind == CommandKind.PlanWebsite ? PlanAsync(command.Text!, command.Target) : Task.FromResult(Make(command.Text));
 
     /// <summary>Starts it. The microphone keeps working meanwhile, since it takes a few minutes.</summary>
@@ -43,7 +47,7 @@ internal sealed class Websites(IFeatureHost host, Speaking speaking, Questions q
         try
         {
             speaking.Reply("Okay, I'm getting the folder ready.");
-            var (ok, message) = await features.PlanWebsiteAsync(wish, about, OwnersFolders.Websites.Path, host.Stop);
+            var (ok, message) = await features.PlanWebsiteAsync(wish, about, OwnersFolders.Websites.Path, stop.Token);
             if (ok) host.Handled("a website plan, with Claude Code", "what you asked for, to Claude");
             speaking.Reply(message);
             return ok;
@@ -59,7 +63,7 @@ internal sealed class Websites(IFeatureHost host, Speaking speaking, Questions q
     }
 
     /// <summary>Claude wants to make the website that was talked about. The owner sees what will be made, and clicks.</summary>
-    public (bool Ok, string Message) Offer(string description)
+    private (bool Ok, string Message) Offer(string description)
     {
         if (_making is not null) return (false, "VoiceDash is still making another website.");
         if (questions.AwaitingClick) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
@@ -75,7 +79,7 @@ internal sealed class Websites(IFeatureHost host, Speaking speaking, Questions q
 
     private async Task MakeAsync(string wish)
     {
-        using var stop = _making = new CancellationTokenSource();
+        using var ending = _making = new CancellationTokenSource();
         host.RunningChanged();
         try
         {
@@ -85,19 +89,19 @@ internal sealed class Websites(IFeatureHost host, Speaking speaking, Questions q
                 var lines = new List<SkillLine> { new(false, "The owner's wish: " + System.Text.Json.JsonSerializer.Serialize(wish)) };
                 for (int attempt = 0; ; attempt++)
                 {
-                    var reply = await claude.NextAsync(Website.SystemPrompt, lines, [], stop.Token);
+                    var reply = await claude.NextAsync(Website.SystemPrompt, lines, [], ending.Token);
                     lines.Add(new(true, reply));
                     try { page = Website.Read(reply); break; }
                     catch (FormatException ex) when (attempt == 0) { lines.Add(new(false, ex.Message + " Try once more.")); }
                 }
             }
             var file = await Task.Run(() => page.Save(OwnersFolders.Websites.Path));
-            stop.Token.ThrowIfCancellationRequested();
+            ending.Token.ThrowIfCancellationRequested();
             var (opened, problem) = desktop.OpenPage(file);
             speaking.Reply($"Your website “{page.Title}” is ready. It's {OwnersFolders.Websites.Place}, and only on this PC. " +
                 (opened ? "Parts in square brackets are for you to fill in." : problem));
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (ending.IsCancellationRequested) { }
         catch (FormatException) { speaking.Reply("The website didn't come out right. Try again, perhaps with something simpler."); }
         catch (ClaudeCodeException ex) { speaking.Reply(ex.Message); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Saving a website", ex); speaking.Reply("I made the website, but I couldn't save it. The details are in errors.log."); }
@@ -112,8 +116,8 @@ internal sealed class Websites(IFeatureHost host, Speaking speaking, Questions q
     /// <summary>False when none is being made.</summary>
     public bool Stop()
     {
-        if (_making is not { } stop) return false;
-        stop.Cancel();
+        if (_making is not { } making) return false;
+        making.Cancel();
         return true;
     }
 }

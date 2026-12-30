@@ -64,7 +64,7 @@ public sealed partial class CommandCenter
     {
         if (Privacy.Filter.Clean(what).Found) { Reply(SecretInNote); return false; }
         var (folder, stop) = (_memory.Folder, _stop.Token);
-        if (await UnlessStopped(Task.Run(() => folder.Notes().Any(n => n.Source == source && TextNormalizer.Normalize(n.Text) == TextNormalizer.Normalize(what))))) { Reply("I have that already."); return true; }
+        if (await _stop.UnlessPressed(Task.Run(() => folder.Notes().Any(n => n.Source == source && TextNormalizer.Normalize(n.Text) == TextNormalizer.Normalize(what))))) { Reply("I have that already."); return true; }
         _lastSaved = await Task.Run(() => folder.Save(what, source, from, Now));
         Reply($"I'll remember: “{_lastSaved.Text}”. If that's not right, say “{WakeDisplay}undo that”.", stop);
         _ = RefreshMemoryAsync();
@@ -74,7 +74,7 @@ public sealed partial class CommandCenter
     /// <summary>The page's title and address. They're the site's words, not the owner's.</summary>
     private async Task<bool> RememberPageAsync()
     {
-        if (await UnlessStopped(Task.Run(() => _desktop.CurrentPage(null))) is not { Address: { Scheme: "http" or "https" } address } page) { Reply("I don't see a website in your browser."); return false; }
+        if (await _stop.UnlessPressed(Task.Run(() => _desktop.CurrentPage(null))) is not { Address: { Scheme: "http" or "https" } address } page) { Reply("I don't see a website in your browser."); return false; }
         if (PageRules.IsBlocked(address, Rules.BlockedSites)) { Reply("That site is on your list of blocked sites, so I left it alone."); return false; }
         return await RememberAsync(page.Title, NoteSource.WebPage, address.GetLeftPart(UriPartial.Path));
     }
@@ -94,11 +94,11 @@ public sealed partial class CommandCenter
     /// <summary>Says what's in memory, word for word. No model is needed for that, and none gets to see it.</summary>
     private async Task RecallAsync(string about, string text, bool orAsk)
     {
-        var found = await UnlessStopped(_memory.SearchAsync(about, all: orAsk));
+        var found = await _stop.UnlessPressed(_memory.SearchAsync(about, all: orAsk));
         if (found.Notes.Count == 0 && found.Files.Count == 0)
         {
             // "What do you know about black holes" isn't about memory.
-            if (orAsk) Execute(new VoiceCommand(CommandKind.AskClaude, Text: _parser.WithoutWakeWord(text)), text);
+            if (orAsk) Ask(_parser.WithoutWakeWord(text), text);
             else Reply($"I have no notes about {about}.");
             return;
         }
@@ -118,7 +118,7 @@ public sealed partial class CommandCenter
 
     private async Task<bool> ForgetAsync(string about)
     {
-        var found = await UnlessStopped(_memory.SearchAsync(about, all: true));
+        var found = await _stop.UnlessPressed(_memory.SearchAsync(about, all: true));
         if (found.Notes.Count == 0)
         {
             Reply(found.Files.Count == 0 ? $"I have no notes about {about}." : $"Only what you wrote yourself in {string.Join(" and ", found.Files.Take(3))} mentions that, so change it there.");
@@ -133,7 +133,7 @@ public sealed partial class CommandCenter
     {
         if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, AtThePage)) is { Decision: PolicyDecision.Block } blocked) { Reply(blocked.Reason); return false; }
         var (folder, stop) = (_memory.Folder, _stop.Token);
-        var plan = await UnlessStopped(Task.Run(() => folder.PlanForget(notes, alsoIn)));
+        var plan = await _stop.UnlessPressed(Task.Run(() => folder.PlanForget(notes, alsoIn)));
         var card = $"Forget this for good?\n\n{string.Join('\n', plan.Notes.Select(n => $"{n.At.ToLocalTime():d MMM yyyy}  {n.Said}"))}" +
             (plan.Changes.Count > 0 ? "\n\nAnd where it's mentioned:\n" + string.Join("\n", plan.Changes.Select(c => c.Diff)) : "") +
             (plan.AlsoIn.Count > 0 ? $"\n\nWhat you wrote yourself stays: {string.Join(", ", plan.AlsoIn)}" : "");
@@ -159,7 +159,7 @@ public sealed partial class CommandCenter
         bool useLocal = local && _local.Ready, claude = Rules.Claude && ClaudeConfigured && !_settings.KeepMemoryHere;
         if (!useLocal && !claude) { Reply(local ? "The local model is still loading. Try again in a moment." : _settings.KeepMemoryHere ? "Your notes stay on this PC, so tidying them needs the local model." : "Tidying notes needs Claude or the local model, and neither is set up."); return false; }
         var (folder, quiet) = (_memory.Folder, _stop.Token);
-        var (notes, sorted, topics) = await UnlessStopped(Task.Run(() =>
+        var (notes, sorted, topics) = await _stop.UnlessPressed(Task.Run(() =>
         {
             var wiki = folder.Files("wiki").Select(f => (f.File, Text: folder.Read(f.File) ?? "")).ToList();
             var done = wiki.SelectMany(w => MemoryFolder.Links(w.Text)).ToHashSet();
@@ -245,7 +245,7 @@ public sealed partial class CommandCenter
         if (run.Answers.Count == 0) return new("The owner hasn't told you anything to keep.", Ok: false);
         about = string.Join(' ', TextNormalizer.Normalize(about).Split(' ').Take(8));
         List<string> notes = about == "everything" ? [.. run.Answers.Select(a => $"{a.Question} {a.Answer}")]
-            : [$"{(about.Length > 0 ? $"{Capitalize(about)}: " : "")}{run.Answers[^1].Answer}"];
+            : [$"{(about.Length > 0 ? $"{Wording.Capitalize(about)}: " : "")}{run.Answers[^1].Answer}"];
         var text = string.Join("\n\n", notes);
         if (Privacy.Filter.Clean(text).Found) { Reply(SecretInNote); return new("It had a secret in it, so it wasn't saved.", Ok: false); }
         var clock = System.Diagnostics.Stopwatch.StartNew();

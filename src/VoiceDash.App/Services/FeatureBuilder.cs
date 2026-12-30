@@ -59,7 +59,7 @@ public static class FeatureBuilder
             So keep messages short and plain, and ask one question at a time.
 
             1. First check whether VoiceDash can already do this (CommandParser in src/VoiceDash.Core, the commands in
-               src/VoiceDash.App/CommandCenter.cs). If it can, tell them exactly what to say, and stop.
+               src/VoiceDash.App/Features). If it can, tell them exactly what to say, and stop.
             2. Otherwise make a short plan: what they'll be able to say, what it will do, which files change. Wait for approval.
             3. Work on a new branch from the current one, named feature/voice-<short-name>. Never commit to main, and never merge.
             4. Add tests in tests/VoiceDash.Core.Tests for the new phrases, and run `dotnet test tests/VoiceDash.Core.Tests -c Release`

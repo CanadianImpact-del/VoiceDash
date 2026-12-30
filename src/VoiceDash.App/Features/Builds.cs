@@ -4,20 +4,26 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Do you support X?", having Claude Code build it, and updating to another version.</summary>
-internal sealed class Builds(IFeatureHost host, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates) : ICommandHandler
+internal sealed class Builds(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
+    : ICommandHandler, IToolHandler
 {
     /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
     public bool CanInstall => updates.IsInstalled;
 
     public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.FeatureCheck, CommandKind.FeatureRequest, CommandKind.UpdateSelf];
 
-    public Task<bool> RunAsync(VoiceCommand command, CommandSource source, string text)
+    public IReadOnlyList<string> Tools { get; } = ["offer_feature"];
+
+    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase)
     {
-        if (command.Kind == CommandKind.UpdateSelf) return UpdateAsync(command.Target == "previous", source);
-        if (command.Kind == CommandKind.FeatureCheck) _ = CheckAsync(command.Target!, command.Text, text); // what comes after it needn't wait
-        else Offer(command.Target!, text, alreadyAsked: false);
+        if (command.Kind == CommandKind.UpdateSelf) return UpdateAsync(command.Target == "previous", phrase.Source);
+        if (command.Kind == CommandKind.FeatureCheck) _ = CheckAsync(command.Target!, command.Text, phrase.Text); // what comes after it needn't wait
+        else Offer(command.Target!, phrase.Text, alreadyAsked: false);
         return Task.FromResult(true);
     }
+
+    public Task<ToolOutcome> RunAsync(ToolRequest request) =>
+        Task.FromResult(Offer(request.Action.Target, request.Question ?? request.Action.Target, alreadyAsked: request.ModelSpeaks).ForModel(spoken: "")); // it asks out loud itself
 
     /// <summary>"Do you support X?": yes if VoiceDash understands it; otherwise Claude checks the wider list, then offers to build it.</summary>
     private async Task CheckAsync(string feature, string? howToSay, string spoken)
@@ -30,7 +36,7 @@ internal sealed class Builds(IFeatureHost host, Speaking speaking, Questions que
     }
 
     /// <summary>Asks "send it to Claude Code?"; yes opens Claude Code in plan mode on VoiceDash's source.</summary>
-    public (bool Ok, string Message) Offer(string feature, string spoken, bool alreadyAsked)
+    private (bool Ok, string Message) Offer(string feature, string spoken, bool alreadyAsked)
     {
         feature = feature.Trim().TrimEnd('.', '?');
         if (Privacy.Filter.Clean(feature).Found || Privacy.Filter.Clean(spoken).Found) return (false, Privacy.SecretInQuestion);
@@ -82,12 +88,12 @@ internal sealed class Builds(IFeatureHost host, Speaking speaking, Questions que
     {
         var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, host.By(source)));
         if (decision.Decision == PolicyDecision.Block) { speaking.Reply(decision.Reason); return false; }
-        var stop = host.Stop;
+        var pressed = stop.Token;
         bool ok = false;
         try
         {
             var found = await updates.FindAsync(previous);
-            if (stop.IsCancellationRequested) return false;
+            if (pressed.IsCancellationRequested) return false;
             if (found is null)
             {
                 speaking.Reply(previous ? "There's no earlier version to go back to." : $"This is the newest version, {AppVersion.Current}.");
@@ -97,10 +103,10 @@ internal sealed class Builds(IFeatureHost host, Speaking speaking, Questions que
             if (!await questions.ApproveAsync(PolicyAction.UpdateSelf, question)) return false;
             speaking.Reply($"Downloading VoiceDash {found.Version}. I'll restart when it's ready.");
             await updates.DownloadAsync(found);
-            ok = !stop.IsCancellationRequested;
+            ok = !pressed.IsCancellationRequested;
             if (ok) updates.InstallAfterExit(found);
         }
-        catch (Exception) when (stop.IsCancellationRequested) { }
+        catch (Exception) when (pressed.IsCancellationRequested) { }
         catch (Exception ex)
         {
             // Offline, no such release, or a file that isn't what the release says: this version simply stays.

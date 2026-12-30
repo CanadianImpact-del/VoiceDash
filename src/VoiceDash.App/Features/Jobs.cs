@@ -5,13 +5,17 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Work on my sales spreadsheet": Claude Code does it on a copy, and VoiceDash says when it's done.</summary>
-internal sealed class Jobs(IFeatureHost host, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler
+internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
 {
     private CancellationTokenSource? _watching;
 
     public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.StartWork];
 
-    public Task<bool> RunAsync(VoiceCommand command, CommandSource source, string text) => StartAsync(command.Text!);
+    public IReadOnlyList<string> Tools { get; } = ["offer_work"];
+
+    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase) => StartAsync(command.Text!);
+
+    public Task<ToolOutcome> RunAsync(ToolRequest request) => Task.FromResult(Offer(request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
 
     /// <summary>Stops waiting for a result. The job itself goes on in its own window.</summary>
     public void Stop() => _watching?.Cancel();
@@ -23,13 +27,13 @@ internal sealed class Jobs(IFeatureHost host, Speaking speaking, Questions quest
         if (!host.ClaudeCodeAllowed) { speaking.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
         if (features.Window() is not null) { speaking.Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
 
-        var stop = host.Stop;
+        var pressed = stop.Token;
         string? file = null;
         if (Work.NeedsFile(wish))
         {
             try { file = await Task.Run(() => WorkStarter.Find(wish)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Looking for a file", ex); }
-            if (stop.IsCancellationRequested) return false;
+            if (pressed.IsCancellationRequested) return false;
             if (file is null)
             {
                 speaking.Reply("I couldn't tell which file you mean. I look on your desktop, in Documents, in Downloads and at the top of your D drive. Say part of its name, or open it and say “work on this spreadsheet”.");
@@ -45,7 +49,7 @@ internal sealed class Jobs(IFeatureHost host, Speaking speaking, Questions quest
         try
         {
             var folder = await Task.Run(() => WorkStarter.Fill(wish, file, OwnersFolders.Work.Path));
-            if (stop.IsCancellationRequested) return false;
+            if (pressed.IsCancellationRequested) return false;
             var (ok, message) = features.StartWork(folder);
             if (ok)
             {
@@ -65,7 +69,7 @@ internal sealed class Jobs(IFeatureHost host, Speaking speaking, Questions quest
     }
 
     /// <summary>Claude wants to start a job that was talked about. The owner sees it, and clicks.</summary>
-    public (bool Ok, string Message) Offer(string description)
+    private (bool Ok, string Message) Offer(string description)
     {
         if (questions.AwaitingClick) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
         if (Privacy.Filter.Clean(description).Found) return (false, Privacy.SecretInQuestion);
@@ -74,7 +78,7 @@ internal sealed class Jobs(IFeatureHost host, Speaking speaking, Questions quest
     }
 
     /// <summary>Says when the result is there, and again when it's changed. It ends with the next job, or after a working day.</summary>
-    private async Task WatchAsync(string folder, CancellationToken stop)
+    private async Task WatchAsync(string folder, CancellationToken ended)
     {
         var file = Path.Combine(folder, Work.ResultFile);
         DateTime seen = default;
@@ -83,12 +87,12 @@ internal sealed class Jobs(IFeatureHost host, Speaking speaking, Questions quest
         {
             while (host.Now < until)
             {
-                await Task.Delay(AppPaths.Override is null ? 2000 : 50, stop);
+                await Task.Delay(AppPaths.Override is null ? 2000 : 50, ended);
                 try
                 {
                     var written = File.GetLastWriteTimeUtc(file); // the year 1601 when there is none
                     if (!File.Exists(file) || written == seen || new FileInfo(file).Length is 0 or > 20_000) continue;
-                    if (Work.ReadResult(await File.ReadAllTextAsync(file, stop)) is not { } result) continue;
+                    if (Work.ReadResult(await File.ReadAllTextAsync(file, ended)) is not { } result) continue;
                     seen = written;
                     IsDone(folder, result.File, result.Summary);
                 }

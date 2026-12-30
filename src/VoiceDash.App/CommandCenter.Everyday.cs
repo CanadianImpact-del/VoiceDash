@@ -4,7 +4,7 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
-// Follow-ups without the wake word, timers and reminders, and the PC's own controls.
+// Follow-ups without the wake word, timers and reminders, and a microphone that's turned down.
 public sealed partial class CommandCenter
 {
     // ---------- a follow-up without the wake word ----------
@@ -98,7 +98,7 @@ public sealed partial class CommandCenter
         else if (kind == FollowUpKind.NeedsName && !_toldName)
         {
             _toldName = true;
-            Show($"Say “{Capitalize(_settings.WakeWord)}” first for that.");
+            Show($"Say “{Wording.Capitalize(_settings.WakeWord)}” first for that.");
         }
     }
 
@@ -152,6 +152,17 @@ public sealed partial class CommandCenter
         _speaking.Announce("Reminder", text, speak: !_services.Windows.DoNotDisturb, forAnyone: locked ? "You have a reminder." : null);
     }
 
+    /// <summary>A timer or a reminder that a model asks for.</summary>
+    private ToolOutcome SetAlarm(ActionTag action)
+    {
+        var words = action.Action == "timer" ? "set a timer for " + action.Target : "remind me " + action.Target;
+        if (EverydayCommands.Parse(TextNormalizer.Normalize(words), words) is not { Text: not null, Target: "start" or "add" } c)
+            return new ToolOutcome($"I couldn't tell the time in “{action.Target}”.", IsError: true);
+        if (c.Kind == CommandKind.Timer) TimerCommand(c);
+        else ReminderCommand(c);
+        return new ToolOutcome("VoiceDash did that and is telling the user.", Spoken: "");
+    }
+
     private void TimerCommand(VoiceCommand c)
     {
         switch (c.Target)
@@ -172,7 +183,7 @@ public sealed partial class CommandCenter
     {
         if (length > TimeSpan.FromDays(1)) { Reply("A timer can be a day at most. For longer, ask me to remind you."); return; }
         if (_alarms.Add(AlarmKind.Timer, name ?? "", Now + length, Now) is null) { Reply(TooMany); return; }
-        Reply(name is null ? $"Timer set for {SpokenTime.Say(length)}." : $"{Capitalize(name)} timer set for {SpokenTime.Say(length)}.");
+        Reply(name is null ? $"Timer set for {SpokenTime.Say(length)}." : $"{Wording.Capitalize(name)} timer set for {SpokenTime.Say(length)}.");
     }
 
     private const string TooMany = "That's more timers and reminders than I can keep. Cancel some first.";
@@ -184,7 +195,7 @@ public sealed partial class CommandCenter
         string Left(Alarm t) => SpokenTime.Say(t.Due - Now);
         return timers.Count == 1
             ? $"{Left(timers[0])} left on your {timers[0].TimerName}."
-            : $"You have {timers.Count} timers. " + string.Join(" ", timers.Select(t => $"{Capitalize(t.TimerName)}: {Left(t)} left."));
+            : $"You have {timers.Count} timers. " + string.Join(" ", timers.Select(t => $"{Wording.Capitalize(t.TimerName)}: {Left(t)} left."));
     }
 
     private void Cancel(AlarmKind kind, bool all, string? name)
@@ -194,7 +205,7 @@ public sealed partial class CommandCenter
         if (found.Count == 0) { Reply(name is null ? $"There's no {word} to cancel." : $"I don't have a {word} like that."); return; }
         if (found.Count > 1 && !all)
         {
-            _questions.Ask($"Which one: {JoinOr(found.Select(Describe))}?", text =>
+            _questions.Ask($"Which one: {Wording.JoinOr(found.Select(Describe))}?", text =>
             {
                 var said = TextNormalizer.Normalize(text);
                 if (said is "all" or "all of them" or "both" or "every one") return () => { _alarms.Remove(found); Reply($"Cancelled {found.Count} {word}s."); };
@@ -256,94 +267,6 @@ public sealed partial class CommandCenter
 
         string? Time(string text) => new[] { text, Spare(text), "in " + Spare(text) }.FirstOrDefault(t => SpokenTime.Moment(t, Now, zone) is not null);
         void Set(DateTimeOffset due) => Reply(_alarms.Add(AlarmKind.Reminder, what, due, Now) is null ? TooMany : $"Okay, {SpokenTime.Say(due, Now, zone)}: {what}.");
-    }
-
-    // ---------- volume, players, screen, battery, lock ----------
-
-    private (bool Ok, string Message) ChangeVolume(string action, string? percent)
-    {
-        var windows = _services.Windows;
-        if (windows.Volume() is not var (now, muted)) return (false, "I don't see a speaker to control.");
-        switch (action)
-        {
-            case "level": return (true, muted ? $"The sound is muted, at {now} percent." : $"The volume is at {now} percent.");
-            case "mute": return (windows.Mute(true), "Muted.");
-            case "unmute": return (windows.Mute(false), "The sound is back on.");
-        }
-        int to = action switch { "up" => Math.Min(100, now + 10), "down" => Math.Max(0, now - 10), _ => int.Parse(percent!) };
-        return windows.SetVolume(to) ? (true, $"Volume at {to} percent.") : (false, "I couldn't change the volume.");
-    }
-
-    private (bool Ok, string Message) ChangeBrightness(string action, string? percent)
-    {
-        if (_services.Windows.Brightness() is not { } now) return (false, "This screen doesn't let me change its brightness.");
-        int to = action switch { "up" => Math.Min(100, now + 15), "down" => Math.Max(5, now - 15), _ => int.Parse(percent!) };
-        return _services.Windows.SetBrightness(to) ? (true, $"Brightness at {to} percent.") : (false, "This screen doesn't let me change its brightness.");
-    }
-
-    private string BatteryText() => _services.Windows.Battery() switch
-    {
-        null => "This PC doesn't have a battery that I can see.",
-        { Percent: 100, PluggedIn: true } => "The battery is full and it's plugged in.",
-        { PluggedIn: true } b => $"The battery is at {b.Percent} percent and it's plugged in.",
-        { MinutesLeft: { } m } b => $"The battery is at {b.Percent} percent, with about {SpokenTime.Say(TimeSpan.FromMinutes(Math.Max(1, m)))} left.",
-        var b => $"The battery is at {b.Percent} percent.",
-    };
-
-    private async Task<string> MediaAsync(string action)
-    {
-        try
-        {
-            return await _services.Windows.MediaAsync(action) switch
-            {
-                null => "Nothing is playing that I can control.",
-                { Ok: false } => "That player didn't do it.",
-                _ => action switch { "play" => "Playing.", "pause" => "Paused.", "next" => "Skipped to the next one.", _ => "Back to the one before." },
-            };
-        }
-        catch (Exception ex) { AppPaths.LogError("Controlling a player", ex); return "That player didn't do it."; }
-    }
-
-    /// <summary>"pause", "next song": Spotify's, unless Spotify wasn't named and something else is what's playing.</summary>
-    private async Task SpotifyOrPlayerAsync(VoiceCommand c, string said)
-    {
-        var stop = _stop.Token;
-        bool elsewhere = false;
-        if (c.Target is not ("playlist" or "play") && !said.Contains("spotify", StringComparison.OrdinalIgnoreCase))
-            try { elsewhere = await _services.Windows.PlayingElsewhereAsync(); }
-            catch (Exception ex) { AppPaths.LogError("Looking for a player", ex); }
-        if (stop.IsCancellationRequested) return;
-        if (elsewhere) { await TellAsync(MediaAsync(c.Target!)); return; }
-        InBrowser(() => _desktop.Spotify(c.Target!, c.Text));
-        await _lastInBrowser;
-    }
-
-    private void LockPc()
-    {
-        Reply("Locking the PC.");
-        if (!_services.Windows.Lock()) Reply("Windows didn't let me lock it.");
-    }
-
-    /// <summary>The same things when a model asks for them. Null when the action isn't one of these.</summary>
-    private ToolOutcome? RunEveryday(ActionTag action)
-    {
-        ToolOutcome Say((bool Ok, string Message) r) => new(r.Message, IsError: !r.Ok);
-        string Number() => int.TryParse(action.Target, out _) ? "set" : action.Target;
-        ToolOutcome Said(Action act) { act(); return new ToolOutcome("VoiceDash did that and is telling the user.", Spoken: ""); }
-        switch (action.Action)
-        {
-            case "volume": return Say(ChangeVolume(Number(), action.Target));
-            case "brightness": return Say(ChangeBrightness(Number(), action.Target));
-            case "battery": return Said(() => Reply(BatteryText()));
-            case "lock_pc": return Said(LockPc);
-            case "media": return Said(() => Unwaited(TellAsync(MediaAsync(action.Target))));
-            case "timer" or "reminder":
-                var words = action.Action == "timer" ? "set a timer for " + action.Target : "remind me " + action.Target;
-                if (EverydayCommands.Parse(TextNormalizer.Normalize(words), words) is { Text: not null } c && c.Target is "start" or "add")
-                    return Said(() => { if (c.Kind == CommandKind.Timer) TimerCommand(c); else ReminderCommand(c); });
-                return new ToolOutcome($"I couldn't tell the time in “{action.Target}”.", IsError: true);
-            default: return null;
-        }
     }
 
     // ---------- a microphone that's turned down ----------
