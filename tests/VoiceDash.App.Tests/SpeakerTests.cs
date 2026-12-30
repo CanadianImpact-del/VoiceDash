@@ -35,7 +35,7 @@ public sealed class SpeakerTests : IDisposable
         private readonly List<Action> _waiting = [];
         public bool Instant = true;
         public TimeSpan Waiting => TimeSpan.Zero;
-        public void Play(AudioPart part, int volume) => Interlocked.Increment(ref Played);
+        public bool Play(AudioPart part, int volume) => Interlocked.Increment(ref Played) > 0;
         public void WhenHeard(Action done) { if (Instant) done(); else lock (_waiting) _waiting.Add(done); }
         public void Stop() { Stops++; Release(); }
         public void Release() { Action[] all; lock (_waiting) { all = [.. _waiting]; _waiting.Clear(); } foreach (var a in all) a(); }
@@ -111,32 +111,126 @@ public sealed class SpeakerTests : IDisposable
         Assert.Empty(_notices);
     }
 
-    /// <summary>A headset that was just unplugged: Windows can't stop it any more.</summary>
-    private sealed class Unplugged : IWavePlayer
+    /// <summary>
+    /// Takes sound like a headset, only faster, and plays nothing. Unplugged, it does what NAudio does when Windows takes a real
+    /// device away: it ends by itself, and leaves the sound that was waiting where it is.
+    /// </summary>
+    private sealed class Headset : IWavePlayer
     {
-        public bool Playing;
-        public void Init(IWaveProvider waveProvider) { }
-        public void Play() => Playing = true;
-        public void Pause() { }
-        public void Stop() { if (Playing) { Playing = false; throw new NAudio.MmException(NAudio.MmResult.NoDriver, "waveOutReset"); } }
+        public volatile int Part = 1920; // bytes it takes at a time: 40 ms
+        public volatile bool CantStop; // Windows can't stop it any more
+        public int Taken;
+        private volatile PlaybackState _state;
+        private IWaveProvider _sound = null!;
+        public PlaybackState PlaybackState => _state;
+        public void Init(IWaveProvider sound) => _sound = sound;
+        public void Play()
+        {
+            _state = PlaybackState.Playing;
+            new Thread(() => { for (; _state == PlaybackState.Playing; Thread.Sleep(5)) Take(Part); }) { IsBackground = true }.Start();
+        }
+        public void Take(int bytes) => Interlocked.Add(ref Taken, _sound.Read(new byte[1920], 0, bytes));
+        public void Unplug() => _state = PlaybackState.Stopped;
+        public void Stop()
+        {
+            if (_state == PlaybackState.Stopped) return;
+            _state = PlaybackState.Stopped;
+            if (CantStop) throw new NAudio.MmException(NAudio.MmResult.NoDriver, "waveOutReset");
+        }
         public void Dispose() => Stop();
+        public void Pause() { }
         public float Volume { get; set; }
-        public PlaybackState PlaybackState => PlaybackState.Playing;
-        public WaveFormat OutputWaveFormat => new(24000, 16, 1);
+        public WaveFormat OutputWaveFormat => _sound.WaveFormat;
         public event EventHandler<StoppedEventArgs>? PlaybackStopped { add { } remove { } }
+    }
+
+    /// <summary>A speaker with the real way to the sound device, and the device given.</summary>
+    private async Task<(Speaker, SpeechOutput)> PlayOn(Func<IWavePlayer> device)
+    {
+        var output = new SpeechOutput { NewDevice = device };
+        var speaker = new Speaker(_piper, [], output, hasSound: true);
+        speaker.Notice += n => { lock (_notices) _notices.Add(n); };
+        speaker.Configure(_piper.Voices[0], 0, 0);
+        await speaker.WaitUntilReadyAsync();
+        return (speaker, output);
     }
 
     [Fact]
     public async Task Stop_works_when_the_headset_was_just_unplugged()
     {
-        var headset = new Unplugged();
-        using var speaker = new Speaker(_piper, [], new SpeechOutput { NewDevice = () => headset }, hasSound: true);
-        speaker.Configure(_piper.Voices[0], 0, 0);
-        await speaker.WaitUntilReadyAsync();
+        var headset = new Headset { Part = 0, CantStop = true };
+        var (speaker, output) = await PlayOn(() => headset);
+        using var _ = speaker;
         speaker.Say("One.");
-        await Until(() => headset.Playing);
+        await Until(() => output.Waiting > TimeSpan.Zero);
         speaker.StopAll(); // Emergency stop has more to do after this
         await Until(() => !speaker.IsSpeaking);
+    }
+
+    [Fact]
+    public void The_mic_comes_back_when_the_headset_is_unplugged_in_the_middle_of_a_reply()
+    {
+        var headset = new Headset { Part = 2 }; // so slow that the reply takes a while
+        var output = new SpeechOutput { NewDevice = () => headset };
+        Rig.Run(async rig =>
+        {
+            await rig.Type("what time is it?");
+            await rig.Until(() => rig.Center.State == MicState.Speaking, "the answer");
+            Assert.True(rig.Mic.Paused);
+            headset.Unplug();
+            output.Tick();
+            Assert.Equal(TimeSpan.Zero, output.Waiting); // at once
+            await rig.Until(() => rig.Center.State == MicState.Listening, "listening again");
+            Assert.True(!rig.Mic.Paused && rig.Center.MicLive);
+        }, rig => rig.Voice = new Speaker(_piper, [], output, hasSound: true));
+    }
+
+    [Fact]
+    public async Task A_slow_headset_is_waited_for_but_not_one_that_takes_no_sound_at_all()
+    {
+        var headset = new Headset { Part = 0, CantStop = true };
+        var (speaker, output) = await PlayOn(() => headset);
+        using var _ = speaker;
+        speaker.Say("One.");
+        await Until(() => output.Waiting > TimeSpan.Zero);
+        for (int i = 0; i < 400; i++) { headset.Take(2); output.Tick(); } // eight seconds
+        for (int i = 0; i < 150; i++) output.Tick(); // three seconds: a wireless one may need a moment
+        Assert.True(speaker.IsSpeaking);
+        for (int i = 0; i < 150; i++) output.Tick();
+        await Until(() => !speaker.IsSpeaking);
+    }
+
+    [Fact]
+    public async Task Without_anything_to_play_on_it_says_so_once_until_there_is_again()
+    {
+        IWavePlayer Nothing() => new WaveOutEvent { DeviceNumber = 99 }; // Windows itself says there's no such device
+        var (speaker, output) = await PlayOn(Nothing);
+        using var _ = speaker;
+        async Task Say(string text) { speaker.Say(text); await Until(() => !speaker.IsSpeaking); }
+        for (int i = 0; i < 2; i++) Assert.False(output.Play(new AudioPart(new float[2400], 24000), 0));
+
+        _piper.Hold = new ManualResetEventSlim();
+        speaker.Say("One.");
+        speaker.Say("Two.");
+        _piper.Hold.Set();
+        await Until(() => !speaker.IsSpeaking);
+        await Say("Three.");
+        Assert.Null(await speaker.PlayAsync(_piper.Voices[0], "Four.")); // for comparing voices: nobody heard it
+        Assert.Contains("I can't play sound right now", Assert.Single(_notices));
+        Assert.Equal(["One.", "Three.", "Four."], _piper.Spoken); // nobody would hear the rest of the first reply
+        Assert.Equal((1, 0), (_piper.Prepares, _piper.Unloads)); // it isn't the voice's fault
+
+        var headset = new Headset();
+        output.NewDevice = () => headset;
+        await Say("Five.");
+        Assert.True(headset.Taken >= 4800); // a tenth of a second
+        Assert.Single(_notices);
+
+        headset.Unplug();
+        output.Tick();
+        output.NewDevice = Nothing;
+        await Say("Six.");
+        Assert.Equal(2, _notices.Count);
     }
 
     [Fact]

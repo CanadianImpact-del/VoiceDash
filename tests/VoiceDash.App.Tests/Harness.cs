@@ -337,6 +337,7 @@ internal sealed class Rig : IDisposable
 {
     public AppSettings Settings { get; }
     public FakeSpeaker Speaker { get; } = new();
+    public ISpeaker? Voice; // a real one, instead
     public FakeMic Mic { get; } = new();
     public FakeTranscriber Transcriber { get; } = new();
     public FakeClaude Code { get; } = new();
@@ -400,7 +401,7 @@ internal sealed class Rig : IDisposable
 
     private void Start(Dispatcher ui) => Center = new CommandCenter(ui, Settings, new AppServices
     {
-        Speaker = () => Speaker,
+        Speaker = () => Voice ?? Speaker,
         Microphone = () => Mic,
         Transcriber = Transcriber,
         ClaudeCode = Code,

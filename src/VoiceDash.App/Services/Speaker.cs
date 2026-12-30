@@ -33,6 +33,7 @@ public sealed class Speaker : ISpeaker
     private string _voice = "";
     private int _queued, _volume = 100, _rate, _slow;
     private bool _givenUp;
+    private bool _silent; // there's nothing to play sound on, and that was said
     private readonly bool _hasSound;
     private IReadOnlyDictionary<string, string> _pronunciations = new Dictionary<string, string>();
 
@@ -221,13 +222,22 @@ public sealed class Speaker : ISpeaker
                 seconds += part.Samples.Length / (double)part.Rate;
                 if (begins) Fade(part, rising: true);
                 begins = false;
-                if (held is { } earlier) _output.Play(earlier, _volume);
+                if (held is { } earlier) Play(earlier);
                 held = part;
             }, stop);
+            if (held is { } last && !stop.IsCancellationRequested) { Fade(last, rising: false); Play(last); }
             stop.ThrowIfCancellationRequested();
-            if (held is { } last) { Fade(last, rising: false); _output.Play(last, _volume); }
         }
         return new VoiceMeasure(first ?? clock.Elapsed, clock.Elapsed, TimeSpan.FromSeconds(seconds));
+    }
+
+    /// <summary>With nothing to play it on, the rest isn't said either: it's all on screen, and the mic can come back.</summary>
+    private void Play(AudioPart part)
+    {
+        if (_output.Play(part, _volume)) { _silent = false; return; }
+        StopAll();
+        if (!_silent) Notice?.Invoke("I can't play sound right now, so my replies are only on screen. I'll speak again when there's a headset or speakers to use.");
+        _silent = true;
     }
 
     /// <summary>A few milliseconds, so that sound doesn't begin or end with a click.</summary>

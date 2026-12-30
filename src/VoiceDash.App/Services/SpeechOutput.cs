@@ -10,8 +10,9 @@ public interface ISpeechOutput : IDisposable
 {
     /// <summary>Sound that's waiting to be played.</summary>
     TimeSpan Waiting { get; }
-    void Play(AudioPart part, int volume);
-    /// <summary>Calls back when everything handed over so far has been heard, or was dropped by Stop.</summary>
+    /// <summary>False when there's nothing to play it on.</summary>
+    bool Play(AudioPart part, int volume);
+    /// <summary>Calls back when everything handed over so far has been heard, or was dropped: by Stop, or because the headset is gone.</summary>
     void WhenHeard(Action done);
     void Stop();
 }
@@ -24,8 +25,8 @@ public sealed class SpeechOutput : ISpeechOutput
     private readonly System.Threading.Timer _timer;
     private IWavePlayer? _device;
     private BufferedWaveProvider? _buffer;
-    private long _written;
-    private int _idle;
+    private long _written, _taken;
+    private int _idle, _still;
 
     /// <summary>The device Windows uses at this moment. Tests have their own.</summary>
     internal Func<IWavePlayer> NewDevice = () => new WaveOutEvent { DesiredLatency = Latency, NumberOfBuffers = 3 };
@@ -34,7 +35,7 @@ public sealed class SpeechOutput : ISpeechOutput
 
     public TimeSpan Waiting { get { lock (_lock) return _buffer?.BufferedDuration ?? TimeSpan.Zero; } }
 
-    public void Play(AudioPart part, int volume)
+    public bool Play(AudioPart part, int volume)
     {
         var bytes = new byte[part.Samples.Length * 2];
         float scale = Math.Clamp(volume, 0, 100) / 100f * 32767;
@@ -47,7 +48,7 @@ public sealed class SpeechOutput : ISpeechOutput
             {
                 if (_buffer is null || _buffer.WaveFormat.SampleRate == part.Rate)
                 {
-                    if (_buffer is null) Open(part.Rate);
+                    if (_buffer is null && !Open(part.Rate)) return false;
                     int room = Math.Min(bytes.Length - at, (_buffer!.BufferLength - _buffer.BufferedBytes) / 2 * 2);
                     if (room > 0) { _buffer.AddSamples(bytes, at, room); _written += room; at += room; _idle = 0; }
                 }
@@ -55,25 +56,37 @@ public sealed class SpeechOutput : ISpeechOutput
             }
             if (at < bytes.Length) Thread.Sleep(20);
         }
+        return true;
     }
 
-    private void Open(int rate)
+    private bool Open(int rate)
     {
         _buffer = new BufferedWaveProvider(new WaveFormat(rate, 16, 1)) { BufferDuration = TimeSpan.FromSeconds(30), ReadFully = true };
         _device = NewDevice();
-        _device.Init(_buffer);
-        _device.Play();
-        _written = 0;
-        _idle = 0;
+        try
+        {
+            _device.Init(_buffer);
+            _device.Play();
+        }
+        catch (NAudio.MmException ex) // there is none, or another program keeps it for itself
+        {
+            AppPaths.LogError("Opening the sound device", ex);
+            Close();
+            return false;
+        }
+        (_written, _taken, _idle, _still) = (0, 0, 0, 0);
         _timer.Change(20, 20);
+        return true;
     }
 
     private void Close()
     {
         _timer.Change(Timeout.Infinite, Timeout.Infinite);
-        _device?.Dispose();
+        var device = _device;
         (_device, _buffer) = (null, null);
-        _written = 0;
+        try { device?.Stop(); }
+        catch (NAudio.MmException) { } // a headset that was just unplugged: it's silent already, and what comes next has to happen
+        device?.Dispose();
     }
 
     public void WhenHeard(Action done)
@@ -85,18 +98,22 @@ public sealed class SpeechOutput : ISpeechOutput
         done();
     }
 
-    private void Tick()
+    internal void Tick()
     {
         var heard = new List<Action>();
         lock (_lock)
         {
             if (_buffer is null) return;
             _idle = _buffer.BufferedBytes == 0 ? _idle + 1 : 0;
+            long taken = _written - _buffer.BufferedBytes;
+            _still = _idle == 0 && taken == _taken ? _still + 1 : 0;
+            _taken = taken;
+            // An unplugged headset ends by itself. One that takes no sound for five seconds is as good as gone. Nobody hears the rest.
+            bool gone = _device!.PlaybackState == PlaybackState.Stopped || _still > 250;
             // What left the buffer still has to pass through the sound card.
             long inCard = _idle > Latency / 20 ? 0 : (long)_buffer.WaveFormat.AverageBytesPerSecond * Latency / 1000;
-            long played = _written - _buffer.BufferedBytes - inCard;
-            while (_marks.TryPeek(out var mark) && mark.At <= played) { heard.Add(mark.Done); _marks.Dequeue(); }
-            if (_idle > 100 && _marks.Count == 0) Close(); // two seconds of nothing: let go of the device
+            while (_marks.TryPeek(out var mark) && (gone || mark.At <= taken - inCard)) { heard.Add(mark.Done); _marks.Dequeue(); }
+            if (gone || _idle > 100 && _marks.Count == 0) Close(); // two seconds of nothing: let go of the device
         }
         foreach (var done in heard) done();
     }
@@ -108,8 +125,6 @@ public sealed class SpeechOutput : ISpeechOutput
         {
             dropped = [.. _marks.Select(m => m.Done)];
             _marks.Clear();
-            try { _device?.Stop(); }
-            catch (NAudio.MmException) { } // a headset that was just unplugged: it's silent already, and what comes next has to happen
             Close();
         }
         foreach (var done in dropped) done();

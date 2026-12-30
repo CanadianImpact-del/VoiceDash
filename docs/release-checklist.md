@@ -21,6 +21,8 @@ account or a virtual machine keeps your own VoiceDash out of it.
 - [ ] MIC ON sign and red dot come and go with mute, Ctrl + Alt + Space, and the wake word setting.
 - [ ] Unplug the microphone while it listens, and plug it back in. Change the default microphone.
 - [ ] VoiceDash doesn't answer its own voice, with loudspeakers on.
+- [ ] With the other sound devices turned off in Windows: unplug the headset in the middle of an answer. It listens again at
+      once, or says that the microphone is gone. Plugged in again, it speaks.
 - [ ] Without any microphone: it says so, and typing works.
 
 ### Approvals and typing
