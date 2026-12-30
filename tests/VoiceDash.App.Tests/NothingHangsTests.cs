@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Reflection.Emit;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
@@ -123,8 +124,13 @@ public class NothingHangsTests
     {
         var main = typeof(Program).GetMethod(nameof(Program.Main))!;
         var code = main.GetMethodBody()!.GetILAsByteArray()!;
-        int call = Array.IndexOf(code, (byte)OpCodes.Call.Value);
-        Assert.InRange(call, 0, 1); // the first thing it does
-        Assert.Equal(typeof(PatternLimit).GetMethod(nameof(PatternLimit.Set)), main.Module.ResolveMethod(BitConverter.ToInt32(code, call + 1)));
+        MethodBase? CallAt(int i)
+        {
+            try { return main.Module.ResolveMethod(BitConverter.ToInt32(code, i + 1)); }
+            catch (ArgumentException) { return null; } // a number that only looks like a call
+        }
+        var calls = Enumerable.Range(0, code.Length - 4).Where(i => code[i] == OpCodes.Call.Value).Select(CallAt);
+        // Measuring coverage puts calls of its own in between.
+        Assert.Equal(typeof(PatternLimit).GetMethod(nameof(PatternLimit.Set)), calls.First(m => m is not null && m.DeclaringType?.Namespace?.StartsWith("Coverlet") != true));
     }
 }
