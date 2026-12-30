@@ -108,11 +108,11 @@ public static class FeatureBuilder
 
     /// <summary>Approve, reject, pick an option, show the changes or type a reply, in the Claude Code window.</summary>
     /// <remarks>The one place that types into a terminal. The policy checks it's that window; the caller gets the approval.</remarks>
-    public static (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved)
+    public static (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved)
     {
         if (Window() is not { } w) return (false, "I don't see a Claude Code window that I opened. Ask me to build a feature first.");
         var action = what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove;
-        var decision = ActionPolicy.Decide(new PolicyRequest(action, source, Desktop.Inspect(w.Hwnd), Rules: Policies.Current));
+        var decision = ActionPolicy.Decide(new PolicyRequest(action, by, Desktop.Inspect(w.Hwnd)));
         if (decision.Decision == PolicyDecision.Block || (decision.Decision != PolicyDecision.Allow && !approved)) return (false, decision.Reason);
         if (text is not null) text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); // one line, so one message
         if (!Desktop.Focus(w.Hwnd)) return (false, "Windows wouldn't let me switch to Claude Code. Click it and try again.");

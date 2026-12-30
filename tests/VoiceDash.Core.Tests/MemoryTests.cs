@@ -301,7 +301,7 @@ public class MemoryCommandTests
     public void Only_the_owner_can_change_it()
     {
         PolicyDecision Decide(CommandSource source, bool followUp = false, bool alone = false, PolicyProfile profile = PolicyProfile.Developer) =>
-            ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, source, Rules: PolicyRules.From(new UserChoices { Profile = profile }), FollowUp: followUp, Unattended: alone)).Decision;
+            ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, Asking.By(source, PolicyRules.From(new UserChoices { Profile = profile }), followUp, alone))).Decision;
         Assert.Equal(PolicyDecision.Allow, Decide(CommandSource.Voice));
         Assert.Equal(PolicyDecision.Allow, Decide(CommandSource.Typed));
         Assert.Equal(PolicyDecision.Block, Decide(CommandSource.Voice, followUp: true));

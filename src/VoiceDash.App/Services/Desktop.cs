@@ -353,8 +353,7 @@ public static class Desktop
     /// </summary>
     public static void CheckTyping(IntPtr hwnd, string text)
     {
-        var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.TypeText, CommandSource.Typed, Inspect(hwnd), DesktopKeyboard.FocusedField(), text));
-        if (decision.Decision != PolicyDecision.Allow) throw new InputRefusedException(decision.Reason);
+        if (ActionPolicy.TypingProblem(Inspect(hwnd), DesktopKeyboard.FocusedField(), text) is { } no) throw new InputRefusedException(no);
     }
 
     /// <summary>After opening an app: waits until its window is in front, so the next step doesn't act on the old one.</summary>

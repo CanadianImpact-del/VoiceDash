@@ -37,7 +37,8 @@ public sealed partial class CommandCenter
         _ = RefreshMemoryAsync();
     }
 
-    private bool MayReadMemory => ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadMemory, CommandSource.Voice, Rules: Rules)).Decision == PolicyDecision.Allow;
+    /// <summary>The owner at the Memory page, whatever is being said meanwhile.</summary>
+    private static Asker AtThePage => new(CommandSource.Typed, Rules, FollowUp: false, Unattended: false, Untrusted: false);
 
     /// <summary>Only reached by the owner's own words: voice with the wake word, or typed. A model has no way here.</summary>
     private async Task<bool> MemoryCommandAsync(VoiceCommand command, string text)
@@ -130,7 +131,7 @@ public sealed partial class CommandCenter
     /// <summary>Shows everything that will go, and deletes it after a click.</summary>
     public async Task<bool> ForgetAsync(IReadOnlyList<MemoryNote> notes, IReadOnlyList<string>? alsoIn = null)
     {
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, CommandSource.Typed, Rules: Rules)) is { Decision: PolicyDecision.Block } blocked) { Reply(blocked.Reason); return false; }
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, AtThePage)) is { Decision: PolicyDecision.Block } blocked) { Reply(blocked.Reason); return false; }
         var folder = _memory.Folder;
         var plan = await Task.Run(() => folder.PlanForget(notes, alsoIn));
         var card = $"Forget this for good?\n\n{string.Join('\n', plan.Notes.Select(n => $"{n.At.ToLocalTime():d MMM yyyy}  {n.Said}"))}" +
@@ -201,7 +202,7 @@ public sealed partial class CommandCenter
 
     private async Task<IReadOnlyList<MemoryNote>> NotesForAsync(string question)
     {
-        if (!Directory.Exists(_memory.Folder.Root) || !MayReadMemory) return [];
+        if (!Directory.Exists(_memory.Folder.Root) || !MayRead(PolicyAction.ReadMemory, By(CommandSource.Voice))) return [];
         try { return await LookBackAsync(() => _memory.ForQuestionAsync(question, Privacy.Filter)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Memory", ex); return []; }
     }
@@ -265,8 +266,9 @@ public sealed partial class CommandCenter
             var notes = about.Trim().Length > 0 ? (await _memory.SearchAsync(about)).Notes : await Task.Run(folder.Notes);
             MemoryRows.Clear();
             foreach (var n in notes.Take(200)) MemoryRows.Add(new(n));
-            MemoryNotice = !MayReadMemory ? "Memory is turned off on this PC." : notes.Count > 200 ? $"The newest 200 of {notes.Count}." : notes.Count > 0 ? "" : about.Trim().Length > 0 ? "Nothing found." : $"Nothing yet. Say “{WakeDisplay}remember that…”.";
-            if (!MayReadMemory) MemoryRows.Clear();
+            bool may = MayRead(PolicyAction.ReadMemory, AtThePage);
+            MemoryNotice = !may ? "Memory is turned off on this PC." : notes.Count > 200 ? $"The newest 200 of {notes.Count}." : notes.Count > 0 ? "" : about.Trim().Length > 0 ? "Nothing found." : $"Nothing yet. Say “{WakeDisplay}remember that…”.";
+            if (!may) MemoryRows.Clear();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Memory", ex); MemoryNotice = "The memory folder can't be read right now."; }
         Raise(nameof(MemoryNotice));

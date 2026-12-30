@@ -125,7 +125,7 @@ public interface IFeatures
 {
     string? SourceFolder();
     Desktop.AppWindow? Window();
-    (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved);
+    (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved);
     (bool Ok, string Message) Start(string feature, string spoken);
     (bool Ok, string Message) PrepareUpdate();
     /// <summary>Makes a project folder for a website and opens Claude Code there, to interview the owner.</summary>
@@ -213,7 +213,7 @@ public sealed class RealFeatures : IFeatures
 {
     public string? SourceFolder() => FeatureBuilder.SourceFolder();
     public Desktop.AppWindow? Window() => FeatureBuilder.Window();
-    public (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved) => FeatureBuilder.Drive(what, text, source, approved);
+    public (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved) => FeatureBuilder.Drive(what, text, by, approved);
     public (bool Ok, string Message) Start(string feature, string spoken) => FeatureBuilder.Start(feature, spoken);
     public (bool Ok, string Message) PrepareUpdate() => FeatureBuilder.PrepareUpdate();
     public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder) => WebsitePlanner.StartAsync(wish, about, folder);

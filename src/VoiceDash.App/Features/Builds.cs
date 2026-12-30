@@ -63,7 +63,7 @@ internal sealed class Builds(IFeatureHost host, IFeatures features, IUpdates upd
     {
         if (CanInstall) return await InstallAsync(previous, source);
         if (previous) { host.Reply("This copy is built from source, so going back is done with Git. An installed copy can do it by itself."); return false; }
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Policies.Current)).Decision != PolicyDecision.Allow
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, host.By(source))).Decision != PolicyDecision.Allow
             && !await host.ApproveAsync(PolicyAction.UpdateSelf, "Update VoiceDash: test and build the source code on this PC, then restart with it.")) return false;
         var (ok, message) = features.PrepareUpdate();
         host.History.Job(JobKind.Update, ok);
@@ -76,7 +76,7 @@ internal sealed class Builds(IFeatureHost host, IFeatures features, IUpdates upd
     /// <summary>Installs the newest published version, or the one before this. Always after a click.</summary>
     public async Task<bool> InstallAsync(bool previous, CommandSource source)
     {
-        var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, source, Rules: Policies.Current));
+        var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, host.By(source)));
         if (decision.Decision == PolicyDecision.Block) { host.Reply(decision.Reason); return false; }
         bool ok = false;
         try

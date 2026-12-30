@@ -305,13 +305,14 @@ public class SettingsAndStartTests
         try
         {
             var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, app.Id);
-            AutomationElement Wait(string name, AutomationElement? inside = null)
+            AutomationElement Wait(string name, AutomationElement? inside = null, AutomationPattern? can = null)
             {
                 var named = new AndCondition(mine, new PropertyCondition(AutomationElement.NameProperty, name));
                 for (int i = 0; i < 150; i++)
                 {
                     Assert.False(app.HasExited, "It ended by itself.");
-                    if ((inside ?? AutomationElement.RootElement).FindFirst(TreeScope.Descendants, named) is { } found) return found;
+                    if ((inside ?? AutomationElement.RootElement).FindAll(TreeScope.Descendants, named).Cast<AutomationElement>()
+                        .FirstOrDefault(e => can is null || e.TryGetCurrentPattern(can, out _)) is { } found) return found;
                     Thread.Sleep(200);
                 }
                 throw new TimeoutException($"No “{name}” on screen.");
@@ -322,8 +323,7 @@ public class SettingsAndStartTests
             {
                 Press(Wait("Not now, I'll type")); // the notice; the microphone stays off
                 Wait("Microphone off");
-                ((SelectionItemPattern)AutomationElement.RootElement.FindAll(TreeScope.Descendants, new AndCondition(mine, new PropertyCondition(AutomationElement.NameProperty, "Settings")))
-                    .Cast<AutomationElement>().First(e => e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out _)).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+                ((SelectionItemPattern)Wait("Settings", can: SelectionItemPattern.Pattern).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
                 var settings = Wait("VoiceDash settings");
                 Wait("Delete my data…", settings);
                 Press(Wait("Cancel", settings));

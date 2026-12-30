@@ -127,7 +127,7 @@ public sealed partial class CommandCenter
     {
         if (IsOff(skill)) { Reply($"The {skill.SpokenName} skill is turned off. Say “turn on the {skill.SpokenName} skill” first."); return false; }
         var trust = new SkillTrust(skill.BuiltIn, skill.Hash, _settings.ApprovedSkills.GetValueOrDefault(skill.Name) == skill.Hash);
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, source, Rules: Rules, Skill: trust, FollowUp: InFollowUp.Value));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, By(source), Skill: trust));
         if (allowed.Decision == PolicyDecision.Block) { if (!planned) Reply(allowed.Reason); return false; }
         if (skill is { BuiltIn: true, Name: BriefName }) return await ReadBriefAsync(); // put together by code
         if (allowed.Decision != PolicyDecision.Allow)
@@ -218,8 +218,8 @@ public sealed partial class CommandCenter
     private async Task<SkillToolResult> SkillToolAsync(SkillRun run, ActionTag action, CancellationToken ct)
     {
         if (!run.Skill.Tools.Contains(action.Action) || ActionPolicy.Of(action) is not { } kind) return new("This skill may not use that.", Ok: false);
-        var decision = ActionPolicy.Decide(new PolicyRequest(kind, CommandSource.Skill, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules,
-            Unattended: run.Planned, Untrusted: run.Untrusted));
+        var by = new Asker(CommandSource.Skill, Rules, FollowUp: false, run.Planned, run.Untrusted); // no skill starts without the wake word
+        var decision = ActionPolicy.Decide(new PolicyRequest(kind, by, Text: action.Action == "find_in_page" ? action.Target : null));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var result = new SkillToolResult("That didn't work.", Ok: false);
         try
@@ -364,7 +364,7 @@ public sealed partial class CommandCenter
     /// <summary>Has Claude write a skill, shows all of it, and saves it after a click. That click is also its approval.</summary>
     private async Task<bool> DraftSkillAsync(string wish, string? noReply, CancellationToken ct)
     {
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, CommandSource.Voice, Rules: Rules));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, By(CommandSource.Voice)));
         if (allowed.Decision == PolicyDecision.Block) { Reply(allowed.Reason); return false; }
         if (Privacy.Filter.Clean(wish).Found) { Reply(Privacy.SecretInQuestion); return false; }
         if (!Rules.Claude || !ClaudeConfigured) { Reply("I need Claude to write a skill, and it isn't set up."); return false; }

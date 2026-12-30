@@ -20,6 +20,7 @@ public sealed partial class CommandCenter
         public DateTimeOffset Now => center.Now;
         public bool ClaudeReady => Rules.Claude && center.ClaudeConfigured;
         public bool ClaudeCodeAllowed => Rules.Claude && center.ViaClaudeCode;
+        public Asker By(CommandSource source) => CommandCenter.By(source);
         public void Reply(string text) => center.Reply(text);
         public Task<bool> ApproveAsync(PolicyAction action, string what) => center.ApproveAsync(action, what);
         public void Handled(string by, params IEnumerable<string> sent) => center.Handled(by, sent);

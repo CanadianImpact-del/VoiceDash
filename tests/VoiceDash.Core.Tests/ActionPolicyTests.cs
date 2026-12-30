@@ -11,8 +11,8 @@ public class ActionPolicyTests
     private static readonly FieldInfo Box = new(FieldKind.Text);
 
     private static PolicyDecision Decide(PolicyAction action, WindowInfo? w = null, FieldInfo? field = null, string? text = null, string? key = null,
-        CommandSource source = CommandSource.Voice, PolicyProfile profile = PolicyProfile.Developer) =>
-        ActionPolicy.Decide(new PolicyRequest(action, source, w, field, text, key, profile)).Decision;
+        CommandSource source = CommandSource.Voice) =>
+        ActionPolicy.Decide(new PolicyRequest(action, Asking.By(source), w, field, text, key)).Decision;
 
     [Fact]
     public void Every_command_and_tool_has_a_rule()
@@ -133,7 +133,7 @@ public class ActionPolicyTests
     [InlineData("cc-csc")]
     public void Secret_boxes_are_refused_by_label(string label)
     {
-        var result = ActionPolicy.Decide(new PolicyRequest(PolicyAction.TypeText, CommandSource.Typed, Chrome, new(FieldKind.Text, label), "hunter2"));
+        var result = ActionPolicy.Decide(new PolicyRequest(PolicyAction.TypeText, Asking.By(CommandSource.Typed), Chrome, new(FieldKind.Text, label), "hunter2"));
         Assert.Equal(PolicyDecision.Block, result.Decision);
         Assert.True(result.Secret);
         Assert.DoesNotContain("hunter2", result.Reason);

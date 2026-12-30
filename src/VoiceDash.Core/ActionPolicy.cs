@@ -99,34 +99,30 @@ public enum FieldKind
 /// <param name="Value">What's in it already, where that can be read. Never logged or repeated.</param>
 public sealed record FieldInfo(FieldKind Kind, string Label = "", string Value = "");
 
+/// <summary>Who asks, and in what situation. Nothing here has a default, so nobody can forget a fact and get the milder answer.</summary>
 /// <param name="Rules">The user's choices and the organization's policy.</param>
-/// <param name="App">For opening or closing an app: its <see cref="PolicyRules.AppKey"/>, once it's known.</param>
-/// <param name="Site">For opening a page: its address, once it's known.</param>
 /// <param name="FollowUp">Said, or asked for by a model, right after an answer, without the wake word.</param>
-/// <param name="Skill">For running a skill: which.</param>
 /// <param name="Unattended">A skill running by itself, with nobody watching.</param>
 /// <param name="Untrusted">Asked for by a skill that has read words written by others, which could have led it there.</param>
+public sealed record Asker(CommandSource Source, PolicyRules Rules, bool FollowUp, bool Unattended, bool Untrusted);
+
+/// <summary>What is to be done. A fact about it that's missing counts like one that can't be found out, never as harmless.</summary>
+/// <param name="Text">What's typed, or the name of the button. Empty for a headline, whose words don't say what a click does.</param>
+/// <param name="App">For opening or closing an app: its <see cref="PolicyRules.AppKey"/>. As long as it isn't known, only the kind of command is decided on.</param>
+/// <param name="Site">For opening a page: its address. As long as it isn't known, the same.</param>
+/// <param name="Skill">For running a skill: which.</param>
 /// <param name="Harmless">For a follow-up: one of the few things that are fine then although they change something.</param>
 public sealed record PolicyRequest(
     PolicyAction Action,
-    CommandSource Source,
+    Asker By,
     WindowInfo? Window = null,
     FieldInfo? Field = null,
     string? Text = null,
     string? Key = null,
-    PolicyProfile Profile = PolicyProfile.Developer,
-    PolicyRules? Rules = null,
     string? App = null,
     Uri? Site = null,
-    bool FollowUp = false,
-    bool Harmless = false,
     SkillTrust? Skill = null,
-    bool Unattended = false,
-    bool Untrusted = false)
-{
-    /// <summary>The rules' profile when there are rules.</summary>
-    public PolicyProfile Profile { get; } = Rules?.Profile ?? Profile;
-}
+    bool Harmless = false);
 
 /// <param name="Reason">Why it was blocked or needs a click, in words for the user. Never contains the text to be typed.</param>
 /// <param name="Secret">The words were meant for a password or code box, so they must not be shown or kept.</param>
@@ -204,25 +200,25 @@ public static partial class ActionPolicy
     public static PolicyResult Decide(PolicyRequest r)
     {
         if (Forbidden(r) is { } no) return no;
-        var result = r.Profile == PolicyProfile.Restricted && Restricted(r) is { } stricter ? stricter : DecideDeveloper(r);
+        var result = r.By.Rules.Profile == PolicyProfile.Restricted && Restricted(r) is { } stricter ? stricter : DecideDeveloper(r);
         // A skill that read other people's words may have been talked into this. The owner sees exactly what it is and decides.
-        if (r.Untrusted && result.Decision is PolicyDecision.Allow or PolicyDecision.AskByVoice && !OnlyInforms(r.Action))
+        if (r.By.Untrusted && result.Decision is PolicyDecision.Allow or PolicyDecision.AskByVoice && !OnlyInforms(r.Action))
             result = Click("The skill read text that others wrote before it asked for this.");
         // Typing a skill's name doesn't show what's in it.
         if (r.Action is PolicyAction.RunSkill or PolicyAction.MakeSkill) return result;
         // Typing into VoiceDash is a physical act already, so it doesn't take a click as well. The blocks stay.
-        return result.Decision == PolicyDecision.AskPhysically && r.Source == CommandSource.Typed ? PolicyResult.Allowed : result;
+        return result.Decision == PolicyDecision.AskPhysically && r.By.Source == CommandSource.Typed ? PolicyResult.Allowed : result;
     }
 
     /// <summary>What the settings or the organization turned off, in either profile.</summary>
     private static PolicyResult? Forbidden(PolicyRequest r) => r switch
     {
         // Without the wake word nobody can tell who was meant, so nothing that acts.
-        { FollowUp: true, Harmless: false, Action: not (PolicyAction.Inform or PolicyAction.AskClaude) } => Block("Say my name first for that."),
-        { Unattended: true } when !OnlyInforms(r.Action) => Block("A skill that runs by itself may only look things up."),
-        { Rules.Claude: false, Action: PolicyAction.AskClaude or PolicyAction.ReadPage } =>
-            Block(r.Rules.Managed(PolicyRules.AllowClaude) || r.Profile == PolicyProfile.Restricted ? "Asking Claude is turned off on this PC." : "Asking Claude is turned off in Settings."),
-        { Rules.Pages: false, Action: PolicyAction.ReadPage } => Block("Your organization's list of blocked sites can't be read, so I don't read pages."),
+        { By.FollowUp: true, Harmless: false, Action: not (PolicyAction.Inform or PolicyAction.AskClaude) } => Block("Say my name first for that."),
+        { By.Unattended: true } when !OnlyInforms(r.Action) => Block("A skill that runs by itself may only look things up."),
+        { By.Rules.Claude: false, Action: PolicyAction.AskClaude or PolicyAction.ReadPage } =>
+            Block(r.By.Rules.Managed(PolicyRules.AllowClaude) || r.By.Rules.Profile == PolicyProfile.Restricted ? "Asking Claude is turned off on this PC." : "Asking Claude is turned off in Settings."),
+        { By.Rules.Pages: false, Action: PolicyAction.ReadPage } => Block("Your organization's list of blocked sites can't be read, so I don't read pages."),
         _ => null,
     };
 
@@ -233,23 +229,29 @@ public static partial class ActionPolicy
     {
         PolicyAction.CloseApp => new(PolicyDecision.AskByVoice, "Closing an app could lose work."),
         PolicyAction.StartFeatureBuild => Click("This starts Claude Code on VoiceDash's own source."),
-        PolicyAction.RunSkill when r.Skill is { BuiltIn: false, Approved: false } => Click("This skill is new, or its file has changed."),
+        PolicyAction.RunSkill when r.Skill is not ({ BuiltIn: true } or { Approved: true }) => Click("This skill is new, or its file has changed."),
         PolicyAction.MakeSkill => Click("This saves a new skill."),
         // Only the owner's own words start this. A skill may offer to keep what the owner told it.
-        PolicyAction.ChangeMemory when r.Source == CommandSource.Skill => Click("This saves something to your memory."),
-        PolicyAction.ChangeMemory when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can change what I remember."),
-        PolicyAction.PlanWebsite => r.Source is CommandSource.Voice or CommandSource.Typed ? Click("This starts Claude Code in a new folder.") : Block("Only you can start a website."),
+        PolicyAction.ChangeMemory when r.By.Source == CommandSource.Skill => Click("This saves something to your memory."),
+        PolicyAction.ChangeMemory when !ByOwner(r) => Block("Only you can change what I remember."),
+        PolicyAction.PlanWebsite => ByOwner(r) ? Click("This starts Claude Code in a new folder.") : Block("Only you can start a website."),
         PolicyAction.StartWork => Click("This starts Claude Code in a new folder, and can give it a copy of a file."),
-        PolicyAction.MakeWebsite when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Click("This has Claude write a website and opens it."),
+        PolicyAction.MakeWebsite when !ByOwner(r) => Click("This has Claude write a website and opens it."),
         // A page or a skill could talk a model into it.
-        PolicyAction.ClickPage when r.Source is not (CommandSource.Voice or CommandSource.Typed) => Block("Only you can have me click on a page."),
-        PolicyAction.ClickPage when r.Text is { } button && IsRiskyButton(button) => Click("That could buy, send, change or delete something."),
+        PolicyAction.ClickPage when !ByOwner(r) => Block("Only you can have me click on a page."),
+        PolicyAction.ClickPage when r.Text is not { } button || IsRiskyButton(button) => Click("That could buy, send, change or delete something."),
         PolicyAction.UpdateSelf => Click("This rebuilds and restarts VoiceDash."),
         PolicyAction.CodeApprove => BuildWindow(r.Window) ?? Click("This lets Claude Code go ahead."),
         PolicyAction.CodeReview => BuildWindow(r.Window) ?? PolicyResult.Allowed,
-        PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter => Keyboard(r),
-        _ => PolicyResult.Allowed,
+        PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter => Keyboard(r.Action, r.Window, r.Field, r.Text, r.Key),
+        PolicyAction.Inform or PolicyAction.AskClaude or PolicyAction.ReadPage or PolicyAction.Launch or PolicyAction.OpenWebsite or PolicyAction.BrowserControl
+            or PolicyAction.ClickPage or PolicyAction.WindowControl or PolicyAction.OpenFolder or PolicyAction.Media or PolicyAction.Timers or PolicyAction.System
+            or PolicyAction.RunSkill or PolicyAction.ReadGit or PolicyAction.ReadGitHub or PolicyAction.ReadCalendar or PolicyAction.ReadWeather or PolicyAction.ReadNews
+            or PolicyAction.ReadHistory or PolicyAction.ReadMemory or PolicyAction.ChangeMemory or PolicyAction.MakeWebsite => PolicyResult.Allowed,
+        _ => Block("I have no rule for that, so I won't do it."),
     };
+
+    private static bool ByOwner(PolicyRequest r) => r.By.Source is CommandSource.Voice or CommandSource.Typed;
 
     private static PolicyResult? Restricted(PolicyRequest r) => r.Action switch
     {
@@ -259,11 +261,11 @@ public static partial class ActionPolicy
         PolicyAction.ReadPage => Block("Reading web pages is turned off on this PC."),
         PolicyAction.BrowserControl when r.Text is not null => Block("Typing is turned off on this PC, also in the find bar."),
         PolicyAction.Inform => null,
-        _ when r.Rules is { } rules && !rules.Commands.Contains(r.Action) => Block("That kind of command isn't approved on this PC."),
+        _ when !r.By.Rules.Commands.Contains(r.Action) => Block("That kind of command isn't approved on this PC."),
         PolicyAction.RunSkill when r.Skill is { BuiltIn: false } skill =>
-            r.Rules?.IsApprovedSkill(skill.Hash) == true ? PolicyResult.Allowed : Block("Only built-in skills and ones your organization approved run on this PC."),
-        _ when r.App is { } app && r.Rules?.IsApprovedApp(app) != true => Block("That app isn't on this PC's list of approved apps."),
-        _ when r.Site is { } site && r.Rules?.IsApprovedSite(site) != true => Block("That site isn't on this PC's list of approved sites."),
+            r.By.Rules.IsApprovedSkill(skill.Hash) ? PolicyResult.Allowed : Block("Only built-in skills and ones your organization approved run on this PC."),
+        _ when r.App is { } app && !r.By.Rules.IsApprovedApp(app) => Block("That app isn't on this PC's list of approved apps."),
+        _ when r.Site is { } site && !r.By.Rules.IsApprovedSite(site) => Block("That site isn't on this PC's list of approved sites."),
         _ => null,
     };
 
@@ -296,34 +298,40 @@ public static partial class ActionPolicy
         };
     }
 
-    private static PolicyResult Keyboard(PolicyRequest r)
-    {
-        if (WindowProblem(r.Window) is { } problem) return Block(problem);
-        var (window, field) = (r.Window!, r.Field);
-        if (field is { Kind: not FieldKind.Password } && TerminalLabel().IsMatch(field.Label))
-            return Block("I don't type into terminals, because words there can run as commands.");
-        // The field is null when only the window is being checked, before switching to it.
-        bool browser = IsBrowser(window), secret = field is not null && (field.Kind == FieldKind.Password || IsSecretLabel(field.Label));
+    /// <summary>
+    /// For words VoiceDash types as part of a web command (an address, words to find in the page), which has been decided on by then:
+    /// why they may not go into the box that has the keyboard. Null when they may.
+    /// </summary>
+    public static string? TypingProblem(WindowInfo? window, FieldInfo field, string text) =>
+        Keyboard(PolicyAction.TypeText, window, field, text, null) is { Decision: PolicyDecision.Block } no ? no.Reason : null;
 
-        switch (r.Action)
+    private static PolicyResult Keyboard(PolicyAction action, WindowInfo? window, FieldInfo? field, string? text, string? key)
+    {
+        if (WindowProblem(window) is { } problem) return Block(problem);
+        field ??= new FieldInfo(FieldKind.Unreadable); // not looked at yet: only the window is being checked, before switching to it
+        if (field.Kind != FieldKind.Password && TerminalLabel().IsMatch(field.Label))
+            return Block("I don't type into terminals, because words there can run as commands.");
+        bool browser = IsBrowser(window!), secret = field.Kind == FieldKind.Password || IsSecretLabel(field.Label);
+
+        switch (action)
         {
             case PolicyAction.TypeText:
                 if (secret) return Block("That looks like a box for a password or a code, so please type it yourself.", secret: true);
-                var text = r.Text ?? "";
-                if (text.Any(char.IsControl)) return Block("I only type plain words on one line."); // a line break would act as Enter
+                if (text is null || text.Any(char.IsControl)) return Block("I only type plain words on one line."); // a line break would act as Enter
                 // Also when only the two parts together make one. (An open file's address is replaced, not added to.)
-                if (browser && (IsScriptAddress(text) || (field?.Value is { } there && !IsScriptAddress(there) && IsScriptAddress(there + text))))
+                if (browser && (IsScriptAddress(text) || !IsScriptAddress(field.Value) && IsScriptAddress(field.Value + text)))
                     return Block("I don't type addresses that run code in the browser.");
-                return field is { Kind: FieldKind.Unreadable } ? Click("I can't tell what kind of box has the keyboard.") : PolicyResult.Allowed;
+                return field.Kind == FieldKind.Unreadable ? Click("I can't tell what kind of box has the keyboard.") : PolicyResult.Allowed;
 
             case PolicyAction.PressEnter:
-                if (browser && IsScriptAddress(field?.Value ?? "")) return Block("I don't open addresses that run code in the browser.");
+                if (browser && IsScriptAddress(field.Value)) return Block("I don't open addresses that run code in the browser.");
                 return browser ? PolicyResult.Allowed : Click("Enter can run or send things in this app.");
 
             default:
                 // Outside a text box, Space presses the highlighted button and Delete removes the selected file.
-                if (r.Key is "space" or "delete" && field is not null && (field.Kind != FieldKind.Text || secret))
-                    return Click($"{char.ToUpperInvariant(r.Key[0])}{r.Key[1..]} could press a button or delete something here.");
+                if (key is null) return Click("I can't tell which key that is.");
+                if (key is "space" or "delete" && (field.Kind != FieldKind.Text || secret))
+                    return Click($"{char.ToUpperInvariant(key[0])}{key[1..]} could press a button or delete something here.");
                 return PolicyResult.Allowed;
         }
     }

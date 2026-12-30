@@ -24,8 +24,11 @@ public static class Policies
     }
 
     /// <summary>Asks the policy about an app or a site, at the point where it would be opened. Null when it may.</summary>
-    public static string? AppProblem(string key) => Problem(new PolicyRequest(PolicyAction.Launch, CommandSource.Voice, Rules: Current, App: key));
-    public static string? SiteProblem(Uri address) => Problem(new PolicyRequest(PolicyAction.OpenWebsite, CommandSource.Voice, Rules: Current, Site: address));
+    public static string? AppProblem(string key) => Problem(new PolicyRequest(PolicyAction.Launch, Anybody, App: key));
+    public static string? SiteProblem(Uri address) => Problem(new PolicyRequest(PolicyAction.OpenWebsite, Anybody, Site: address));
+
+    /// <summary>Whoever it was has been decided on by then. This is only about the app or the site.</summary>
+    private static Asker Anybody => new(CommandSource.Voice, Current, FollowUp: false, Unattended: false, Untrusted: false);
 
     private static string? Problem(PolicyRequest request) => ActionPolicy.Decide(request) is { Decision: PolicyDecision.Block } no ? no.Reason : null;
 }

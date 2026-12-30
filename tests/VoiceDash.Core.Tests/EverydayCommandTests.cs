@@ -199,7 +199,7 @@ public class FollowUpTests
     {
         foreach (var action in Enum.GetValues<PolicyAction>())
         {
-            var result = ActionPolicy.Decide(new PolicyRequest(action, CommandSource.Claude, FollowUp: true));
+            var result = ActionPolicy.Decide(new PolicyRequest(action, Asking.By(CommandSource.Claude, followUp: true)));
             if (action is PolicyAction.Inform or PolicyAction.AskClaude) Assert.Equal(PolicyDecision.Allow, result.Decision);
             else Assert.Equal(PolicyDecision.Block, result.Decision);
         }

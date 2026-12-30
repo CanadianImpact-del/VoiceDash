@@ -36,7 +36,7 @@ public class StarterSkillTests
         {
             var acts = skill.Tools.Where(t => ToolRegistry.Find(t)!.Risk != ToolRisk.Read).Order().ToArray();
             Assert.Equal(skill.Name switch { "wrap-up" => ["offer_note"], "learn-my-week" => ["offer_note", "offer_skill"], _ => [] }, acts);
-            Assert.All(acts, a => Assert.False(ActionPolicy.Decide(new PolicyRequest(ActionPolicy.Of(new ActionTag(a, "x"))!.Value, CommandSource.Skill)).Decision == PolicyDecision.Allow));
+            Assert.All(acts, a => Assert.False(ActionPolicy.Decide(new PolicyRequest(ActionPolicy.Of(new ActionTag(a, "x"))!.Value, Asking.By(CommandSource.Skill))).Decision == PolicyDecision.Allow));
         }
     }
 }

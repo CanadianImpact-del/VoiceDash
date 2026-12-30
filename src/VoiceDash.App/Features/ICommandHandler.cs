@@ -22,6 +22,8 @@ internal interface IFeatureHost
     /// <summary>Claude Code itself may be used, and not only an API key.</summary>
     bool ClaudeCodeAllowed { get; }
 
+    /// <summary>Who asks, for the policy.</summary>
+    Asker By(CommandSource source);
     void Reply(string text);
     /// <summary>A card that says what will happen. True only after a click on Approve.</summary>
     Task<bool> ApproveAsync(PolicyAction action, string what);

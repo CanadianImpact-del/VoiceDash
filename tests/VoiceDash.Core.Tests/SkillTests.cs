@@ -143,7 +143,7 @@ public sealed class SkillTests : IDisposable
     // ---------- the policy ----------
 
     private static PolicyDecision Decide(PolicyAction action, bool untrusted = false, bool unattended = false, SkillTrust? skill = null, PolicyRules? rules = null, CommandSource source = CommandSource.Skill) =>
-        ActionPolicy.Decide(new PolicyRequest(action, source, Rules: rules, Untrusted: untrusted, Unattended: unattended, Skill: skill)).Decision;
+        ActionPolicy.Decide(new PolicyRequest(action, Asking.By(source, rules, unattended: unattended, untrusted: untrusted), Skill: skill)).Decision;
 
     [Fact]
     public void A_skill_gets_no_rights_of_its_own()

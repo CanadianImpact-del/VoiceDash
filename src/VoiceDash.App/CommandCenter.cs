@@ -83,7 +83,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _git = new GitSource(_services.Commands);
         _gitHub = new GitHubSource(_services.Commands, _git);
         _calendar = new CalendarSource(_services.Calendar);
-        _keyboard = new GuardedKeyboard(_desktop.Keyboard, () => Rules.Profile);
+        _keyboard = new GuardedKeyboard(_desktop.Keyboard);
         var host = new FeatureHost(this);
         _handlers = ByKind(_websites = new Websites(host, _features, _desktop), _jobs = new Jobs(host, _features, _desktop),
             _builds = new Builds(host, _features, _services.Updates));
@@ -826,6 +826,10 @@ public sealed partial class CommandCenter : Observable, IDisposable
     }
 
     private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
+
+    /// <summary>The owner, or a model that was asked for them, in the phrase that's being carried out.</summary>
+    private static Asker By(CommandSource source) => new(source, Rules, InFollowUp.Value, Unattended: false, Untrusted: false);
+
     private CancellationTokenSource _stop = new(); // Stop cancels it, and then nothing that was still to come is done
 
     /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
@@ -1023,8 +1027,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         // Typing and keys are checked where they happen, against the window that's in front by then.
         var action = ActionPolicy.Of(command);
         if (action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview)
-            && ActionPolicy.Decide(new PolicyRequest(action, source, Text: command.Kind == CommandKind.FindInPage ? command.Target : null, Rules: Rules,
-                FollowUp: InFollowUp.Value, Harmless: ActionPolicy.HarmlessChange(command))) is { Decision: PolicyDecision.Block } blocked)
+            && ActionPolicy.Decide(new PolicyRequest(action, By(source), Text: command.Kind == CommandKind.FindInPage ? command.Target : null,
+                Harmless: ActionPolicy.HarmlessChange(command))) is { Decision: PolicyDecision.Block } blocked)
         {
             Reply(blocked.Reason);
             return false;
@@ -1037,12 +1041,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
         {
             case CommandKind.TypeText:
                 bool enter = command.Text == "enter";
-                if (!await KeyboardStepAsync(w => _keyboard.Type(command.Target!, source, w), said, quiet: enter)) return false;
-                return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", source, w), said);
-            case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, source, w), said);
+                if (!await KeyboardStepAsync(w => _keyboard.Type(command.Target!, By(source), w), said, quiet: enter)) return false;
+                return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", By(source), w), said);
+            case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, By(source), w), said);
             case CommandKind.ClickPage:
                 if (afterPageChange) await Task.Delay(2500); // the page loads
-                return await KeyboardStepAsync(new PageClicker(_desktop.Page, () => Rules).Prepare(command, source), said);
+                return await KeyboardStepAsync(new PageClicker(_desktop.Page).Prepare(command, () => By(source)), said);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
             case CommandKind.Brief: return await BriefCommandAsync(command, text);
@@ -1098,7 +1102,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         if (_features.Window() is not { } window) { Reply("I don't see a Claude Code window that I opened. Ask me to build a feature first."); return false; }
         var action = what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove;
-        var decision = ActionPolicy.Decide(new PolicyRequest(action, source, _desktop.Inspect(window.Hwnd), Rules: Rules));
+        var decision = ActionPolicy.Decide(new PolicyRequest(action, By(source), _desktop.Inspect(window.Hwnd)));
         if (decision.Decision == PolicyDecision.Block) { Reply(decision.Reason); return false; }
         bool approved = false;
         if (decision.Decision != PolicyDecision.Allow)
@@ -1112,7 +1116,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             if (!await ApproveAsync(PolicyAction.CodeApprove, doing)) return false;
             approved = true;
         }
-        InBrowser(() => _features.Drive(what, words, source, approved));
+        InBrowser(() => _features.Drive(what, words, By(source), approved));
         return await _lastInBrowser;
     }
 
@@ -1277,7 +1281,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             Reply($"{app.Name} isn't running.");
             return;
         }
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.CloseApp, CommandSource.Voice, Rules: Rules, App: PolicyRules.AppKey(app))) is { Decision: PolicyDecision.Block } no)
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.CloseApp, By(CommandSource.Voice), App: PolicyRules.AppKey(app))) is { Decision: PolicyDecision.Block } no)
         {
             Reply(no.Reason);
             return;
@@ -1424,7 +1428,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _lastAsked = said ?? question;
         _claudeAsked = null;
         bool followUp = InFollowUp.Value;
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, CommandSource.Voice, Rules: Rules)) is { Decision: PolicyDecision.Block } off)
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, By(CommandSource.Voice))) is { Decision: PolicyDecision.Block } off)
         {
             Reply(off.Reason);
             return "turned off";
@@ -1621,7 +1625,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _routedOn = true;
         long started = _event;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, CommandSource.Voice, Rules: Rules));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, By(CommandSource.Voice)));
         if (allowed.Decision != PolicyDecision.Allow) { Reply(allowed.Reason); return; }
         await AskPageAsync(question, browser, waitForLoad);
         LogRoute("Claude", clock.Elapsed, "page question", started);
@@ -1677,8 +1681,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (ToolRegistry.Facts.Contains(check.Tool)) return new ToolOutcome("Only skills can use that.", IsError: true);
         if (ActionPolicy.Of(action) is not { } kind) return new ToolOutcome($"VoiceDash has no rule for {action.Action}, so it won't do it.", IsError: true);
         var source = modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel;
-        var allowed = ActionPolicy.Decide(new PolicyRequest(kind, source, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules,
-            FollowUp: followUp, Harmless: ActionPolicy.HarmlessChange(action)));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(kind, By(source) with { FollowUp = followUp }, Text: action.Action == "find_in_page" ? action.Target : null,
+            Harmless: ActionPolicy.HarmlessChange(action)));
         long started = _event;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool ok = false;

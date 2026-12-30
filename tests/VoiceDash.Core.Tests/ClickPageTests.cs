@@ -134,7 +134,7 @@ public class ClickPageTests
     }
 
     private static Func<WindowInfo?, StepResult> Prepare(Page page, string said, CommandSource source = CommandSource.Voice, PolicyRules? rules = null) =>
-        new PageClicker(page, () => rules).Prepare(One(said), source);
+        new PageClicker(page).Prepare(One(said), () => Asking.By(source, rules));
 
     [Fact]
     public void An_ordinary_link_is_clicked_right_away()

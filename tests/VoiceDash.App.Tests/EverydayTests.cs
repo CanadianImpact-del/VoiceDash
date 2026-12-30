@@ -53,6 +53,19 @@ public class FollowUpWindowTests
     });
 
     [Fact]
+    public void The_page_isnt_sent_without_it() => Rig.Run(async rig =>
+    {
+        rig.Desktop.Page = (new Uri("http://garden.test/"), "Tomatoes", "Chrome");
+        await rig.Say("Dwayne, what time is it?");
+        await rig.Spoken();
+        await rig.Say("what does this page say?");
+        Assert.Equal("Say “Dwayne” first for that.", rig.Last);
+        Assert.Empty(rig.Code.Asked);
+        await rig.Say("Dwayne, what does this page say?");
+        await rig.Until(() => rig.Code.Asked.Count == 1, "asking");
+    }, pages: ListeningAndPrivacyTests.Pages(_ => $"<title>T</title><p>{ListeningAndPrivacyTests.LongText}</p>"));
+
+    [Fact]
     public void Talk_in_the_room_is_forgotten() => Rig.Run(async rig =>
     {
         rig.Settings.LogHeardWords = true;
