@@ -63,6 +63,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 
 - Web pages and websites can't freeze the window any more, however large, slow or odd they are.
 - A note is found with or without its accents: "muller" finds "Müller".
+- The history no longer loses what a skill did by itself while nobody had said anything yet, and it knows which request started
+  an update or the building of a feature.
 - Emergency stop ends what was still to come, at whatever moment you press it: typing, clicks, questions to Claude and what
   Claude was about to do, answers and the morning brief while they're being looked up, skills, and websites, jobs and updates
   that are being prepared. Words on screen that haven't been sent yet are dropped too. Much of this used to go on. A headset

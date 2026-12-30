@@ -82,7 +82,7 @@ public sealed partial class CommandCenter
     // ---------- giving again ----------
 
     /// <summary>Gives or offers an earlier answer. True when no model is needed now.</summary>
-    private async Task<bool> FromEarlierAsync(string phrase, bool forClaude, Func<Task<string>> askClaude, System.Diagnostics.Stopwatch clock, long started)
+    private async Task<bool> FromEarlierAsync(string phrase, bool forClaude, Func<Task<string>> askClaude, System.Diagnostics.Stopwatch clock, long? started)
     {
         if (!ConversationsOn || await UnlessStopped(LookBackAsync(() => _conversations.FindAsync(phrase, Now, _settings.ConversationDays, forClaude ? "Claude" : null))) is not { } earlier) return false;
         var e = earlier.Exchange;

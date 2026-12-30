@@ -130,6 +130,60 @@ public class ListeningAndPrivacyTests
         Assert.Equal("Voice PressKey PressEnter click Approved", read.ExecuteScalar());
     });
 
+    [Fact]
+    public void The_history_knows_what_started_a_job() => Rig.Run(async rig =>
+    {
+        rig.Updates.Newer = "9.1.0";
+        rig.Updates.Fault = new InvalidDataException("wrong hash");
+        await FromTheTrayMenu(); // before anything was said
+        await rig.Type("how much battery is left");
+        await FromTheTrayMenu();
+        rig.Updates.IsInstalled = false;
+        await rig.Say("Dwayne, update yourself");
+        await rig.Type("how much battery is left"); // before the click
+        await rig.Click(approve: true);
+        await rig.Type("add a feature that waters the plants");
+        await rig.Say("Dwayne, how much battery is left");
+        await rig.Click(approve: true);
+        await rig.Quiet();
+        rig.Dispose();
+        Assert.DoesNotContain("SQLite", File.ReadAllText(AppPaths.ErrorLog)); // all of it was written down
+        using var db = TestData.OpenHistory();
+        using var read = db.CreateCommand();
+        read.CommandText = "SELECT group_concat(line, ', ') FROM (SELECT j.kind || ' ' || ifnull(e.source || ' ' || e.outcome, 'nobody') AS line FROM job j LEFT JOIN event e ON e.id = j.event_id ORDER BY j.id)";
+        Assert.Equal("Update nobody, Update nobody, Update Voice UpdateSelf (stopped), FeatureBuild Typed FeatureRequest", read.ExecuteScalar());
+
+        async Task FromTheTrayMenu()
+        {
+            var installed = rig.Center.InstallPublishedAsync(previous: false);
+            await rig.Until(() => rig.Card is not null, "the card");
+            await rig.Click(approve: true);
+            Assert.False(await installed);
+        }
+    }, rig => rig.Updates.IsInstalled = true);
+
+    [Fact]
+    public void A_skill_that_runs_by_itself_belongs_to_no_phrase() => Rig.Run(async rig =>
+    {
+        rig.Windows.Charge = new(50, PluggedIn: true, null); // on battery none does
+        await rig.Center.RefreshSkillsAsync();
+        var standup = rig.Center.SkillRows.Single(r => r.Skill.Name == "standup").Skill;
+        foreach (var planned in new[] { true, false, true }) // the first one before anything was said
+        {
+            rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"git_activity","args":{}}""");
+            rig.Code.SkillReplies.Enqueue("""{"kind":"answer","text":"All quiet."}""");
+            if (planned) Assert.True(await rig.Center.RunSkillAsync(standup, "", CommandSource.Skill, planned: true));
+            else await rig.Type("run my standup");
+            await rig.Until(() => rig.Code.SkillReplies.Count == 0, "the skill");
+            await rig.Quiet();
+        }
+        rig.Dispose();
+        using var db = TestData.OpenHistory();
+        using var read = db.CreateCommand();
+        read.CommandText = "SELECT group_concat(line, ', ') FROM (SELECT t.tool || ' ' || ifnull(e.source, 'nobody') AS line FROM tool_call t LEFT JOIN event e ON e.id = t.event_id ORDER BY t.id)";
+        Assert.Equal("git_activity nobody, git_activity Typed, git_activity nobody", read.ExecuteScalar());
+    });
+
     /// <summary>A page server on this PC, reached through a made-up public address.</summary>
     internal static PageFetcher Pages(Func<string, string> body, TimeSpan? longest = null)
     {

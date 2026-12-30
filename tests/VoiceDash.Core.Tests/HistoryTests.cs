@@ -44,7 +44,7 @@ public sealed class HistoryTests : IDisposable
             history.ToolCall(id, CommandSource.LocalModel, "close_app", PolicyDecision.AskByVoice, true, TimeSpan.FromMilliseconds(12));
             history.Approval(id, PolicyAction.CloseApp, "yes or no", "Yes", TimeSpan.FromSeconds(2));
             history.Route(id, "local", "close_app (asks first)", TimeSpan.FromMilliseconds(900));
-            history.Job(JobKind.Update, ok: false);
+            history.Job(id, JobKind.Update, ok: false);
             await history.FlushAsync();
         }
         Assert.Empty(_faults);
@@ -52,8 +52,24 @@ public sealed class HistoryTests : IDisposable
         Assert.Equal(["LocalModel|close_app|" + ToolRegistry.Find("close_app")!.Risk + "|AskByVoice|ok|12"], Query("SELECT source, tool, risk, decision, outcome, ms FROM tool_call"));
         Assert.Equal(["CloseApp|yes or no|Yes|2000"], Query("SELECT action, method, outcome, ms FROM approval"));
         Assert.Equal(["Update|failed|"], Query("SELECT kind, outcome, ms FROM job"));
-        Assert.Equal(["4"], Query("SELECT count(*) FROM event e JOIN tool_call t ON t.event_id = e.id JOIN approval a ON a.event_id = e.id JOIN route r ON r.event_id = e.id CROSS JOIN (SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4)"));
+        Assert.Equal(["4"], Query("SELECT count(*) FROM event e JOIN tool_call t ON t.event_id = e.id JOIN approval a ON a.event_id = e.id JOIN route r ON r.event_id = e.id JOIN job j ON j.event_id = e.id CROSS JOIN (SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4)"));
         Assert.Contains(Query("EXPLAIN QUERY PLAN SELECT * FROM tool_call WHERE at < '2026'"), r => r.Contains("tool_call_at", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task What_nobody_asked_for_is_kept_too()
+    {
+        using (var open = Open())
+        {
+            var history = open.History;
+            history.ToolCall(history.Current, CommandSource.Skill, "battery", PolicyDecision.Allow, true, TimeSpan.Zero);
+            history.Approval(history.Current, PolicyAction.UpdateSelf, "click", "Approved", TimeSpan.Zero);
+            history.Job(history.Current, JobKind.Download, ok: true);
+            await history.FlushAsync();
+        }
+        Assert.Empty(_faults);
+        Assert.Equal(["battery|", "UpdateSelf|", "Download|"],
+            Query("SELECT tool, event_id FROM tool_call").Concat(Query("SELECT action, event_id FROM approval")).Concat(Query("SELECT kind, event_id FROM job")));
     }
 
     [Fact]

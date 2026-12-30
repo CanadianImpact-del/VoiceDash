@@ -560,7 +560,7 @@ types tell me why the sky is blue
     aloud: Sure.
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question and the answer before it, to Claude.
-    history: Typed command; Claude: other
+    history: Typed command; Claude: answered in context (SaidBefore)
 
 # The local model answers, and then Claude is asked
 given the local model = {"kind":"answer","text":"Because of the air."}

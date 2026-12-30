@@ -31,10 +31,12 @@ public sealed partial class CommandCenter
     private SkillRun? _skillRun;
 
     /// <summary>A run under way.</summary>
-    private sealed class SkillRun(Skill skill, bool planned, CancellationTokenSource stop)
+    private sealed class SkillRun(Skill skill, bool planned, long? phrase, CancellationTokenSource stop)
     {
         public Skill Skill => skill;
         public bool Planned => planned;
+        /// <summary>What started it, by its number in the history. Null when it runs by itself.</summary>
+        public long? Phrase => phrase;
         public CancellationTokenSource Stop => stop;
         /// <summary>It has read text that others wrote.</summary>
         public bool Untrusted { get; set; }
@@ -125,6 +127,7 @@ public sealed partial class CommandCenter
     /// <summary>Starts it, after a click when its file is new. False when it didn't get to run.</summary>
     public async Task<bool> RunSkillAsync(Skill skill, string words, CommandSource source, bool planned = false)
     {
+        var phrase = planned ? null : _history.Current; // others may come while it runs
         if (IsOff(skill)) { Reply($"The {skill.SpokenName} skill is turned off. Say “turn on the {skill.SpokenName} skill” first."); return false; }
         var trust = new SkillTrust(skill.BuiltIn, skill.Hash, _settings.ApprovedSkills.GetValueOrDefault(skill.Name) == skill.Hash);
         var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, By(source), Skill: trust));
@@ -143,7 +146,7 @@ public sealed partial class CommandCenter
         if (!planned) _claudeCts?.Cancel();
         var quiet = _stop.Token;
         using var stop = new CancellationTokenSource();
-        var run = _skillRun = new SkillRun(skill, planned, stop);
+        var run = _skillRun = new SkillRun(skill, planned, phrase, stop);
         if (!planned) { _claudeCts = stop; _askingLocal = false; State = MicState.Thinking; }
         Raise(nameof(RunningNow));
         SkillResult result;
@@ -232,7 +235,7 @@ public sealed partial class CommandCenter
         }
         catch (InputRefusedException ex) { return result = new(ex.Message, Ok: false); }
         catch (Exception ex) when (ex is not OperationCanceledException) { AppPaths.LogError($"Tool {action.Action}", ex); return result; }
-        finally { _history.ToolCall(_history.Current, CommandSource.Skill, action.Action, decision.Decision, result.Ok, clock.Elapsed); }
+        finally { _history.ToolCall(run.Phrase, CommandSource.Skill, action.Action, decision.Decision, result.Ok, clock.Elapsed); }
 
         async Task<SkillToolResult> Do()
         {

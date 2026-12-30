@@ -34,6 +34,11 @@ public class RecordedTests
         Assert.True(different.Count == 0, $"{different.Count} of {was.Length} conversations went differently.\n\n{string.Join("\n\n", different.Take(3))}");
     }
 
+    /// <summary>The history writes "other" for a label it doesn't take, so one that VoiceDash made up itself has to be short and plain.</summary>
+    [Fact]
+    public void The_history_takes_every_label() =>
+        Assert.Equal([], Directory.GetFiles(Folder, "*.txt").SelectMany(File.ReadLines).Where(l => l.StartsWith("    history: ") && l.Contains(": other")));
+
     private static string Difference(string[] was, string[] now)
     {
         int same = was.Zip(now).TakeWhile(l => l.First == l.Second).Count(), from = Math.Clamp(same - 3, 1, was.Length);

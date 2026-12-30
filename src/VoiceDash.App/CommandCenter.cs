@@ -640,7 +640,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             bool downloaded = await Task.Run(() => _whisper.InitializeAsync(
                 () => _ui.BeginInvoke(() => Show("Downloading the speech model (about 150 MB, one time). Voice commands start when it's ready; typing works now.")),
                 CancellationToken.None));
-            if (downloaded) { _history.Job(JobKind.Download, ok: true); Show("Speech model ready."); }
+            if (downloaded) { _history.Job(null, JobKind.Download, ok: true); Show("Speech model ready."); }
             await _listener!.StartAsync();
             _ = Task.Run(() => _whisper.PreviewAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
         }
@@ -681,7 +681,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             if (Rules.LocalModel) { await Task.Run(_whisper.UnloadAccurateAsync); return; } // turned on while this was loading
             if (_whisper.AccurateReady)
                 await Task.Run(() => _whisper.TranscribeAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
-            if (downloaded) { _history.Job(JobKind.Download, ok: true); Show("The more accurate speech model is ready."); }
+            if (downloaded) { _history.Job(null, JobKind.Download, ok: true); Show("The more accurate speech model is ready."); }
         }
         catch (Exception ex)
         {
@@ -868,7 +868,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         InVoice.Value = source == CommandSource.Voice;
         InFollowUp.Value = followUp; // for this phrase only: it goes away when this method returns
         var stop = _stop.Token;
-        long started = _history.Current;
+        var started = _history.Current;
         // After opening or switching to a page, later steps wait for it to load ("go to wikipedia and summarize the page").
         bool pageChanging = false;
         _routedOn = false;
@@ -908,7 +908,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private async Task RouteAsync(string phrase, bool forClaude, Func<Task<string>> askClaude, bool again = false)
     {
         _routedOn = true;
-        long started = _history.Current;
+        var started = _history.Current;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (!again && await FromEarlierAsync(phrase, forClaude, askClaude, clock, started)) return;
         _askedLast = (phrase, forClaude);
@@ -981,13 +981,19 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 bool told = TellClaude(phrase, decision.Reason);
                 var went = await askClaude();
                 _before = "";
-                if (told && went == "answered") went += ", with the last answer";
+                if (told && went == "answered") went = InContext;
                 LogRoute("Claude", clock.Elapsed, $"{went} ({decision.Reason})", started);
                 break;
         }
     }
 
-    private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null) { _history.Route(handled ?? _history.Current, route, outcome, took); HandledBy(route, outcome); }
+    private const string InContext = "answered in context"; // Claude was told the last answer. The history only takes short labels
+
+    private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null)
+    {
+        if ((handled ?? _history.Current) is { } phrase) _history.Route(phrase, route, outcome, took);
+        HandledBy(route, outcome);
+    }
 
     /// <summary>Carries out one command. False when it was refused, so the steps after it must not run.</summary>
     private async Task<bool> ExecuteAsync(VoiceCommand command, string text, LogEntry said, CommandSource source, bool afterPageChange, CancellationToken stop)
@@ -1514,7 +1520,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     public event Action? ExitRequested;
 
     /// <summary>For the tray menu.</summary>
-    public Task<bool> InstallPublishedAsync(bool previous) => _builds.InstallAsync(previous, CommandSource.Typed);
+    public Task<bool> InstallPublishedAsync(bool previous) => _builds.InstallAsync(previous, CommandSource.Typed, phrase: null);
 
     /// <summary>Scrolls the window you were using (or the browser named) like a mouse wheel.</summary>
     private (bool Ok, string Message) ScrollWindow(string direction, string? amount, string? browser)
@@ -1560,7 +1566,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private async Task AskAboutPageAsync(string question, string? browser, bool waitForLoad)
     {
         _routedOn = true;
-        long started = _history.Current;
+        var started = _history.Current;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, By(CommandSource.Voice)));
         if (allowed.Decision != PolicyDecision.Allow) { Reply(allowed.Reason); return; }
@@ -1627,7 +1633,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var source = modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel;
         var allowed = ActionPolicy.Decide(new PolicyRequest(kind, By(source) with { FollowUp = followUp }, Text: action.Action == "find_in_page" ? action.Target : null,
             Harmless: ActionPolicy.HarmlessChange(action)));
-        long started = _history.Current;
+        var started = _history.Current;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool ok = false;
         try

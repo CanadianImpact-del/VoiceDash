@@ -108,7 +108,7 @@ internal sealed class Questions
     // ---------- a yes or no before an app is closed ----------
 
     private LogEntry? _closeCard;
-    private (long Event, DateTimeOffset At) _closeAsked;
+    private (long? Event, DateTimeOffset At) _closeAsked;
 
     public bool AwaitingYesNo => _closing.Pending is not null;
 
@@ -156,7 +156,7 @@ internal sealed class Questions
     private LogEntry? _card;
     private TaskCompletionSource<bool>? _clicked;
     private bool _checkingHello;
-    private (PolicyAction Action, long Event, DateTimeOffset Asked) _cardFor;
+    private (PolicyAction Action, long? Event, DateTimeOffset Asked) _cardFor;
 
     public bool AwaitingClick => _clicks.Pending;
 

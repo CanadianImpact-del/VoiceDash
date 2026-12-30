@@ -45,12 +45,13 @@ internal sealed class Builds(IFeatureHost host, Speaking speaking, Questions que
 
         async Task AskToBuildAsync()
         {
+            var phrase = history.Current; // others may come before the click
             var question = (alreadyAsked ? "" : $"I can't {Lower(feature)} yet. ") + $"Open Claude Code to build this: “{feature}”?";
             if (!await questions.ApproveAsync(PolicyAction.StartFeatureBuild, question)) return;
             try
             {
                 var (ok, message) = features.Start(feature, spoken);
-                history.Job(JobKind.FeatureBuild, ok);
+                history.Job(phrase, JobKind.FeatureBuild, ok);
                 speaking.Reply(message);
             }
             catch (Exception ex) { AppPaths.LogError("Starting a feature build", ex); speaking.Reply("I couldn't start Claude Code."); }
@@ -61,12 +62,13 @@ internal sealed class Builds(IFeatureHost host, Speaking speaking, Questions que
 
     private async Task<bool> UpdateAsync(bool previous, CommandSource source)
     {
-        if (CanInstall) return await InstallAsync(previous, source);
+        var phrase = history.Current;
+        if (CanInstall) return await InstallAsync(previous, source, phrase);
         if (previous) { speaking.Reply("This copy is built from source, so going back is done with Git. An installed copy can do it by itself."); return false; }
         if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, host.By(source))).Decision != PolicyDecision.Allow
             && !await questions.ApproveAsync(PolicyAction.UpdateSelf, "Update VoiceDash: test and build the source code on this PC, then restart with it.")) return false;
         var (ok, message) = features.PrepareUpdate();
-        history.Job(JobKind.Update, ok);
+        history.Job(phrase, JobKind.Update, ok);
         speaking.Reply(message);
         if (!ok) return false;
         await history.FlushAsync(); // VoiceDash is about to quit
@@ -75,7 +77,8 @@ internal sealed class Builds(IFeatureHost host, Speaking speaking, Questions que
     }
 
     /// <summary>Installs the newest published version, or the one before this. Always after a click.</summary>
-    public async Task<bool> InstallAsync(bool previous, CommandSource source)
+    /// <param name="phrase">What was said or typed, by its number in the history. Null from the tray menu.</param>
+    public async Task<bool> InstallAsync(bool previous, CommandSource source, long? phrase)
     {
         var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, host.By(source)));
         if (decision.Decision == PolicyDecision.Block) { speaking.Reply(decision.Reason); return false; }
@@ -104,7 +107,7 @@ internal sealed class Builds(IFeatureHost host, Speaking speaking, Questions que
             AppPaths.LogError("Installing another version", ex);
             speaking.Reply("That didn't work, so I'm staying on this version. Details are in errors.log.");
         }
-        history.Job(JobKind.Update, ok);
+        history.Job(phrase, JobKind.Update, ok);
         if (!ok) return false;
         await history.FlushAsync();
         host.Quit();
