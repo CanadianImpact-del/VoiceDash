@@ -143,8 +143,9 @@ public sealed class AppServices
     public ITranscriber Transcriber { get; init; } = new WhisperTranscriber();
     public IClaude ClaudeByKey { get; init; } = new ClaudeAssistant();
     public IClaude ClaudeCode { get; init; } = new ClaudeCodeAssistant();
-    public ILocalServer LocalModel { get; init; } = new LocalModelServer();
-    public IWikipedia Wikipedia { get; init; } = new WikipediaServer();
+    // Each of these two has a timer that goes on until it's disposed of, so it's only made when nothing was put in its place.
+    public ILocalServer LocalModel { get => field ??= new LocalModelServer(); init; }
+    public IWikipedia Wikipedia { get => field ??= new WikipediaServer(); init; }
     public IDesktop Desktop { get; init; } = new RealDesktop();
     public IPrograms Programs { get; init; } = new RealPrograms();
     public IFeatures Features { get; init; } = new RealFeatures();

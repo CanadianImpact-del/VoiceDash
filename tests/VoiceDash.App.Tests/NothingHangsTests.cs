@@ -141,6 +141,14 @@ public class NothingHangsTests
     });
 
     [Fact]
+    public void Nothing_goes_on_that_was_never_used()
+    {
+        long before = Timer.ActiveCount;
+        for (int i = 0; i < 50; i++) _ = new AppServices { LocalModel = new FakeLocal(), Wikipedia = new FakeWikipedia() };
+        Assert.True(Timer.ActiveCount < before + 50, $"{Timer.ActiveCount - before} more timers. Nobody can stop them, and after some hundred tests one goes off every moment.");
+    }
+
+    [Fact]
     public void The_program_begins_with_the_time_limit_for_patterns()
     {
         var main = typeof(Program).GetMethod(nameof(Program.Main))!;

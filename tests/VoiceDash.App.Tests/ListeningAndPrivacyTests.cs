@@ -145,7 +145,7 @@ public class ListeningAndPrivacyTests
         await rig.Type("add a feature that waters the plants");
         await rig.Say("Dwayne, how much battery is left");
         await rig.Click(approve: true);
-        await rig.Quiet();
+        await rig.Until(() => rig.Features.Did.Count == 2, "the build"); // the update came before it
         rig.Dispose();
         Assert.DoesNotContain("SQLite", File.ReadAllText(AppPaths.ErrorLog)); // all of it was written down
         using var db = TestData.OpenHistory();
@@ -168,14 +168,15 @@ public class ListeningAndPrivacyTests
         rig.Windows.Charge = new(50, PluggedIn: true, null); // on battery none does
         await rig.Center.RefreshSkillsAsync();
         var standup = rig.Center.SkillRows.Single(r => r.Skill.Name == "standup").Skill;
+        int runs = 0;
         foreach (var planned in new[] { true, false, true }) // the first one before anything was said
         {
+            runs++;
             rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"git_activity","args":{}}""");
             rig.Code.SkillReplies.Enqueue("""{"kind":"answer","text":"All quiet."}""");
             if (planned) Assert.True(await rig.Center.RunSkillAsync(standup, "", CommandSource.Skill, planned: true));
             else await rig.Type("run my standup");
-            await rig.Until(() => rig.Code.SkillReplies.Count == 0, "the skill");
-            await rig.Quiet();
+            await rig.Until(() => rig.Texts.Count(t => t.StartsWith("Standup, worded by Claude")) == runs, "the skill");
         }
         rig.Dispose();
         using var db = TestData.OpenHistory();
