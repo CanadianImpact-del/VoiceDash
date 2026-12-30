@@ -102,9 +102,8 @@ public class WorkTests
     public void It_always_takes_a_click()
     {
         foreach (var source in Enum.GetValues<CommandSource>())
-            Assert.NotEqual(source == CommandSource.Typed ? PolicyDecision.Block : PolicyDecision.Allow, ActionPolicy.Decide(new PolicyRequest(PolicyAction.StartWork, source)).Decision);
-        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.StartWork, CommandSource.Voice, FollowUp: true)).Decision);
-        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.StartWork, CommandSource.Voice, Profile: PolicyProfile.Restricted,
-            Rules: PolicyRules.From(new UserChoices { Profile = PolicyProfile.Restricted }))).Decision);
+            Assert.NotEqual(source == CommandSource.Typed ? PolicyDecision.Block : PolicyDecision.Allow, ActionPolicy.Decide(new PolicyRequest(PolicyAction.StartWork, Asking.By(source))).Decision);
+        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.StartWork, Asking.By(CommandSource.Voice, followUp: true))).Decision);
+        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.StartWork, Asking.By(CommandSource.Voice, Asking.Restricted))).Decision);
     }
 }

@@ -127,7 +127,7 @@ public sealed partial class CommandCenter
     {
         if (IsOff(skill)) { Reply($"The {skill.SpokenName} skill is turned off. Say “turn on the {skill.SpokenName} skill” first."); return false; }
         var trust = new SkillTrust(skill.BuiltIn, skill.Hash, _settings.ApprovedSkills.GetValueOrDefault(skill.Name) == skill.Hash);
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, source, Rules: Rules, Skill: trust, FollowUp: InFollowUp.Value));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, By(source), Skill: trust));
         if (allowed.Decision == PolicyDecision.Block) { if (!planned) Reply(allowed.Reason); return false; }
         if (skill is { BuiltIn: true, Name: BriefName }) return await ReadBriefAsync(); // put together by code
         if (allowed.Decision != PolicyDecision.Allow)
@@ -141,6 +141,7 @@ public sealed partial class CommandCenter
         if (models.Count == 0) { if (!planned) Reply(missing); return false; }
         _skillRun?.Stop.Cancel();
         if (!planned) _claudeCts?.Cancel();
+        var quiet = _stop.Token;
         using var stop = new CancellationTokenSource();
         var run = _skillRun = new SkillRun(skill, planned, stop);
         if (!planned) { _claudeCts = stop; _askingLocal = false; State = MicState.Thinking; }
@@ -154,20 +155,20 @@ public sealed partial class CommandCenter
         {
             if (ReferenceEquals(_skillRun, run)) _skillRun = null;
             if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
-            if (!planned && State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
+            if (!planned && State == MicState.Thinking) State = Resting;
             Raise(nameof(RunningNow));
         }
         _history.SkillRun(skill.Name, planned, result);
         _ = RefreshSkillsAsync();
-        SkillEnded(run, result);
+        SkillEnded(run, result, quiet);
         return result.Outcome == SkillOutcome.Done;
     }
 
-    private void SkillEnded(SkillRun run, SkillResult result)
+    private void SkillEnded(SkillRun run, SkillResult result, CancellationToken quiet)
     {
         SkillHandled(run, result);
         if (run.Planned) _ = KeepOutputAsync(run.Skill, result);
-        else Reply(result.Text);
+        else Reply(result.Text, quiet);
         if (result.Model is not null)
             Log.Add(new LogEntry(Who.VoiceDash, $"{Capitalize(run.Skill.SpokenName)}, worded by {result.Model}" +
                 (run.Used.Count > 0 ? $", with {string.Join(", ", run.Used.Distinct())}." : ".") + (result.Model == "Claude" ? " What it found went to Claude." : " Nothing went to Claude."), spoken: false));
@@ -218,8 +219,8 @@ public sealed partial class CommandCenter
     private async Task<SkillToolResult> SkillToolAsync(SkillRun run, ActionTag action, CancellationToken ct)
     {
         if (!run.Skill.Tools.Contains(action.Action) || ActionPolicy.Of(action) is not { } kind) return new("This skill may not use that.", Ok: false);
-        var decision = ActionPolicy.Decide(new PolicyRequest(kind, CommandSource.Skill, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules,
-            Unattended: run.Planned, Untrusted: run.Untrusted));
+        var by = new Asker(CommandSource.Skill, Rules, FollowUp: false, run.Planned, run.Untrusted); // no skill starts without the wake word
+        var decision = ActionPolicy.Decide(new PolicyRequest(kind, by, Text: action.Action == "find_in_page" ? action.Target : null));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var result = new SkillToolResult("That didn't work.", Ok: false);
         try
@@ -255,7 +256,7 @@ public sealed partial class CommandCenter
                 return fact;
             }
             run.Asked.Add(action.Action);
-            var outcome = CarryOut(tool, action, modelSpeaks: true);
+            var outcome = await CarryOutAsync(tool, action, modelSpeaks: true);
             return new(outcome.Result, !outcome.IsError, Waited: waited);
         }
     }
@@ -325,7 +326,7 @@ public sealed partial class CommandCenter
         if (run.Planned) return new("Nobody is there to ask.", Ok: false);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var answer = new TaskCompletionSource<string?>();
-        State = MicState.Listening; // or the time to answer wouldn't begin
+        State = Resting; // or the time to answer wouldn't begin
         Ask(question, said => FollowUp.IsDone(said) || TextNormalizer.Normalize(said).Length == 0 ? null : () => answer.TrySetResult(said.Trim()), givenUp: () => answer.TrySetResult(null));
         var mine = _question;
         try
@@ -357,14 +358,14 @@ public sealed partial class CommandCenter
         finally
         {
             if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
-            if (State == MicState.Thinking) State = MicState.Listening;
+            if (State == MicState.Thinking) State = Resting;
         }
     }
 
     /// <summary>Has Claude write a skill, shows all of it, and saves it after a click. That click is also its approval.</summary>
     private async Task<bool> DraftSkillAsync(string wish, string? noReply, CancellationToken ct)
     {
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, CommandSource.Voice, Rules: Rules));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, By(CommandSource.Voice)));
         if (allowed.Decision == PolicyDecision.Block) { Reply(allowed.Reason); return false; }
         if (Privacy.Filter.Clean(wish).Found) { Reply(Privacy.SecretInQuestion); return false; }
         if (!Rules.Claude || !ClaudeConfigured) { Reply("I need Claude to write a skill, and it isn't set up."); return false; }
@@ -376,6 +377,7 @@ public sealed partial class CommandCenter
             for (int attempt = 0; ; attempt++)
             {
                 var reply = await claude.NextAsync(SkillDraft.SystemPrompt(), lines, [], ct);
+                ct.ThrowIfCancellationRequested();
                 lines.Add(new(true, reply));
                 try
                 {

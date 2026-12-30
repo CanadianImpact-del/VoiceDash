@@ -64,7 +64,9 @@ public class SecretFilterTests
 
     [Theory]
     [InlineData("The meeting is on 2026-12-27 at 14:30, or 12/27/2026.")]
-    [InlineData("Order number 1234567890123456 has shipped.")] // sixteen digits, but not a card's checksum
+    [InlineData("Order number 1234567890123456 has shipped.")] // no card starts with a 1
+    [InlineData("Order number 4111 1111 1111 1112 has shipped.")] // one could start like this, but its checksum is wrong
+    [InlineData("Order 5555-5555-5555-4445")]
     [InlineData("Order 112-4839201-5538291")]
     [InlineData("commit 43be2966478567951ae5c9979ad7b234185b5515")]
     [InlineData("Call 416-555-0199 or +1 (416) 555-0199.")]
@@ -114,6 +116,55 @@ public class SecretFilterTests
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Filter.Clean(text);
         Assert.True(clock.ElapsedMilliseconds < 5000, $"{clock.ElapsedMilliseconds} ms");
+    }
+
+    // Each of these took ever longer with more spaces: minutes, for a page that's nothing else.
+    [Theory]
+    [InlineData("password")]
+    [InlineData("password for")]
+    [InlineData("password for the garage is")]
+    [InlineData("pin")]
+    [InlineData("pin code for")]
+    [InlineData("login")]
+    [InlineData("login code from")]
+    [InlineData("one time")]
+    [InlineData("card security")]
+    public void Many_spaces_are_quick(string words)
+    {
+        foreach (var gap in new[] { " ", "\n", "\r\n", "\u00a0" })
+        {
+            var text = words + string.Concat(Enumerable.Repeat(gap, 60_000)) + "x";
+            // On a busy PC a test may get no turn for a second, which is the limit. Not three times in a row.
+            Assert.Contains(Enumerable.Range(0, 3), _ => !Filter.Clean(text).Kinds.Contains(SecretFilter.Unchecked));
+        }
+    }
+
+    [Theory]
+    [InlineData("my password_is_hunter22", "hunter22")]
+    [InlineData("the password_for_the garage_will_be_hunter22", "hunter22")]
+    [InlineData("my password_for__is_now_hunter22", "hunter22")]
+    [InlineData("my pin code_for_the bank_is_now_4821", "4821")]
+    [InlineData("my pin_for__is_4821", "4821")]
+    [InlineData("the one time_code_from_Google_is_482913", "482913")]
+    [InlineData("login_code_for__:_482913", "482913")]
+    [InlineData("the card_security_code_is_123", "123")]
+    public void More_spaces_hide_nothing(string text, string secret)
+    {
+        foreach (var gap in new[] { " ", "  ", " \t ", "\u00a0" }) Assert.DoesNotContain(secret, Filter.Clean(text.Replace("_", gap)).Text);
+    }
+
+    [Fact]
+    public void What_cant_be_checked_in_time_is_removed_whole()
+    {
+        var slow = "my text " + string.Concat(Enumerable.Repeat("a.", 1_000_000));
+        var result = Filter.Clean(slow);
+        Assert.True(result.Found);
+        Assert.Equal([SecretFilter.Unchecked], result.Kinds);
+        Assert.Equal($"[{SecretFilter.Unchecked} removed]", result.Text);
+        var prompt = PagePrompt.Build("what is it", "Chrome", "", new FetchedPage(new Uri("https://a.test/"), "T", slow), Filter, out var removed);
+        Assert.Equal([SecretFilter.Unchecked], removed); // so VoiceDash can say why it doesn't send it
+        Assert.DoesNotContain("my text", prompt);
+        Assert.Equal($"[{SecretFilter.Unchecked} removed]", LogCleaner.ForErrorLog(new string('“', 1_000_000), Filter));
     }
 
     [Fact]

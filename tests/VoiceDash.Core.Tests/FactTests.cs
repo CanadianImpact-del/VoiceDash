@@ -326,7 +326,7 @@ public class SourcePolicyTests
     public void Restricted_has_each_source_only_when_its_listed()
     {
         PolicyDecision Decide(PolicyRules rules, PolicyAction action, bool unattended = false) =>
-            ActionPolicy.Decide(new PolicyRequest(action, CommandSource.Skill, Rules: rules, Unattended: unattended)).Decision;
+            ActionPolicy.Decide(new PolicyRequest(action, Asking.By(CommandSource.Skill, rules, unattended: unattended))).Decision;
         var none = PolicyRules.From(new UserChoices { Profile = PolicyProfile.Restricted });
         var git = PolicyRules.From(new UserChoices(), new Listed("ReadGit"));
         var developer = PolicyRules.From(new UserChoices());

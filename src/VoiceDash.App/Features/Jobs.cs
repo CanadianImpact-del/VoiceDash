@@ -23,11 +23,13 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
         if (!host.ClaudeCodeAllowed) { host.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
         if (features.Window() is not null) { host.Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
 
+        var stop = host.Stop;
         string? file = null;
         if (Work.NeedsFile(wish))
         {
             try { file = await Task.Run(() => WorkStarter.Find(wish)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Looking for a file", ex); }
+            if (stop.IsCancellationRequested) return false;
             if (file is null)
             {
                 host.Reply("I couldn't tell which file you mean. I look on your desktop, in Documents, in Downloads and at the top of your D drive. Say part of its name, or open it and say “work on this spreadsheet”.");
@@ -43,6 +45,7 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
         try
         {
             var folder = await Task.Run(() => WorkStarter.Fill(wish, file, OwnersFolders.Work.Path));
+            if (stop.IsCancellationRequested) return false;
             var (ok, message) = features.StartWork(folder);
             if (ok)
             {

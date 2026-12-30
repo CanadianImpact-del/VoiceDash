@@ -1,16 +1,16 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
-using NAudio.Wave;
 using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
 /// <summary>
-/// Records the microphone and cuts it into phrases with Silero VAD (a small speech-detection model,
+/// Cuts the sound from the microphone into phrases with Silero VAD (a small speech-detection model,
 /// downloaded once, ~2 MB). Raises PhraseStarted while someone talks and PhraseEnded with the audio when
 /// they stop. What the words are, and whether they were meant for VoiceDash, is decided by the caller.
 /// </summary>
-public sealed class MicListener : IMicrophone
+/// <param name="input">Where the sound comes from.</param>
+public sealed class MicListener(MicInput input) : IMicrophone
 {
     private static readonly string ModelPath = Path.Combine(AppPaths.Folder, "models", "silero_vad.onnx");
     private const int Context = 64; // Silero v5 looks at the end of the previous frame too
@@ -21,7 +21,6 @@ public sealed class MicListener : IMicrophone
     private float[] _state = new float[2 * 128];
     private readonly float[] _context = new float[Context];
     private readonly List<short> _pending = new(SpeechSegmenter.FrameSamples * 2);
-    private WaveInEvent? _mic;
     private Thread? _testFeeder;
     private volatile bool _disposed;
     private bool _paused;
@@ -30,7 +29,10 @@ public sealed class MicListener : IMicrophone
     /// <summary>The phrase as a 16 kHz mono WAV.</summary>
     public event Action<byte[]>? PhraseEnded;
     public event Action<int>? Level;
-    public event Action<string>? Failed;
+    public event Action<string?>? Changed;
+
+    /// <summary>How likely it is that someone talks in a frame. Tests have their own, because the model is a download.</summary>
+    internal Func<short[], float>? Judge;
 
     public bool InSpeech { get { lock (_lock) return _segmenter.InSpeech; } }
 
@@ -50,8 +52,12 @@ public sealed class MicListener : IMicrophone
     /// <summary>Downloads the VAD model if needed and starts the microphone.</summary>
     public async Task StartAsync()
     {
-        await LocalFiles.EnsureAsync(ModelPath, Downloads.SpeechDetection, null);
-        _vad = new InferenceSession(ModelPath, new SessionOptions { InterOpNumThreads = 1, IntraOpNumThreads = 1 });
+        if (Judge is null)
+        {
+            await LocalFiles.EnsureAsync(ModelPath, Downloads.SpeechDetection, null);
+            _vad = new InferenceSession(ModelPath, new SessionOptions { InterOpNumThreads = 1, IntraOpNumThreads = 1 });
+            Judge = SpeechProbability;
+        }
 
         // For testing without a microphone: VOICEDASH_TEST_WAV=<file> plays that recording at real speed.
         var testWav = Environment.GetEnvironmentVariable("VOICEDASH_TEST_WAV");
@@ -60,21 +66,17 @@ public sealed class MicListener : IMicrophone
             var samples = WavAudio.ToWhisperFormat(File.ReadAllBytes(testWav), 0);
             _testFeeder = new Thread(() => FeedTestRecording(samples)) { IsBackground = true, Name = "Test recording" };
             _testFeeder.Start();
+            Changed?.Invoke("a recording");
             return;
         }
 
-        try
+        input.Sound += OnAudio;
+        input.Changed += name =>
         {
-            _mic = new WaveInEvent { WaveFormat = new WaveFormat(SpeechSegmenter.SampleRate, 16, 1), BufferMilliseconds = 32, NumberOfBuffers = 4 };
-            _mic.DataAvailable += (_, e) => OnAudio(e.Buffer, e.BytesRecorded);
-            _mic.RecordingStopped += (_, e) => { if (e.Exception is not null && !_disposed) Failed?.Invoke("The microphone stopped working. Check it's plugged in, then restart VoiceDash."); };
-            _mic.StartRecording();
-        }
-        catch (NAudio.MmException ex)
-        {
-            AppPaths.LogError("Starting the microphone", ex);
-            Failed?.Invoke("No microphone found. Plug one in, then reopen VoiceDash. You can still type commands.");
-        }
+            lock (_lock) ResetLocked(); // the rest of a phrase that was cut off never comes
+            Changed?.Invoke(name);
+        };
+        input.Start();
     }
 
     private void FeedTestRecording(byte[] wav)
@@ -96,7 +98,7 @@ public sealed class MicListener : IMicrophone
 
     private void OnAudio(byte[] buffer, int count)
     {
-        if (_disposed || _vad is null) return;
+        if (_disposed) return;
         int peak = 0;
         for (int i = 0; i + 1 < count; i += 2)
         {
@@ -115,7 +117,7 @@ public sealed class MicListener : IMicrophone
             {
                 var frame = _pending.GetRange(0, SpeechSegmenter.FrameSamples).ToArray();
                 _pending.RemoveRange(0, SpeechSegmenter.FrameSamples);
-                var e = _segmenter.Push(frame, SpeechProbability(frame));
+                var e = _segmenter.Push(frame, Judge!(frame));
                 if (e == SegmentEvent.Started) ev = SegmentEvent.Started;
                 if (e == SegmentEvent.Ended) { ev = SegmentEvent.Ended; phrase = SpeechSegmenter.ToWav(_segmenter.LastPhrase); }
             }
@@ -158,8 +160,7 @@ public sealed class MicListener : IMicrophone
     public void Dispose()
     {
         _disposed = true;
-        try { _mic?.StopRecording(); } catch (NAudio.MmException) { }
-        _mic?.Dispose();
+        input.Dispose();
         _vad?.Dispose();
     }
 }

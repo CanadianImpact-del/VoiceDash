@@ -33,7 +33,8 @@ public interface IMicrophone : IDisposable
     event Action? PhraseStarted;
     event Action<byte[]>? PhraseEnded;
     event Action<int>? Level;
-    event Action<string>? Failed;
+    /// <summary>The microphone that sound comes from, from now on. Null when there's none, until there is one again.</summary>
+    event Action<string?>? Changed;
     bool InSpeech { get; }
     bool Paused { get; set; }
     byte[]? CurrentPhrase();
@@ -58,7 +59,7 @@ public interface IClaude
     bool IsConfigured { get; }
     void Configure(string? apiKey);
     void Reset();
-    Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool, Action<string> onText, Action<string> onSentence,
+    Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false);
     /// <summary>A session of its own for a skill: no tools, nothing of other conversations, and nothing kept.</summary>
     /// <param name="longReply">A reply may be a whole file, and take minutes.</param>
@@ -125,11 +126,11 @@ public interface IFeatures
 {
     string? SourceFolder();
     Desktop.AppWindow? Window();
-    (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved);
+    (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved);
     (bool Ok, string Message) Start(string feature, string spoken);
     (bool Ok, string Message) PrepareUpdate();
     /// <summary>Makes a project folder for a website and opens Claude Code there, to interview the owner.</summary>
-    Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder);
+    Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder, CancellationToken stop);
     /// <summary>Opens Claude Code in a folder that has the job in it.</summary>
     (bool Ok, string Message) StartWork(string folder);
 }
@@ -138,7 +139,7 @@ public interface IFeatures
 public sealed class AppServices
 {
     public Func<ISpeaker> Speaker { get; init; } = () => new Speaker();
-    public Func<IMicrophone> Microphone { get; init; } = () => new MicListener();
+    public Func<IMicrophone> Microphone { get; init; } = () => new MicListener(new MicInput());
     public ITranscriber Transcriber { get; init; } = new WhisperTranscriber();
     public IClaude ClaudeByKey { get; init; } = new ClaudeAssistant();
     public IClaude ClaudeCode { get; init; } = new ClaudeCodeAssistant();
@@ -213,9 +214,9 @@ public sealed class RealFeatures : IFeatures
 {
     public string? SourceFolder() => FeatureBuilder.SourceFolder();
     public Desktop.AppWindow? Window() => FeatureBuilder.Window();
-    public (bool Ok, string Message) Drive(string what, string? text, CommandSource source, bool approved) => FeatureBuilder.Drive(what, text, source, approved);
+    public (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved) => FeatureBuilder.Drive(what, text, by, approved);
     public (bool Ok, string Message) Start(string feature, string spoken) => FeatureBuilder.Start(feature, spoken);
     public (bool Ok, string Message) PrepareUpdate() => FeatureBuilder.PrepareUpdate();
-    public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder) => WebsitePlanner.StartAsync(wish, about, folder);
+    public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder, CancellationToken stop) => WebsitePlanner.StartAsync(wish, about, folder, stop);
     public (bool Ok, string Message) StartWork(string folder) => WorkStarter.Start(folder);
 }

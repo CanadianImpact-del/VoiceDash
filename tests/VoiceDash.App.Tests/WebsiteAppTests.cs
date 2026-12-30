@@ -119,7 +119,7 @@ public class WebsiteAppTests
         var root = Directory.CreateTempSubdirectory("voicedash-tests").FullName;
         try
         {
-            Assert.False(await WebsitePlanner.GetHelperAsync((_, _, _, _) => throw new System.Net.Http.HttpRequestException("offline")));
+            Assert.False(await WebsitePlanner.GetHelperAsync((_, _, _, _) => throw new System.Net.Http.HttpRequestException("offline"), CancellationToken.None));
             var folder = WebsitePlanner.Fill("plan a website for my bakery", "my bakery", root, helper: false);
             Assert.Equal(Path.Combine(root, "my-bakery"), folder);
             Assert.Equal(["DESIGN.md", "REQUEST.md"], Directory.GetFiles(folder).Select(Path.GetFileName).Order());

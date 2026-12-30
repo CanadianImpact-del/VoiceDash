@@ -47,6 +47,7 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(CommandCenter.Draft)) ShowDraft(center.Draft);
             if (e.PropertyName == nameof(CommandCenter.State)) UpdateCore();
+            if (e.PropertyName == nameof(CommandCenter.Muted)) UpdateMuteIcon(); // the tray menu and the hotkey change it too
         };
 
         SystemPanel.DataContext = _stats;
@@ -181,13 +182,8 @@ public partial class MainWindow : Window
     }
     private void Talk_Click(object sender, RoutedEventArgs e) => _center.PushToTalk();
     private void Downloads_Click(object sender, RoutedEventArgs e) => _center.HandleTyped("open my downloads");
-    private void Stop_Click(object sender, RoutedEventArgs e) { _center.EmergencyStop(); UpdateMuteIcon(); }
-
-    private void Resume_Click(object sender, RoutedEventArgs e)
-    {
-        if (_center.Muted) _center.ToggleMute();
-        UpdateMuteIcon();
-    }
+    private void Stop_Click(object sender, RoutedEventArgs e) => _center.EmergencyStop();
+    private void Resume_Click(object sender, RoutedEventArgs e) { if (_center.Muted) _center.ToggleMute(); }
 
     public void RefreshHints()
     {
@@ -278,11 +274,7 @@ public partial class MainWindow : Window
 
     private void NewConversation_Click(object sender, RoutedEventArgs e) => _center.HandleTyped("new conversation");
 
-    private void Mute_Click(object sender, RoutedEventArgs e)
-    {
-        _center.ToggleMute();
-        UpdateMuteIcon();
-    }
+    private void Mute_Click(object sender, RoutedEventArgs e) => _center.ToggleMute();
 
     private void UpdateMuteIcon()
     {

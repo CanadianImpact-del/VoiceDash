@@ -19,9 +19,13 @@ account or a virtual machine keeps your own VoiceDash out of it.
 - [ ] First start: the notice comes first, and nothing is heard before you accept.
 - [ ] Wake word and a command from across the room; two phrases in a row; a phrase with a long pause.
 - [ ] MIC ON sign and red dot come and go with mute, Ctrl + Alt + Space, and the wake word setting.
-- [ ] Unplug the microphone while it listens, and plug it back in. Change the default microphone.
+- [ ] Unplug the microphone while it listens. The MIC ON sign goes off and the screen says so, and still does after a typed
+      question. Plugged back in, it hears you by itself. Try it with a wireless one too, which takes a few seconds.
+- [ ] Choose another microphone in Windows: it goes along, and says which one it uses now.
 - [ ] VoiceDash doesn't answer its own voice, with loudspeakers on.
-- [ ] Without any microphone: it says so, and typing works.
+- [ ] With the other sound devices turned off in Windows: unplug the headset in the middle of an answer. It listens again at
+      once, or says that the microphone is gone. Plugged in again, it speaks.
+- [ ] Started without any microphone: it says so, and typing works. Plug one in: it hears you.
 
 ### Approvals and typing
 
@@ -39,6 +43,8 @@ The tests use a stand-in for Claude. A few minutes with the real one show what t
 - [ ] "What did I just ask you?" is answered from the conversation.
 - [ ] "Build me a sample website for a bakery", after talking about it: a card, and nothing before the click.
 - [ ] A question about today's news is answered, or it says that it can't know.
+- [ ] Emergency stop in the middle of a long answer, and right after "summarize this page": it's silent at once and stays silent.
+      Right after "open Notepad and type hello": Notepad may open, but nothing is typed.
 - [ ] With the internet off: it says so in a sentence, and commands still work.
 
 ### Graphics card
@@ -62,7 +68,7 @@ The tests use a stand-in for Claude. A few minutes with the real one show what t
 - [ ] Uninstalling removes the program, its shortcut and its start with Windows, and leaves `%AppData%\VoiceDash`.
 
 An update can also be tried before publishing: put the packages of both versions and their `releases.win.json` in a folder,
-and start the installed copy with `VOICEDASH_DATA` (an empty folder) and `VOICEDASH_UPDATES` (that folder) set. Build with
+and start the installed copy with `VOICEDASH_DATA` (the full path of an empty folder) and `VOICEDASH_UPDATES` (that folder) set. Build with
 `-PackageId VoiceDashInstallTest` to keep it apart from a real installation.
 
 ## The release

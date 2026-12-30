@@ -9,59 +9,59 @@ public static partial class PageText
 {
     public const int MaxChars = 40_000;
 
-    [GeneratedRegex(@"<(script|style|noscript|svg|template|iframe|nav|footer|header|aside|form|button|select)\b[^>]*>.*?</\1\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 3000)]
-    private static partial Regex Junk();
-    [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline)]
-    private static partial Regex Comment();
-    [GeneratedRegex(@"<title\b[^>]*>(.*?)</title\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
-    private static partial Regex Title();
-    [GeneratedRegex(@"<meta\b[^>]*(?:name|property)\s*=\s*[""'](?:description|og:description)[""'][^>]*>", RegexOptions.IgnoreCase)]
-    private static partial Regex MetaDescription();
-    [GeneratedRegex(@"content\s*=\s*(?:""([^""]*)""|'([^']*)')", RegexOptions.IgnoreCase)]
-    private static partial Regex Content();
-    [GeneratedRegex(@"<(main|article)\b[^>]*>(.*)</\1\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 3000)]
-    private static partial Regex MainPart();
-    [GeneratedRegex(@"<\s*(?:br|/p|/div|/li|/h[1-6]|/tr|/section|/article|/blockquote|/pre|/dd|/dt)\b[^>]*>", RegexOptions.IgnoreCase)]
-    private static partial Regex LineBreak();
-    [GeneratedRegex(@"<\s*li\b[^>]*>", RegexOptions.IgnoreCase)]
-    private static partial Regex ListItem();
-    [GeneratedRegex(@"<[^>]+>")]
-    private static partial Regex Tag();
+    private const int MaxTitle = 1000; // also of the description
+
+    private static readonly string[] Junk = ["noscript", "svg", "template", "iframe", "nav", "footer", "header", "aside", "form", "button", "select"];
+    private static readonly HashSet<string> LineEnds =
+        ["br", "/p", "/div", "/li", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6", "/tr", "/section", "/article", "/blockquote", "/pre", "/dd", "/dt"];
+
     [GeneratedRegex(@"[ \t\f\v\u00a0]+")]
     private static partial Regex Spaces();
-    [GeneratedRegex(@"\n\s*\n+")]
-    private static partial Regex BlankLines();
 
     public static (string Title, string Text) Extract(string html)
     {
-        var title = Clean(Title().Match(html) is { Success: true } t ? t.Groups[1].Value : "");
-        var description = "";
-        if (MetaDescription().Match(html) is { Success: true } meta && Content().Match(meta.Value) is { Success: true } c)
-            description = Clean(c.Groups[1].Success ? c.Groups[1].Value : c.Groups[2].Value);
+        string title = "", description = "";
+        var written = new StringBuilder();
+        var main = new Dictionary<string, (int From, int To)>(); // the first <main> and <article>, each up to where the last one ends
+        for (var page = new HtmlReader(html, Junk); page.Next();)
+        {
+            if (page.Tag == "/title" && title.Length == 0) title = HtmlReader.Words(Short(page.Text));
+            else written.Append(page.Text);
 
-        var body = Comment().Replace(html, " ");
-        body = Junk().Replace(body, " ");
+            if (page.Tag == "meta" && description.Length == 0)
+            {
+                var meta = page.Attributes();
+                if (new[] { "name", "property" }.Any(a => meta.GetValueOrDefault(a, "").ToLowerInvariant() is "description" or "og:description"))
+                    description = HtmlReader.Words(Short(meta.GetValueOrDefault("content", "")));
+            }
+            else if (page.Tag is "main" or "article") main.TryAdd("/" + page.Tag, (written.Length, 0));
+            else if (main.TryGetValue(page.Tag, out var part)) main[page.Tag] = part with { To = written.Length };
+
+            written.Append(LineEnds.Contains(page.Tag) ? "\n" : page.Tag == "li" ? "\n• " : " ");
+        }
+
+        var all = written.ToString();
         // The article itself when the page marks it, unless that leaves hardly anything.
-        if (MainPart().Match(body) is { Success: true } main && Tag().Replace(main.Groups[2].Value, "").Trim().Length > 200)
-            body = main.Groups[2].Value;
-
-        body = LineBreak().Replace(body, "\n");
-        body = ListItem().Replace(body, "\n• ");
-        body = Tag().Replace(body, " ");
-        body = WebUtility.HtmlDecode(body);
-        body = Spaces().Replace(body, " ");
-        var lines = body.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l != "•");
-        body = BlankLines().Replace(string.Join("\n", lines), "\n").Trim();
-
-        var text = new StringBuilder();
-        if (description.Length > 0 && !body.Contains(description, StringComparison.Ordinal)) text.Append(description).Append('\n');
-        text.Append(body);
-        var result = text.ToString();
-        if (result.Length > MaxChars) result = result[..MaxChars] + "\n[The page goes on; this is the first part.]";
-        return (title, result);
+        var text = main.Values.Where(p => p.To > 0).OrderBy(p => p.From).Select(p => Lines(all[p.From..p.To])).FirstOrDefault(t => t.Length > 200) ?? Lines(all);
+        if (description.Length > 0 && !text.Contains(description, StringComparison.Ordinal)) text = $"{description}\n{text}";
+        return (title, text.Length > MaxChars ? text[..MaxChars] + "\n[The page goes on; this is the first part.]" : text);
     }
 
-    private static string Clean(string s) => Spaces().Replace(WebUtility.HtmlDecode(Tag().Replace(s, " ")).Replace('\n', ' '), " ").Trim();
+    private static string Short(ReadOnlySpan<char> text) => text[..Math.Min(text.Length, MaxTitle)].ToString();
+
+    /// <summary>The lines with something in them, up to the longest text that's used.</summary>
+    private static string Lines(string written)
+    {
+        var text = new StringBuilder();
+        var decoded = WebUtility.HtmlDecode(written);
+        foreach (var range in decoded.AsSpan().Split('\n'))
+        {
+            var line = Spaces().Replace(decoded[range], " ").Trim();
+            if (line.Length > 0 && line != "•") text.Append(text.Length > 0 ? "\n" : "").Append(line);
+            if (text.Length > MaxChars) break;
+        }
+        return text.ToString();
+    }
 
     // Only Edge puts the profile name in the title ("- Personal - Microsoft Edge").
     [GeneratedRegex(@"^(.*?)(?: and \d+ more pages?)?(?: - [^-]{1,40} - Microsoft\W*Edge| - Microsoft\W*Edge| - Google Chrome| - Mozilla Firefox| - Brave| - Opera| - Vivaldi)$")]

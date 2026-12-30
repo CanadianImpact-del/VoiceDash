@@ -25,8 +25,8 @@ public class PolicyRulesTests
     };
 
     private static PolicyDecision Decide(PolicyRules rules, PolicyAction action, CommandSource source = CommandSource.Voice, string? app = null, string? site = null, string? text = null) =>
-        ActionPolicy.Decide(new PolicyRequest(action, source, new WindowInfo(1, "notepad", "Notepad", "x"), new FieldInfo(FieldKind.Text), text, "tab",
-            Rules: rules, App: app, Site: site is null ? null : new Uri(site))).Decision;
+        ActionPolicy.Decide(new PolicyRequest(action, Asking.By(source, rules), new WindowInfo(1, "notepad", "Notepad", "x"), new FieldInfo(FieldKind.Text), text, "tab",
+            App: app, Site: site is null ? null : new Uri(site))).Decision;
 
     [Fact]
     public void Without_a_policy_the_user_decides()

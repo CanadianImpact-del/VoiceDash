@@ -34,12 +34,14 @@ public interface IPageTarget
 }
 
 /// <summary>Finds what the user means on a page, asks the policy about it by its real name, and clicks it.</summary>
-public sealed class PageClicker(IPageTarget target, Func<PolicyRules?>? rules = null)
+public sealed class PageClicker(IPageTarget target)
 {
     private static readonly string[] Ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
 
     /// <summary>One click, which may first need the user's approval. Call the result again with the approved window.</summary>
-    public Func<WindowInfo?, StepResult> Prepare(VoiceCommand what, CommandSource source)
+    /// <param name="by">Asked again for each step, because the rules may have changed by then.</param>
+    /// <param name="stop">Emergency stop. It counts until the moment before the click.</param>
+    public Func<WindowInfo?, StepResult> Prepare(VoiceCommand what, Func<Asker> by, CancellationToken stop = default)
     {
         (PageItem Item, Uri Address)? asked = null;
         return approvedFor =>
@@ -55,13 +57,14 @@ public sealed class PageClicker(IPageTarget target, Func<PolicyRules?>? rules = 
                 return new(StepStatus.Refused, "The page changed in the meantime, so I didn't click.");
             if (item is null) return new(StepStatus.Failed, problem);
 
-            var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ClickPage, source, page.Window, Text: item.IsTitle ? null : item.Name, Rules: rules?.Invoke()));
+            var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ClickPage, by(), page.Window, Text: item.IsTitle ? "" : item.Name));
             if (decision.Decision == PolicyDecision.Block) return new(StepStatus.Refused, decision.Reason);
             if (decision.Decision != PolicyDecision.Allow && approvedFor is null)
             {
                 asked = (item, page.Address);
                 return new(StepStatus.NeedsClick, $"Click “{Short(item.Name)}” on {PageRules.SiteName(page.Address)}. {decision.Reason}", page.Window, Action: PolicyAction.ClickPage);
             }
+            stop.ThrowIfCancellationRequested(); // reading the page took a moment
             return target.Click(page, item) ? new(StepStatus.Done, $"Clicked “{Short(item.Name)}”.") : new(StepStatus.Failed, $"I found “{Short(item.Name)}”, but clicking it didn't work.");
         };
     }

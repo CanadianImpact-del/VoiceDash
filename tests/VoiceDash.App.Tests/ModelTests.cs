@@ -226,7 +226,7 @@ public class ModelTests
     private static async Task<string> Ask(IClaude claude, string question, Func<ActionTag, ToolOutcome>? tool = null, bool oneOff = false, CancellationToken ct = default)
     {
         var said = new StringBuilder();
-        await claude.AskAsync(question, Apps, tool ?? (_ => new ToolOutcome("ok")), t => said.Append(t), _ => { }, ct, oneOff: oneOff);
+        await claude.AskAsync(question, Apps, a => Task.FromResult(tool?.Invoke(a) ?? new ToolOutcome("ok")), t => said.Append(t), _ => { }, ct, oneOff: oneOff);
         return said.ToString();
     }
 
@@ -341,7 +341,7 @@ public class ModelTests
         using var claude = new ClaudeCodeAssistant(FakeExe);
         var spoken = new List<string>();
         var shown = "";
-        await claude.AskAsync("PIECES", [], a => new ToolOutcome("ok"), t => shown += t, s => { if (s.StartsWith("First")) Assert.DoesNotContain("Last", shown); spoken.Add(s); }, default);
+        await claude.AskAsync("PIECES", [], _ => Task.FromResult(new ToolOutcome("ok")), t => shown += t, s => { if (s.StartsWith("First")) Assert.DoesNotContain("Last", shown); spoken.Add(s); }, default);
         Assert.Equal(["First sentence.", "Second one [1].", "Last."], spoken);
         Assert.DoesNotContain("[[", shown);
     }

@@ -27,34 +27,36 @@ public sealed record StepResult(StepStatus Status, string Message, WindowInfo? W
 /// Types and presses keys one step at a time. Each step asks the policy when it runs, about the window and box that
 /// have the keyboard at that moment, because an earlier step may have changed them.
 /// </summary>
-public sealed class GuardedKeyboard(IKeyboardTarget target, Func<PolicyProfile>? profile = null)
+public sealed class GuardedKeyboard(IKeyboardTarget target)
 {
     public static readonly IReadOnlyList<string> Keys =
         ["enter", "tab", "escape", "backspace", "space", "delete", "up", "down", "left", "right"];
 
     /// <param name="approvedFor">The window the user clicked Approve for, from an earlier NeedsClick.</param>
-    public StepResult Type(string text, CommandSource source, WindowInfo? approvedFor = null) =>
-        Step(PolicyAction.TypeText, source, text, null, approvedFor, w => $"Type “{text}” in {w.DisplayName}.", $"Typed “{text}”.");
+    /// <param name="stop">Emergency stop. It counts until the moment before the first key.</param>
+    public StepResult Type(string text, Asker by, WindowInfo? approvedFor = null, CancellationToken stop = default) =>
+        Step(PolicyAction.TypeText, by, text, null, approvedFor, stop, w => $"Type “{text}” in {w.DisplayName}.", $"Typed “{text}”.");
 
-    public StepResult Press(string key, CommandSource source, WindowInfo? approvedFor = null)
+    public StepResult Press(string key, Asker by, WindowInfo? approvedFor = null, CancellationToken stop = default)
     {
         if (!Keys.Contains(key)) return new(StepStatus.Failed, $"I don't know the {key} key.");
         var name = char.ToUpperInvariant(key[0]) + key[1..];
-        return Step(key == "enter" ? PolicyAction.PressEnter : PolicyAction.PressKey, source, null, key, approvedFor,
+        return Step(key == "enter" ? PolicyAction.PressEnter : PolicyAction.PressKey, by, null, key, approvedFor, stop,
             w => $"Press {name} in {w.DisplayName}.", $"Pressed {name}.");
     }
 
-    private StepResult Step(PolicyAction action, CommandSource source, string? text, string? key, WindowInfo? approvedFor,
+    private StepResult Step(PolicyAction action, Asker by, string? text, string? key, WindowInfo? approvedFor, CancellationToken stop,
         Func<WindowInfo, string> describe, string done)
     {
         PolicyResult Ask(WindowInfo? window, FieldInfo? field) =>
-            ActionPolicy.Decide(new PolicyRequest(action, source, window, field, text, key, profile?.Invoke() ?? PolicyProfile.Developer));
+            ActionPolicy.Decide(new PolicyRequest(action, by, window, field, text, key));
         static StepResult Refuse(PolicyResult why) => new(StepStatus.Refused, why.Reason, Secret: why.Secret);
 
         var window = approvedFor ?? target.Top();
         if (window is null) return new(StepStatus.Failed, "I don't see a window to type in.");
         // Before switching to it: a window that's never typed into doesn't need to come forward.
         if (Ask(window, null) is { Decision: PolicyDecision.Block } blocked) return Refuse(blocked);
+        stop.ThrowIfCancellationRequested();
         if (!target.Focus(window)) return new(StepStatus.Failed, $"Windows wouldn't let me switch to {window.DisplayName}. Click it and try again.");
 
         var field = target.Field();
@@ -68,6 +70,7 @@ public sealed class GuardedKeyboard(IKeyboardTarget target, Func<PolicyProfile>?
         if (decision.Decision != PolicyDecision.Allow && approvedFor is null)
             return new(StepStatus.NeedsClick, $"{describe(now)} {decision.Reason}", now, Action: action);
 
+        stop.ThrowIfCancellationRequested(); // getting to the window and looking at its box took a moment
         if (text is not null) target.Type(now, text);
         else target.Press(now, key!);
         return new(StepStatus.Done, done);

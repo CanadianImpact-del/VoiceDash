@@ -12,8 +12,8 @@ public sealed class TokenCounter
 {
     private static readonly TimeSpan ScanEvery = TimeSpan.FromMinutes(1);
     private static string StorePath => Path.Combine(AppPaths.Folder, "token-usage.json");
-    private static string ProjectsFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
+    private static string ProjectsFolder => // a test never reads the owner's
+        Path.Combine(AppPaths.Override ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
 
     private sealed class Stored
     {

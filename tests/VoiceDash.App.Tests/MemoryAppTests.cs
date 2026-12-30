@@ -91,6 +91,20 @@ public class MemoryAppTests
         await rig.Until(() => rig.Code.Asked.Count == 3, "a third");
     });
 
+    /// <summary>Anybody in the room may have said it.</summary>
+    [Fact]
+    public void A_question_without_the_wake_word_gets_no_notes() => Run(async rig =>
+    {
+        await rig.Type("remember that my dentist is on Queen Street");
+        await rig.Until(() => Raw.Length == 1, "the note");
+        await rig.Say("Dwayne, what time is it?");
+        await rig.Spoken();
+        await rig.Say("how do I get to my dentist by bus?");
+        await rig.Until(() => rig.Code.Asked.Count == 1, "the question");
+        Assert.DoesNotContain("Queen Street", rig.Code.Asked[0].Question);
+        Assert.DoesNotContain(rig.Texts, t => t.StartsWith("Sent to Claude with your question"));
+    });
+
     [Fact]
     public void The_local_model_answers_from_notes_that_stay_here() => Run(async rig =>
     {

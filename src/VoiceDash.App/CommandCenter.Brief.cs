@@ -85,7 +85,7 @@ public sealed partial class CommandCenter
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
             async Task<Fact<T>> From<T>(PolicyAction source, Func<Task<Fact<T>>> ask) where T : class
             {
-                if (ActionPolicy.Decide(new PolicyRequest(source, CommandSource.Skill, Rules: Rules, Unattended: true)) is { Decision: not PolicyDecision.Allow } no) return Fact<T>.Off(no.Reason);
+                if (ActionPolicy.Decide(new PolicyRequest(source, ByItself)) is { Decision: not PolicyDecision.Allow } no) return Fact<T>.Off(no.Reason);
                 try { return await ask(); }
                 catch (Exception ex) { if (ex is not OperationCanceledException) AppPaths.LogError($"Brief: {source}", ex); return new(FactStatus.CouldNotCheck, null); }
             }
@@ -95,7 +95,7 @@ public sealed partial class CommandCenter
             var hub = From(PolicyAction.ReadGitHub, () => _settings.ProjectFolders.Count == 0 ? Task.FromResult(Fact<GitHubStatus>.Off("No project folders are chosen in Settings.")) : _gitHub.StatusAsync(_settings.ProjectFolders, "", limit.Token));
             var git = From(PolicyAction.ReadGit, () => GitAsync("last working day", limit.Token));
             var folder = _memory.Folder;
-            var notes = MayReadMemory ? await Task.Run(() => Brief.FromMemory(folder.Notes().Where(n => !Privacy.Filter.Clean(n.Text).Found), Today)) : [];
+            var notes = MayRead(PolicyAction.ReadMemory, ByItself) ? await Task.Run(() => Brief.FromMemory(folder.Notes().Where(n => !Privacy.Filter.Clean(n.Text).Found), Today)) : [];
             var due = _alarms.Of(AlarmKind.Reminder).Where(a => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.Due, _services.Clock.LocalTimeZone).DateTime) == Today)
                 .Select(a => $"{a.Text}, at {TimeZoneInfo.ConvertTime(a.Due, _services.Clock.LocalTimeZone).ToString("h:mm tt", CultureInfo.InvariantCulture)}");
             var brief = Brief.Build(new(Today, Now, await calendar, await weather, await hub, await git, [.. due, .. notes], await news));
@@ -138,7 +138,7 @@ public sealed partial class CommandCenter
         _answering = false;
         Ask(ready + " Shall I read it?", said => TextNormalizer.Normalize(said) is "skip" or "skip it" or "not now" or "later" ? () => Reply("Okay.") : _parser.Parse(said).Kind switch
         {
-            CommandKind.Confirm => () => _ = ReadBriefAsync(),
+            CommandKind.Confirm => () => Unwaited(ReadBriefAsync()),
             CommandKind.Deny => () => Reply("Okay."),
             _ => null,
         }, buttons: true);
@@ -151,8 +151,8 @@ public sealed partial class CommandCenter
         if (TodaysBrief is not { } brief || Now - brief.At > Stale || brief.NotChecked.Count > 0 && Now - brief.At > TimeSpan.FromMinutes(1))
         {
             State = MicState.Thinking;
-            try { brief = await PrepareBriefAsync(); }
-            finally { if (State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening; }
+            try { brief = await UnlessStopped(PrepareBriefAsync()); }
+            finally { if (State == MicState.Thinking) State = Resting; }
         }
         _readingBrief = true;
         Reply(brief.Spoken);

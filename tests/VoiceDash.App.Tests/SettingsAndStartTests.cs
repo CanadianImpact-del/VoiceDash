@@ -294,6 +294,55 @@ public class SettingsAndStartTests
         Assert.False(LocalFiles.IsGood(path, item)); // still not used
     }
 
+    [Theory]
+    [InlineData("data")]
+    [InlineData("C:data")]
+    [InlineData(@"\data")]
+    [InlineData("/c/temp/data")] // as Git Bash writes it
+    [InlineData("")]
+    [InlineData(" ")]
+    public void A_test_folder_must_be_a_full_path(string value) =>
+        Assert.Contains($"VOICEDASH_DATA is “{value}”", Assert.Throws<InvalidOperationException>(() => AppPaths.TestFolder(value)).Message);
+
+    [Fact]
+    public void A_full_path_is_used_and_without_one_its_the_usual_folder()
+    {
+        Assert.Equal(@"C:\Temp\data", AppPaths.TestFolder(@"C:\Temp\x\..\data"));
+        Assert.Null(AppPaths.TestFolder(null));
+    }
+
+    /// <summary>The real program with a wrong folder: says so and ends.</summary>
+    [Fact]
+    public async Task A_wrong_test_folder_stops_the_start()
+    {
+        // If this ever breaks, the program goes for the data of whoever runs the tests. Then it has to find that theirs is running already, and end.
+        using var running = new Mutex(false, App.RunningName);
+        using var app = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "VoiceDash.exe")) { UseShellExecute = false, Environment = { ["VOICEDASH_DATA"] = "data" } })!;
+        try
+        {
+            await Task.Run(() =>
+            {
+                var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, app.Id);
+                AutomationElement? message = null;
+                for (int i = 0; i < 100 && message is null; i++)
+                {
+                    Assert.False(app.HasExited, "It ended without a word.");
+                    message = AutomationElement.RootElement.FindFirst(TreeScope.Children, mine);
+                    Thread.Sleep(100);
+                }
+                Assert.Contains(message!.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>(), e => e.Current.Name.Contains("VOICEDASH_DATA is “data”"));
+                ((WindowPattern)message.GetCurrentPattern(WindowPattern.Pattern)).Close();
+            });
+            Assert.True(app.WaitForExit(15000), "It didn't end.");
+            Assert.Equal(2, app.ExitCode);
+        }
+        finally
+        {
+            if (!app.HasExited) app.Kill();
+            app.WaitForExit();
+        }
+    }
+
     /// <summary>The real program, with a data folder of its own: opens, shows Settings, and ends when its window is closed.</summary>
     [Fact]
     public async Task The_app_opens_shows_settings_and_exits()
@@ -305,13 +354,14 @@ public class SettingsAndStartTests
         try
         {
             var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, app.Id);
-            AutomationElement Wait(string name, AutomationElement? inside = null)
+            AutomationElement Wait(string name, AutomationElement? inside = null, AutomationPattern? can = null)
             {
                 var named = new AndCondition(mine, new PropertyCondition(AutomationElement.NameProperty, name));
                 for (int i = 0; i < 150; i++)
                 {
                     Assert.False(app.HasExited, "It ended by itself.");
-                    if ((inside ?? AutomationElement.RootElement).FindFirst(TreeScope.Descendants, named) is { } found) return found;
+                    if ((inside ?? AutomationElement.RootElement).FindAll(TreeScope.Descendants, named).Cast<AutomationElement>()
+                        .FirstOrDefault(e => can is null || e.TryGetCurrentPattern(can, out _)) is { } found) return found;
                     Thread.Sleep(200);
                 }
                 throw new TimeoutException($"No “{name}” on screen.");
@@ -322,8 +372,7 @@ public class SettingsAndStartTests
             {
                 Press(Wait("Not now, I'll type")); // the notice; the microphone stays off
                 Wait("Microphone off");
-                ((SelectionItemPattern)AutomationElement.RootElement.FindAll(TreeScope.Descendants, new AndCondition(mine, new PropertyCondition(AutomationElement.NameProperty, "Settings")))
-                    .Cast<AutomationElement>().First(e => e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out _)).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+                ((SelectionItemPattern)Wait("Settings", can: SelectionItemPattern.Pattern).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
                 var settings = Wait("VoiceDash settings");
                 Wait("Delete my data…", settings);
                 Press(Wait("Cancel", settings));

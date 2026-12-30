@@ -15,13 +15,15 @@ public sealed class DownloadTests : IDisposable
 
     public void Dispose() => TempFiles.DeleteFolder(_folder);
 
-    private sealed class Server(Func<Uri, HttpResponseMessage> answer) : HttpMessageHandler
+    /// <summary>Without an answer it stays silent.</summary>
+    private sealed class Server(Func<Uri, HttpResponseMessage>? answer) : HttpMessageHandler
     {
         public List<Uri> Asked = [];
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Asked.Add(request.RequestUri!);
-            return Task.FromResult(answer(request.RequestUri!));
+            if (answer is null) await Task.Delay(Timeout.Infinite, ct);
+            return answer!(request.RequestUri!);
         }
     }
 
@@ -31,10 +33,15 @@ public sealed class DownloadTests : IDisposable
         return new(HttpStatusCode.OK) { Content = content };
     }
 
-    /// <summary>A body whose length isn't known beforehand, optionally breaking off.</summary>
-    private sealed class Endless(byte[] body, bool breaks = false) : Stream
+    /// <summary>A body whose length isn't known beforehand, optionally breaking off, or going silent without an end.</summary>
+    private sealed class Endless(byte[] body, bool breaks = false, bool goesSilent = false) : Stream
     {
         private int _at;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (goesSilent && _at >= body.Length) await Task.Delay(Timeout.Infinite, ct);
+            return await base.ReadAsync(buffer, ct);
+        }
         public override int Read(byte[] buffer, int offset, int count)
         {
             if (_at >= body.Length) return breaks ? throw new IOException("connection lost") : 0;
@@ -52,10 +59,10 @@ public sealed class DownloadTests : IDisposable
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    private async Task<Exception?> Download(Func<Uri, HttpResponseMessage> answer)
+    private async Task<Exception?> Download(Func<Uri, HttpResponseMessage>? answer, TimeSpan? patience = null, CancellationToken ct = default)
     {
-        using var downloader = new VerifiedDownloader(new Server(answer));
-        return await Record.ExceptionAsync(() => downloader.DownloadAsync(Item, Target));
+        using var downloader = new VerifiedDownloader(new Server(answer), patience);
+        return await Record.ExceptionAsync(() => downloader.DownloadAsync(Item, Target, ct).WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None));
     }
 
     private void NothingLeft() => Assert.Empty(Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories));
@@ -95,6 +102,21 @@ public sealed class DownloadTests : IDisposable
         Assert.IsAssignableFrom<IOException>(await Download(_ => new(HttpStatusCode.OK) { Content = new StreamContent(new Endless(Good[..5], breaks: true)) }));
         Assert.Equal("old", File.ReadAllText(Target));
         Assert.Single(Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task A_silent_server_is_given_up_on()
+    {
+        static HttpResponseMessage HalfOfIt(Uri _) => new(HttpStatusCode.OK) { Content = new StreamContent(new Endless(Good[..5], goesSilent: true)) };
+        var soon = TimeSpan.FromMilliseconds(200);
+        Assert.Equal("The download server didn't answer.", Assert.IsType<IOException>(await Download(null, soon)).Message);
+        Assert.Equal("The download stopped making progress.", Assert.IsType<IOException>(await Download(HalfOfIt, soon)).Message);
+        NothingLeft();
+
+        // Stopped by the user: that's no fault of the server.
+        using var stop = new CancellationTokenSource(soon);
+        Assert.IsAssignableFrom<OperationCanceledException>(await Download(HalfOfIt, ct: stop.Token));
+        NothingLeft();
     }
 
     [Fact]

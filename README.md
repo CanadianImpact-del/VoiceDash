@@ -124,7 +124,7 @@ dotnet format --verify-no-changes
 
 After changing a package, `dotnet restore` updates the `packages.lock.json` files; commit them too. Close a VoiceDash that runs
 from the same folder first, because its files are locked. To try a build without touching your own data, set `VOICEDASH_DATA` to
-an empty folder before starting it.
+the full path of an empty folder before starting it. VoiceDash doesn't start when it isn't a full path.
 
 Releases: [docs/release-checklist.md](docs/release-checklist.md). What changed: [CHANGELOG.md](CHANGELOG.md). What VoiceDash uses
 from others, and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). VoiceDash itself has no license yet.

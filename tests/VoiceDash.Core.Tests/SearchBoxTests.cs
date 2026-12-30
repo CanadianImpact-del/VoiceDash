@@ -78,6 +78,25 @@ public class SearchBoxTests
     }
 
     [Fact]
+    public void Reads_forms_as_a_browser_does()
+    {
+        var url = SiteSearch.FromPageForm("<!-- <form action=/old><input name=q></form> --><script>'<form action=/template><input name=q></form>'</script>" +
+            "<form data-a='x>y' action=/find?a=1&amp;b=2><form action=/inner><input name=lang type=hidden value='&eacute;'><input name=q></form><input name=search>", new Uri("https://a.example/"), "tea & milk");
+        Assert.Equal("https://a.example/find?lang=%C3%A9&q=tea%20%26%20milk", url!.AbsoluteUri);
+    }
+
+    [Fact]
+    public void A_form_with_more_than_a_search_box_needs_is_left_alone()
+    {
+        static Uri? For(string value, int count = 1) => SiteSearch.FromPageForm(
+            $"<form>{string.Concat(Enumerable.Repeat($"<input type=hidden name=a value={value}>", count))}<input name=q></form>", new Uri("https://a.example/"), "x");
+        Assert.NotNull(For(new string('v', 3000)));
+        Assert.Null(For(new string('v', 5000)));
+        Assert.NotNull(For("v", 199));
+        Assert.Null(For("v", 200));
+    }
+
+    [Fact]
     public void A_form_with_no_action_goes_to_the_same_page()
     {
         var url = SiteSearch.FromPageForm("<form><input name=\"q\" type=\"text\"></form>", new Uri("https://shop.example/search?old=1"), "socks");

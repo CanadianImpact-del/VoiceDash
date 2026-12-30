@@ -129,12 +129,23 @@ public class ClickPageTests
         public Uri? Address = new("https://shop.test/cart");
         public List<PageItem> Items = [Button("Buy now"), Link("Help", "https://shop.test/help")];
         public List<string> Clicked = [];
-        public PageView? Read(string? browser) => browser == "Firefox" ? null : new(Window, "Edge", Address, [.. Items]);
+        public Action? Reading;
+        public PageView? Read(string? browser) { Reading?.Invoke(); return browser == "Firefox" ? null : new(Window, "Edge", Address, [.. Items]); }
         public bool Click(PageView page, PageItem item) { Clicked.Add(item.Name); return true; }
     }
 
     private static Func<WindowInfo?, StepResult> Prepare(Page page, string said, CommandSource source = CommandSource.Voice, PolicyRules? rules = null) =>
-        new PageClicker(page, () => rules).Prepare(One(said), source);
+        new PageClicker(page).Prepare(One(said), () => Asking.By(source, rules));
+
+    [Fact]
+    public void Stop_counts_until_the_click()
+    {
+        using var stop = new CancellationTokenSource();
+        var page = new Page { Reading = stop.Cancel };
+        var click = new PageClicker(page).Prepare(One("click help"), () => Asking.By(CommandSource.Voice), stop.Token);
+        Assert.Throws<OperationCanceledException>(() => click(null));
+        Assert.Empty(page.Clicked);
+    }
 
     [Fact]
     public void An_ordinary_link_is_clicked_right_away()

@@ -84,7 +84,7 @@ public sealed partial class CommandCenter
     /// <summary>Gives or offers an earlier answer. True when no model is needed now.</summary>
     private async Task<bool> FromEarlierAsync(string phrase, bool forClaude, Func<Task<string>> askClaude, System.Diagnostics.Stopwatch clock, long started)
     {
-        if (!ConversationsOn || await _conversations.FindAsync(phrase, Now, _settings.ConversationDays, forClaude ? "Claude" : null) is not { } earlier) return false;
+        if (!ConversationsOn || await UnlessStopped(LookBackAsync(() => _conversations.FindAsync(phrase, Now, _settings.ConversationDays, forClaude ? "Claude" : null))) is not { } earlier) return false;
         var e = earlier.Exchange;
         _askedLast = (phrase, forClaude);
         if (earlier.Same)
@@ -97,7 +97,7 @@ public sealed partial class CommandCenter
         Ask($"I answered something similar {SayWhen(e.At)}: “{e.Question.TrimEnd('?', '.')}”. Want that one?", said => _parser.Parse(said).Kind switch
         {
             CommandKind.Confirm => () => Give("", "reused"),
-            CommandKind.Deny => () => { InVoice.Value = voice; _ = RouteAsync(phrase, forClaude, askClaude, again: true); }
+            CommandKind.Deny => () => { InVoice.Value = voice; Unwaited(RouteAsync(phrase, forClaude, askClaude, again: true)); }
             ,
             _ => null,
         }, buttons: true);
@@ -164,7 +164,7 @@ public sealed partial class CommandCenter
             case "again":
                 var (question, forClaude) = command.Text is { } q ? (q, false) : _askedLast ?? ("", false);
                 if (question.Length == 0) { Reply("There's no question I can ask again."); return false; }
-                _ = RouteAsync(question, forClaude, () => AskClaudeAsync(question), again: true);
+                Unwaited(RouteAsync(question, forClaude, () => AskClaudeAsync(question), again: true));
                 return true;
             case "pause": DontSave = true; Reply(ConversationsOn ? "Okay, I won't save this conversation." : "I'm not saving conversations."); return true;
             case "resume": DontSave = false; Reply(ConversationsOn ? "Okay, I'll save it again." : "Saving conversations is turned off. You can turn it on on the History page."); return ConversationsOn;
@@ -172,7 +172,8 @@ public sealed partial class CommandCenter
             case "forget":
                 if (_keptLast is not { } id) { Reply("I haven't kept that answer."); return false; }
                 _keptLast = null;
-                Reply(await _conversations.DeleteAsync(id) ? "Forgotten." : "I couldn't delete it.");
+                var stop = _stop.Token;
+                Reply(await _conversations.DeleteAsync(id) ? "Forgotten." : "I couldn't delete it.", stop);
                 _ = RefreshConversationsAsync();
                 return true;
         }
@@ -180,12 +181,12 @@ public sealed partial class CommandCenter
         if (command.Target == "asked" && command.Text is null)
         {
             if (_askedLast is not { } last) { Reply("Ask me something first."); return false; }
-            var before = await _conversations.AskedAsync(last.Question, _keptLast ?? 0);
+            var before = await UnlessStopped(_conversations.AskedAsync(last.Question, _keptLast ?? 0));
             Reply(before is null ? "Not that I know of." : $"Yes, {SayWhen(before.At)}.");
             return true;
         }
         var (since, until, about) = Period.Span(command.Text ?? "", Now);
-        var found = await _conversations.SearchAsync(about, since, until, 20);
+        var found = await UnlessStopped(_conversations.SearchAsync(about, since, until, 20));
         if (found is null) { Reply("I can't read the history right now."); return false; }
         if (found.Count == 0) { Reply(command.Target == "asked" ? "Not that I know of." : "I can't find anything about that in the history."); return true; }
         var hit = found[0];
@@ -197,9 +198,10 @@ public sealed partial class CommandCenter
     public async Task<bool> ClearConversationsAsync()
     {
         if (!await ApproveAsync(PolicyAction.ChangeMemory, "Delete every question and answer VoiceDash has kept? This can't be undone.", "Okay, I kept them.")) return false;
+        var stop = _stop.Token;
         bool done = await _conversations.ClearAsync();
         _keptLast = null;
-        Reply(done ? "Your history is empty." : "I couldn't delete it.");
+        Reply(done ? "Your history is empty." : "I couldn't delete it.", stop);
         _ = RefreshConversationsAsync();
         return done;
     }

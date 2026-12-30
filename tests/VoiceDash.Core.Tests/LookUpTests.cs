@@ -91,6 +91,7 @@ public class LookUpTests
     {
         const string html = "<title>X</title><table><tr><td><p>box</p></td></tr></table><style>p{}</style><p>Marie&nbsp;<b>Curie</b><sup>[1]</sup> was\n a physicist.</p><div>menu</div><p> </p><p>She won.</p>";
         Assert.Equal("Marie Curie was a physicist. She won.", LookUp.ArticleText(html));
+        Assert.Equal("H2O is wet. So is rain.", LookUp.ArticleText("<p>H<sub>2</sub>O is wet.<p>So is rain.</p> Not this")); // the next <p> ends one too
         var cut = LookUp.ArticleText("<p>" + string.Concat(Enumerable.Repeat("One more sentence. ", 200)) + "</p>");
         Assert.InRange(cut.Length, LookUp.MaxPassageLength / 2, LookUp.MaxPassageLength);
         Assert.EndsWith("sentence.", cut);

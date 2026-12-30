@@ -179,4 +179,20 @@ public class SkillAppTests
         Assert.True(Assert.Single(rig.Code.Outcomes).IsError);
         await rig.Say("why not"); // no wake word, no skill
     });
+
+    /// <summary>The memory is searched before Claude is asked. On a slow disk the tests have to wait for that, not for a fixed time.</summary>
+    [Fact]
+    public void A_slow_search_of_the_memory_is_waited_for() => Run(async rig =>
+    {
+        Directory.CreateDirectory(Path.Combine(AppPaths.Folder, "memory"));
+        using var free = new ManualResetEventSlim();
+        rig.Center._database.Write(_ => free.Wait(TimeSpan.FromSeconds(30)));
+        var said = rig.Say("Dwayne, why is the sky blue?");
+        await rig.Idle(600); // three times as long as Say waits at least
+        bool early = said.IsCompleted;
+        free.Set();
+        await said;
+        Assert.False(early);
+        Assert.Single(rig.Code.Asked);
+    });
 }

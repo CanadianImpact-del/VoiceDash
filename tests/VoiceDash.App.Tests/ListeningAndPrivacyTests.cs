@@ -131,7 +131,7 @@ public class ListeningAndPrivacyTests
     });
 
     /// <summary>A page server on this PC, reached through a made-up public address.</summary>
-    internal static PageFetcher Pages(Func<string, string> body)
+    internal static PageFetcher Pages(Func<string, string> body, TimeSpan? longest = null)
     {
         var tcp = new TcpListener(IPAddress.Loopback, 0);
         tcp.Start();
@@ -152,7 +152,8 @@ public class ListeningAndPrivacyTests
             var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
             await socket.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)tcp.LocalEndpoint).Port, ct);
             return new NetworkStream(socket, ownsSocket: true);
-        });
+        })
+        { Longest = longest ?? TimeSpan.FromSeconds(30) };
     }
 
     internal static readonly string LongText = string.Concat(Enumerable.Repeat("This page is about growing tomatoes in pots. ", 10));
@@ -169,6 +170,7 @@ public class ListeningAndPrivacyTests
         Assert.Contains("address=\"http://garden.test/tomatoes\"", question);
         foreach (var secret in new[] { "session=abc", "pw1234", "hunter22", "#me" }) Assert.DoesNotContain(secret, question);
         Assert.Contains(rig.Texts, t => t.Contains("garden.test to Claude") && t.Contains("password"));
+        await rig.Until(() => rig.Center.LastHandled == "Last request: Claude. Left this PC: your question and the page, to Claude.", "the line about what left the PC");
     }, pages: Pages(_ => $"<title>T</title><p>{LongText}</p><p>Password: hunter22</p>"));
 
     [Fact]

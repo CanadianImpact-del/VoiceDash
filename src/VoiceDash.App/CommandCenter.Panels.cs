@@ -78,6 +78,7 @@ public sealed partial class CommandCenter
         {
             case "history": Handled("an earlier answer, without a model"); break;
             case "local": Handled("the local model", SentBy(words)); break;
+            case "Claude" when outcome == PageNotSent: Handled("no model", "at most a request for the page, to its website"); break;
             case "Claude":
                 bool held = outcome.StartsWith("held back", StringComparison.Ordinal) || outcome.StartsWith("turned off", StringComparison.Ordinal) || outcome.StartsWith("not set up", StringComparison.Ordinal);
                 Handled(held ? "no model" : "Claude", held ? [] : [outcome.StartsWith("page question", StringComparison.Ordinal) ? "your question and the page, to Claude" : outcome.Contains("with the last answer", StringComparison.Ordinal) ? "your question and the answer before it, to Claude" : "your question, to Claude"]);
@@ -94,12 +95,15 @@ public sealed partial class CommandCenter
     private void BriefHandled(Brief brief)
     {
         var sent = new List<string>();
-        if (KeyStore.Calendar.Load() is { Length: > 0 } && MayRead(PolicyAction.ReadCalendar)) sent.Add(ToCalendar);
-        if (!string.IsNullOrWhiteSpace(_settings.HomeCity) && MayRead(PolicyAction.ReadWeather)) sent.Add(ToWeather);
-        if (_settings.BriefNews && MayRead(PolicyAction.ReadNews)) sent.Add(ToNews);
-        if (_settings.ProjectFolders.Count > 0 && MayRead(PolicyAction.ReadGitHub) && !brief.NotChecked.Contains(GitHubSource.Missing)) sent.Add(ToGitHub);
+        if (KeyStore.Calendar.Load() is { Length: > 0 } && MayRead(PolicyAction.ReadCalendar, ByItself)) sent.Add(ToCalendar);
+        if (!string.IsNullOrWhiteSpace(_settings.HomeCity) && MayRead(PolicyAction.ReadWeather, ByItself)) sent.Add(ToWeather);
+        if (_settings.BriefNews && MayRead(PolicyAction.ReadNews, ByItself)) sent.Add(ToNews);
+        if (_settings.ProjectFolders.Count > 0 && MayRead(PolicyAction.ReadGitHub, ByItself) && !brief.NotChecked.Contains(GitHubSource.Missing)) sent.Add(ToGitHub);
         Handled("morning brief, without a model", sent);
     }
 
-    private static bool MayRead(PolicyAction source) => ActionPolicy.Decide(new PolicyRequest(source, CommandSource.Skill, Rules: Rules, Unattended: true)).Decision == PolicyDecision.Allow;
+    /// <summary>The brief, which is put together without anybody asking.</summary>
+    private static Asker ByItself => new(CommandSource.Skill, Rules, FollowUp: false, Unattended: true, Untrusted: false);
+
+    private static bool MayRead(PolicyAction source, Asker by) => ActionPolicy.Decide(new PolicyRequest(source, by)).Decision == PolicyDecision.Allow;
 }

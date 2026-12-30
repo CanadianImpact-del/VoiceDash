@@ -53,6 +53,19 @@ public class FollowUpWindowTests
     });
 
     [Fact]
+    public void The_page_isnt_sent_without_it() => Rig.Run(async rig =>
+    {
+        rig.Desktop.Page = (new Uri("http://garden.test/"), "Tomatoes", "Chrome");
+        await rig.Say("Dwayne, what time is it?");
+        await rig.Spoken();
+        await rig.Say("what does this page say?");
+        Assert.Equal("Say “Dwayne” first for that.", rig.Last);
+        Assert.Empty(rig.Code.Asked);
+        await rig.Say("Dwayne, what does this page say?");
+        await rig.Until(() => rig.Code.Asked.Count == 1, "asking");
+    }, pages: ListeningAndPrivacyTests.Pages(_ => $"<title>T</title><p>{ListeningAndPrivacyTests.LongText}</p>"));
+
+    [Fact]
     public void Talk_in_the_room_is_forgotten() => Rig.Run(async rig =>
     {
         rig.Settings.LogHeardWords = true;
@@ -149,6 +162,27 @@ public class FollowUpWindowTests
         await rig.Spoken();
         Assert.False(rig.Center.FollowUpOpen);
     });
+}
+
+public class LogLinesTests
+{
+    [Fact]
+    public void Only_the_latest_lines_stay_and_whatever_is_still_open()
+    {
+        static LogEntry Line(string text) => new(Who.VoiceDash, text, spoken: false);
+        LogEntry coming = new(Who.Claude, "", spoken: false) { IsPending = true }, click = Line("Approve?"), question = Line("Close it?");
+        click.AwaitingClick = question.AwaitingAnswer = true;
+        var log = new LogLines { Line("oldest"), coming, Line("old"), click, question };
+        for (int i = 1; i <= LogLines.Most; i++) log.Add(Line($"{i}"));
+        Assert.Equal(LogLines.Most, log.Count);
+        Assert.Equal([coming, click, question], log.Take(3));
+        Assert.Equal(["4", "300"], [log[3].Text, log[^1].Text]);
+
+        coming.IsPending = click.AwaitingClick = question.AwaitingAnswer = false;
+        for (int i = 0; i < 3; i++) log.Add(Line("new"));
+        Assert.Equal("4", log[0].Text);
+        Assert.Equal(LogLines.Most, log.Count);
+    }
 }
 
 public class EverydayTests

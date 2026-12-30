@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -26,13 +25,6 @@ public static partial class LookUp
 {
     public const int MaxPassages = 4;
     public const int MaxPassageLength = 1200;
-
-    [GeneratedRegex(@"<(script|style|table|sup|figure|math)\b[^>]*>.*?</\1\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 2000)]
-    private static partial Regex Extras();
-    [GeneratedRegex(@"<p\b[^>]*>(.*?)</p\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 2000)]
-    private static partial Regex Paragraph();
-    [GeneratedRegex(@"<[^>]+>")]
-    private static partial Regex Tag();
 
     private static readonly HashSet<string> Small =
         ["who",
@@ -85,12 +77,15 @@ public static partial class LookUp
     /// <summary>The paragraphs of an article as plain text, cut at the end of a sentence where possible.</summary>
     public static string ArticleText(string html)
     {
-        var sb = new StringBuilder();
-        foreach (Match p in Paragraph().Matches(Extras().Replace(html, " ")))
+        StringBuilder sb = new(), paragraph = new();
+        bool inside = false;
+        for (var page = new HtmlReader(html, "table", "sup", "figure", "math"); sb.Length <= MaxPassageLength && page.Next();)
         {
-            var text = string.Join(' ', WebUtility.HtmlDecode(Tag().Replace(p.Groups[1].Value, "")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            if (text.Length > 0) sb.Append(text).Append(' ');
-            if (sb.Length > MaxPassageLength) break;
+            if (inside) paragraph.Append(page.Text);
+            if (page.Tag is not ("p" or "/p")) continue;
+            if (HtmlReader.Words(paragraph.ToString()) is { Length: > 0 } text) sb.Append(text).Append(' '); // the next one ends it too
+            inside = page.Tag == "p";
+            paragraph.Clear();
         }
         var all = sb.ToString().Trim();
         if (all.Length <= MaxPassageLength) return all;

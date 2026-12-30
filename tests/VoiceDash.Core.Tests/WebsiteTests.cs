@@ -67,9 +67,8 @@ public class WebsiteTests
             foreach (var followUp in new[] { false, true })
                 Assert.Equal(followUp || source is not (CommandSource.Voice or CommandSource.Typed) ? PolicyDecision.Block
                     : source == CommandSource.Typed ? PolicyDecision.Allow : PolicyDecision.AskPhysically,
-                    ActionPolicy.Decide(new PolicyRequest(PolicyAction.PlanWebsite, source, FollowUp: followUp)).Decision);
-        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.PlanWebsite, CommandSource.Typed, Profile: PolicyProfile.Restricted,
-            Rules: PolicyRules.From(new UserChoices { Profile = PolicyProfile.Restricted }))).Decision);
+                    ActionPolicy.Decide(new PolicyRequest(PolicyAction.PlanWebsite, Asking.By(source, followUp: followUp))).Decision);
+        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.PlanWebsite, Asking.By(CommandSource.Typed, Asking.Restricted))).Decision);
     }
 
     [Fact]
@@ -142,9 +141,8 @@ public class WebsiteTests
     {
         foreach (var source in Enum.GetValues<CommandSource>())
             Assert.Equal(source is CommandSource.Voice or CommandSource.Typed ? PolicyDecision.Allow : PolicyDecision.AskPhysically,
-                ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, source)).Decision);
-        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, CommandSource.Voice, FollowUp: true)).Decision);
-        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, CommandSource.Voice, Profile: PolicyProfile.Restricted,
-            Rules: PolicyRules.From(new UserChoices { Profile = PolicyProfile.Restricted }))).Decision);
+                ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, Asking.By(source))).Decision);
+        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, Asking.By(CommandSource.Voice, followUp: true))).Decision);
+        Assert.Equal(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeWebsite, Asking.By(CommandSource.Voice, Asking.Restricted))).Decision);
     }
 }

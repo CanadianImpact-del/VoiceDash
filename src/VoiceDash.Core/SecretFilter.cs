@@ -45,21 +45,25 @@ public sealed partial class SecretFilter
     [GeneratedRegex(@"(?<keep>(?<![A-Za-z])" + PasswordWord + @"[""']?\s*(?::|=|=>)\s*)(?!\[[A-Za-z ]+ removed\])(?:""[^""\r\n]{1,200}""|'[^'\r\n]{1,200}'|[^\s,;""'<>&]{3,200})", Options | RegexOptions.IgnoreCase)]
     private static partial Regex Labelled();
 
+    // In the next three, (?>\s*) takes all the spaces there are and never gives some back. Where two of these are neighbours, plain ones
+    // would try every way to divide the spaces between them, which takes minutes for a page with thousands. After "for" there are a few
+    // words, or none and two spaces: that's what's left of "code for {name}" without a name.
+
     // "my password is blue horse 42": said out loud, up to the end of the clause.
-    [GeneratedRegex(@"(?<keep>\b" + PasswordWord + @"\s+(?:(?:for|to|on|of)\s+[^.,;:\r\n]{1,40}?\s+)?(?:is|was|equals|will\s+be)\s+(?:now\s+|just\s+|still\s+)?)" +
+    [GeneratedRegex(@"(?<keep>\b" + PasswordWord + @"(?>\s+)(?:(?:for|to|on|of)(?>\s+)(?:(?<=\s\s)|[^.,;:\r\n]{1,40}?(?>\s+)))?(?:is|was|equals|will(?>\s+)be)(?>\s+)(?:(?:now|just|still)(?>\s+))?)" +
         @"(?!(?:not|no|too|very|so|required|needed|necessary|wrong|incorrect|invalid|correct|right|used|stored|saved|sent|weak|strong|expired|missing|empty|optional|case|a|an|the|what|how|why|where|being|always|never|also|only|important|safe|secure|hidden|protected|encrypted|changed|reset|shorter|longer|at|in|on|to|for|that|this|it)\b)[^.,;!?\r\n]{2,80}",
         Options | RegexOptions.IgnoreCase)]
     private static partial Regex SpokenPassword();
 
     private const string DigitWord = @"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)";
 
-    [GeneratedRegex(@"(?<keep>(?<![A-Za-z])pin(?:[\s_-]?(?:code|number|no))?(?:\s+(?:for|to|on|of)\s+[^.,;:\d\r\n]{1,40}?)?\s*(?:is|was|:|=)?\s*(?:now\s+)?)(?:\d(?:[\s-]?\d){2,11}(?!\d)|" +
+    [GeneratedRegex(@"(?<keep>(?<![A-Za-z])pin(?:[\s_-]?(?:code|number|no))?(?:(?>\s+)(?:for|to|on|of)(?>\s+)(?:(?<=\s\s)|[^.,;:\d\r\n]{1,40}?))?(?>\s*)(?:(?:is|was|:|=)(?>\s*))?(?:now(?>\s+))?)(?:\d(?:[\s-]?\d){2,11}(?!\d)|" +
         DigitWord + @"(?:[\s,-]+" + DigitWord + @"){2,11}\b)", Options | RegexOptions.IgnoreCase)]
     private static partial Regex Pin();
 
-    private const string CodeName = @"(?:one[\s-]?time\s+(?:pass)?(?:code|password|pin)|otp|(?:verification|security|authentication|authenticator|auth|login|log[\s-]?in|sign[\s-]?in|confirmation|access|2fa|mfa|two[\s-]factor|sms|activation|passcode)\s*(?:code|pin|number)?|cvv2?|cvc2?|card\s+security\s+code)";
+    private const string CodeName = @"(?:one[\s-]?time(?>\s+)(?:pass)?(?:code|password|pin)|otp|(?:verification|security|authentication|authenticator|auth|login|log[\s-]?in|sign[\s-]?in|confirmation|access|2fa|mfa|two[\s-]factor|sms|activation|passcode)(?:(?>\s*)(?:code|pin|number))?|cvv2?|cvc2?|card(?>\s+)security(?>\s+)code)";
 
-    [GeneratedRegex(@"(?<keep>(?<![A-Za-z])" + CodeName + @"(?:\s+(?:for|to|from)\s+[^.,;:\d\r\n]{1,40}?)?\s*(?:is|was|:|=|-)?\s*(?:G-)?)(?:\d{3,4}[\s-]\d{3,4}|\d{3,10}|" +
+    [GeneratedRegex(@"(?<keep>(?<![A-Za-z])" + CodeName + @"(?:(?>\s+)(?:for|to|from)(?>\s+)(?:(?<=\s\s)|[^.,;:\d\r\n]{1,40}?))?(?>\s*)(?:(?:is|was|:|=|-)(?>\s*))?(?:G-)?)(?:\d{3,4}[\s-]\d{3,4}|\d{3,10}|" +
         DigitWord + @"(?:[\s,-]+" + DigitWord + @"){2,9})\b", Options | RegexOptions.IgnoreCase)]
     private static partial Regex OneTimeCode();
 
@@ -69,9 +73,18 @@ public sealed partial class SecretFilter
     [GeneratedRegex(@"(?<![\w.])(?<![\d][ -])\d(?:[ -]?\d){12,18}(?![ -]?\d|\w)", Options)]
     private static partial Regex CardDigits();
 
+    /// <summary>The kind of a text that took too long to check.</summary>
+    public const string Unchecked = "text I couldn't check";
+
     public FilterResult Clean(string? text)
     {
         if (string.IsNullOrEmpty(text)) return new FilterResult(text ?? "", false, []);
+        try { return Remove(text); }
+        catch (RegexMatchTimeoutException) { return new FilterResult($"[{Unchecked} removed]", true, [Unchecked]); } // so none of it gets out
+    }
+
+    private FilterResult Remove(string text)
+    {
         var kinds = new List<string>();
         string Mark(string kind, Match? m = null)
         {

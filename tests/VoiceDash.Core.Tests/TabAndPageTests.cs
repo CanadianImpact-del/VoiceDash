@@ -144,6 +144,36 @@ public class PageTextTests
     }
 
     [Fact]
+    public void Prefers_the_whole_page_when_the_marked_part_is_almost_empty()
+    {
+        var (_, text) = PageText.Extract($"<div>Before</div><main>{new string('\n', 500)}Loading{new string(' ', 500)}</main><div>After</div>");
+        Assert.Equal("Before\nLoading After", text);
+    }
+
+    [Fact]
+    public void Several_marked_parts_belong_together()
+    {
+        var some = new string('a', 150);
+        Assert.Equal($"{some}\nbetween {some}", PageText.Extract($"x<article>{some}</article> between <article>{some}</article>y<article>").Text);
+        Assert.Equal(new string('b', 201), PageText.Extract($"x<main>never closed<article>{new string('b', 201)}</article>y").Text);
+    }
+
+    [Fact]
+    public void What_isnt_text_doesnt_get_in()
+    {
+        var (title, text) = PageText.Extract("""
+            <svg><title>Icon</title></svg><title>One
+              &gt; two</title><title>Three</title><META content='About "this" page' property="OG:description"><meta name="description" content="Not this one">
+            <p data-page='{"html":"<b>hidden</b>"}'>Words <span title="a > b">and&nbsp;&nbsp;more</span></p>
+            <li></li><li>&nbsp;</li><li>Only one item</li><nav>5 < 6
+            """);
+        Assert.Equal("One > two", title);
+        Assert.Equal("About \"this\" page\nThree\nWords and more\n• Only one item\n5 < 6", text);
+        Assert.Equal("About this.", PageText.Extract("<meta name=description content='About this.'><p>About this.</p>").Text);
+        Assert.Equal(1000, PageText.Extract($"<title>{new string('t', 5000)}</title>").Title.Length);
+    }
+
+    [Fact]
     public void Long_pages_are_cut()
     {
         var html = "<p>" + new string('a', PageText.MaxChars * 2) + "</p>";

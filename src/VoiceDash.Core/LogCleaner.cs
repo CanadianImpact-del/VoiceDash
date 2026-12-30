@@ -21,9 +21,13 @@ public static partial class LogCleaner
     /// <summary>Text for errors.log: no page addresses beyond the site, nothing quoted from the user, no secrets.</summary>
     public static string ForErrorLog(string text, SecretFilter filter)
     {
-        text = ProgramOutput().Replace(text, m => m.Groups["keep"].Value + " (output removed)");
-        text = CurlyQuoted().Replace(text, "(words removed)");
-        text = WebAddress().Replace(text, m => m.Groups["site"].Value + "/");
+        try
+        {
+            text = ProgramOutput().Replace(text, m => m.Groups["keep"].Value + " (output removed)");
+            text = CurlyQuoted().Replace(text, "(words removed)");
+            text = WebAddress().Replace(text, m => m.Groups["site"].Value + "/");
+        }
+        catch (RegexMatchTimeoutException) { return $"[{SecretFilter.Unchecked} removed]"; }
         return filter.Clean(text).Text;
     }
 }

@@ -1,6 +1,4 @@
-using System.Net;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace VoiceDash.Core;
 
@@ -8,7 +6,7 @@ namespace VoiceDash.Core;
 /// Using a website's own search box without clicking it: the search address for well-known sites, and for any
 /// other page, the address its search form would go to when submitted.
 /// </summary>
-public static partial class SiteSearch
+public static class SiteSearch
 {
     // Host ending -> search address; {q} is the words, {host} the page's own host (keeps "fr.wikipedia.org", "amazon.ca").
     private static readonly (string Host, string Template)[] Templates =
@@ -55,12 +53,7 @@ public static partial class SiteSearch
     private static Uri Fill(string template, string host, string words) =>
         new(template.Replace("{host}", host).Replace("{q}", Uri.EscapeDataString(words)));
 
-    [GeneratedRegex(@"<form\b(?<attrs>[^>]*)>(?<body>.*?)</form\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 3000)]
-    private static partial Regex Form();
-    [GeneratedRegex(@"<input\b[^>]*>", RegexOptions.IgnoreCase)]
-    private static partial Regex InputTag();
-    [GeneratedRegex(@"\b(?<name>[a-z-]+)\s*=\s*(?:""(?<v>[^""]*)""|'(?<v>[^']*)'|(?<v>[^\s>]+))", RegexOptions.IgnoreCase)]
-    private static partial Regex Attribute();
+    private const int MaxInputs = 200, MaxQuery = 4000; // a search box has a few
 
     private static readonly HashSet<string> SearchNames =
         new(StringComparer.OrdinalIgnoreCase) { "q", "query", "search", "search_query", "s", "k", "keyword", "keywords", "term", "searchterm", "text", "p", "wd", "_nkw" };
@@ -72,18 +65,15 @@ public static partial class SiteSearch
     public static Uri? FromPageForm(string html, Uri page, string words)
     {
         (int Score, Uri Url)? best = null;
-        foreach (Match form in Form().Matches(html))
+        foreach (var (form, inputs) in Forms(html))
         {
-            var formAttrs = Attributes(form.Groups["attrs"].Value);
-            var method = formAttrs.GetValueOrDefault("method", "get");
-            if (!method.Equals("get", StringComparison.OrdinalIgnoreCase)) continue; // a POST form could change something
+            if (!form.GetValueOrDefault("method", "get").Equals("get", StringComparison.OrdinalIgnoreCase)) continue; // a POST form could change something
 
             string? field = null;
             int score = 0;
             var hidden = new List<(string, string)>();
-            foreach (Match input in InputTag().Matches(form.Groups["body"].Value))
+            foreach (var a in inputs)
             {
-                var a = Attributes(input.Value);
                 var type = a.GetValueOrDefault("type", "text").ToLowerInvariant();
                 if (!a.TryGetValue("name", out var name) || name.Length == 0) continue;
                 if (type == "hidden") { hidden.Add((name, a.GetValueOrDefault("value", ""))); continue; }
@@ -98,28 +88,37 @@ public static partial class SiteSearch
                 score = s;
             }
             if (field is null) continue;
-            if (formAttrs.GetValueOrDefault("role", "") == "search" || formAttrs.GetValueOrDefault("id", "").Contains("search", StringComparison.OrdinalIgnoreCase)
-                || formAttrs.GetValueOrDefault("class", "").Contains("search", StringComparison.OrdinalIgnoreCase)) score += 2;
+            if (form.GetValueOrDefault("role", "") == "search" || form.GetValueOrDefault("id", "").Contains("search", StringComparison.OrdinalIgnoreCase)
+                || form.GetValueOrDefault("class", "").Contains("search", StringComparison.OrdinalIgnoreCase)) score += 2;
 
-            var action = WebUtility.HtmlDecode(formAttrs.GetValueOrDefault("action", ""));
-            if (!Uri.TryCreate(page, action, out var target) || target.Scheme is not ("http" or "https")) continue;
+            if (!Uri.TryCreate(page, form.GetValueOrDefault("action", ""), out var target) || target.Scheme is not ("http" or "https")) continue;
             var query = new StringBuilder();
             foreach (var (name, value) in hidden.Append((field, words)))
             {
                 if (query.Length > 0) query.Append('&');
-                query.Append(Uri.EscapeDataString(WebUtility.HtmlDecode(name))).Append('=').Append(Uri.EscapeDataString(WebUtility.HtmlDecode(value)));
+                query.Append(Uri.EscapeDataString(name)).Append('=').Append(Uri.EscapeDataString(value));
             }
+            if (query.Length > MaxQuery) continue;
             var url = new UriBuilder(target) { Query = query.ToString(), Fragment = "" }.Uri;
             if (best is null || score > best.Value.Score) best = (score, url);
         }
         return best?.Url;
     }
 
-    private static Dictionary<string, string> Attributes(string tag)
+    /// <summary>The forms on a page: what's in the tag of each, and of the boxes in it.</summary>
+    private static IEnumerable<(Dictionary<string, string> Form, List<Dictionary<string, string>> Inputs)> Forms(string html)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match m in Attribute().Matches(tag)) result.TryAdd(m.Groups["name"].Value, m.Groups["v"].Value);
-        return result;
+        Dictionary<string, string>? form = null;
+        List<Dictionary<string, string>> inputs = [];
+        for (var page = new HtmlReader(html); page.Next();)
+        {
+            if (page.Tag == "form") form ??= page.Attributes(); // there can't be one inside another
+            if (form is null) continue;
+            if (page.Tag == "input" && inputs.Count < MaxInputs) inputs.Add(page.Attributes());
+            if (page.Tag != "/form") continue;
+            yield return (form, inputs);
+            (form, inputs) = (null, []);
+        }
     }
 
     /// <summary>Is the spoken name a site VoiceDash can search ("youtube", "wikipedia", "amazon")?</summary>

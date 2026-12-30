@@ -55,9 +55,32 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - Page questions can't act on your PC, aren't kept in the conversation, don't go through a proxy, and refuse pages on your
   own network unless you allow them.
 - Every download is checked against a known hash. The Mike voice needs Python 3.11 or newer and is set up again once.
+- The dashboard keeps the latest 300 lines. It used to keep all of them until you closed it, and took more memory with each.
+- A question right after an answer, without the wake word, no longer takes along notes from memory: anybody in the room may
+  have asked it.
 
 ### Fixed
 
+- Web pages and websites can't freeze the window any more, however large, slow or odd they are.
+- Emergency stop ends what was still to come, at whatever moment you press it: typing, clicks, questions to Claude and what
+  Claude was about to do, answers and the morning brief while they're being looked up, skills, and websites, jobs and updates
+  that are being prepared. Words on screen that haven't been sent yet are dropped too. Much of this used to go on. A headset
+  that was unplugged just before no longer gets in its way. Timers, reminders and Claude Code windows that are already open
+  stay.
+- When your headset or speakers go away in the middle of an answer, VoiceDash notices at once. It used to think that it was
+  still speaking, and heard nothing until you pressed Emergency stop or the hotkey. With nothing to play sound on it says so
+  once, and speaks again when there is.
+- A microphone that was unplugged no longer needs a restart: VoiceDash hears you again as soon as it's back, and goes along
+  when you choose another one in Windows. Until then the MIC ON sign is off and the screen says that there's no microphone.
+  The sign used to stay on, and the screen said "Listening" again after the next answer.
+- The screen no longer says "Listening" while an answer from Claude is still being read out, or after a typed question while
+  the microphone is muted. The MIC ON sign was right.
+- The microphone button also changes when you mute from the tray menu or unmute with the hotkey. Resume is only there when it
+  can turn the microphone back on.
+- A natural voice no longer stays one sentence behind after it was stopped at an unlucky moment.
+- When something unexpected goes wrong with a phrase, VoiceDash says so instead of staying silent.
+- Text that takes too long to check for passwords and keys isn't sent or written down.
+- The line above the dashboard's panels no longer says that a page went to Claude when it couldn't be read.
 - A natural voice isn't given up after one hiccup: it's started again first. Pocket TTS no longer gets marks without words, which made it stall.
 - VoiceDash starts on a PC without a sound device.
 - Closing VoiceDash waits for the last things to be written, also when the PC is busy.

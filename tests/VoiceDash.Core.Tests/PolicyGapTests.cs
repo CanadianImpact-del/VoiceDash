@@ -10,7 +10,7 @@ public class PolicyGapTests
 {
     private static WindowInfo Window(string process, string className = "Some", string title = "Title", bool? elevated = false, bool own = false) => new(1, process, className, title, elevated, own);
     private static PolicyResult Type(WindowInfo window, string text = "hello", FieldInfo? field = null) =>
-        ActionPolicy.Decide(new PolicyRequest(PolicyAction.TypeText, CommandSource.Voice, window, field ?? new FieldInfo(FieldKind.Text), text));
+        ActionPolicy.Decide(new PolicyRequest(PolicyAction.TypeText, Asking.By(CommandSource.Voice), window, field ?? new FieldInfo(FieldKind.Text), text));
 
     public static TheoryData<string> Programs => [.. ("windowsterminal windowsterminalpreview wt openconsole conhost cmd powershell pwsh powershell_ise wsl wslhost wslrelay bash sh zsh mintty git-bash git-cmd ssh telnet ftp msys2 " +
         "putty kitty alacritty wezterm-gui wezterm hyper tabby conemu conemu64 conemuc conemuc64 cmder mobaxterm securecrt termius warp fluentterminal fluentterminal.app rio contour xshell ghostty " +
@@ -75,8 +75,8 @@ public class PolicyGapTests
                             foreach (var (text, key) in new[] { ("hello", "space"), ("two\nlines", "delete"), ("javascript:x", "tab"), ("Buy now", "enter") })
                                 foreach (int how in Enumerable.Range(0, 4))
                                 {
-                                    var request = new PolicyRequest(action, source, window, field, text, key, Rules: rule, App: "x.exe", Site: new("https://a.test"), FollowUp: how == 1,
-                                        Skill: new SkillTrust(false, "x", false), Unattended: how == 2, Untrusted: how == 3);
+                                    var request = new PolicyRequest(action, Asking.By(source, rule, followUp: how == 1, unattended: how == 2, untrusted: how == 3), window, field, text, key,
+                                        App: "x.exe", Site: new("https://a.test"), Skill: new SkillTrust(false, "x", false));
                                     var result = ActionPolicy.Decide(request);
                                     if (result.Decision != PolicyDecision.Allow) Assert.True(result.Reason.Length > 10 && result.Reason.EndsWith('.'), $"{request}: “{result.Reason}”");
                                 }
@@ -87,7 +87,7 @@ public class PolicyGapTests
     [InlineData("delete", "Delete could press")]
     public void A_key_that_could_press_a_button_asks(string key, string why)
     {
-        PolicyResult Press(FieldKind kind) => ActionPolicy.Decide(new PolicyRequest(PolicyAction.PressKey, CommandSource.Voice, Window("notepad"), new FieldInfo(kind), Key: key));
+        PolicyResult Press(FieldKind kind) => ActionPolicy.Decide(new PolicyRequest(PolicyAction.PressKey, Asking.By(CommandSource.Voice), Window("notepad"), new FieldInfo(kind), Key: key));
         Assert.Equal(PolicyDecision.AskPhysically, Press(FieldKind.Unreadable).Decision);
         Assert.StartsWith(why, Press(FieldKind.Unreadable).Reason);
         Assert.Equal(PolicyDecision.Allow, Press(FieldKind.Text).Decision);
@@ -100,14 +100,14 @@ public class PolicyGapTests
     public void Restricted_builds_nothing_whatever_the_window(PolicyAction action)
     {
         var window = Window("WindowsTerminal", title: ActionPolicy.BuildWindowTitle);
-        Assert.NotEqual(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(action, CommandSource.Voice, window)).Decision);
-        Assert.Contains("Building features", ActionPolicy.Decide(new PolicyRequest(action, CommandSource.Voice, window, Profile: PolicyProfile.Restricted)).Reason);
+        Assert.NotEqual(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(action, Asking.By(CommandSource.Voice), window)).Decision);
+        Assert.Contains("Building features", ActionPolicy.Decide(new PolicyRequest(action, Asking.By(CommandSource.Voice, Asking.Restricted), window)).Reason);
     }
 
     [Fact]
     public void Who_turned_Claude_off_is_said()
     {
-        string Why(PolicyProfile profile) => ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, CommandSource.Voice, Rules: PolicyRules.From(new UserChoices { ClaudeEnabled = false, Profile = profile }))).Reason;
+        string Why(PolicyProfile profile) => ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, Asking.By(CommandSource.Voice, PolicyRules.From(new UserChoices { ClaudeEnabled = false, Profile = profile })))).Reason;
         Assert.EndsWith("in Settings.", Why(PolicyProfile.Developer));
         Assert.EndsWith("on this PC.", Why(PolicyProfile.Restricted));
     }
@@ -173,7 +173,7 @@ public class PolicyGapTests
     [InlineData(CommandSource.Claude, PolicyDecision.Block)]
     [InlineData(CommandSource.LocalModel, PolicyDecision.Block)]
     public void Only_the_owner_changes_the_memory(CommandSource source, PolicyDecision expected) =>
-        Assert.Equal(expected, ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, source)).Decision);
+        Assert.Equal(expected, ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, Asking.By(source))).Decision);
 
     [Theory]
     [InlineData("spotify", "pause", true)]
@@ -196,6 +196,75 @@ public class PolicyGapTests
     {
         var name = Window("notepad", title: new string('x', length)).DisplayName;
         Assert.Equal(expected switch { null => new string('x', 60), "…" => new string('x', 57) + "…", _ => expected }, name);
+    }
+
+    [Fact]
+    public void An_action_without_a_rule_is_refused()
+    {
+        foreach (var source in Enum.GetValues<CommandSource>())
+            foreach (var rules in new[] { Asking.Developer, Asking.Restricted })
+            {
+                var result = ActionPolicy.Decide(new PolicyRequest((PolicyAction)999, Asking.By(source, rules)));
+                Assert.Equal(PolicyDecision.Block, result.Decision);
+                Assert.True(result.Reason.Length > 10);
+            }
+    }
+
+    /// <summary>The whole list, written out: an action that isn't in it asks first or is refused as long as nothing more is known about it.</summary>
+    [Fact]
+    public void What_the_owner_gets_without_a_question()
+    {
+        PolicyAction[] free =
+        [
+            PolicyAction.Inform, PolicyAction.AskClaude, PolicyAction.ReadPage, PolicyAction.Launch, PolicyAction.OpenWebsite, PolicyAction.BrowserControl, PolicyAction.WindowControl,
+            PolicyAction.OpenFolder, PolicyAction.Media, PolicyAction.Timers, PolicyAction.System, PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar,
+            PolicyAction.ReadWeather, PolicyAction.ReadNews, PolicyAction.ReadHistory, PolicyAction.ReadMemory, PolicyAction.ChangeMemory, PolicyAction.MakeWebsite,
+        ];
+        var results = Enum.GetValues<PolicyAction>().ToDictionary(a => a, a => ActionPolicy.Decide(new PolicyRequest(a, Asking.By(CommandSource.Voice))));
+        Assert.Equal(free, results.Where(r => r.Value.Decision == PolicyDecision.Allow).Select(r => r.Key));
+        Assert.DoesNotContain(results.Values, r => r.Reason.Contains("no rule")); // every action there is has one
+    }
+
+    [Fact]
+    public void Nobody_can_leave_out_who_asks()
+    {
+        Assert.DoesNotContain(Assert.Single(typeof(Asker).GetConstructors()).GetParameters(), p => p.HasDefaultValue);
+        Assert.False(Assert.Single(typeof(PolicyRequest).GetConstructors()).GetParameters().Single(p => p.ParameterType == typeof(Asker)).HasDefaultValue);
+    }
+
+    /// <summary>What isn't said counts like what can't be found out, never as harmless.</summary>
+    [Fact]
+    public void A_missing_fact_never_gets_the_milder_answer()
+    {
+        static PolicyResult Decide(PolicyAction action, FieldInfo? field = null, string? text = null, string? key = null, string process = "notepad", CommandSource source = CommandSource.Voice) =>
+            ActionPolicy.Decide(new PolicyRequest(action, Asking.By(source), Window(process), field, text, key));
+        var box = new FieldInfo(FieldKind.Text);
+
+        Assert.Equal(PolicyDecision.AskPhysically, Decide(PolicyAction.RunSkill).Decision); // which skill?
+        Assert.Equal(PolicyDecision.AskPhysically, Decide(PolicyAction.RunSkill, source: CommandSource.Typed).Decision);
+        Assert.Equal(PolicyDecision.AskPhysically, Decide(PolicyAction.ClickPage).Decision); // which button?
+        Assert.Equal(PolicyDecision.Allow, Decide(PolicyAction.ClickPage, text: "").Decision); // a headline
+        Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.TypeText, box).Decision); // which words?
+        Assert.Equal(PolicyDecision.AskPhysically, Decide(PolicyAction.TypeText, text: "hello").Decision); // into which box?
+        Assert.Equal(PolicyDecision.AskPhysically, Decide(PolicyAction.PressKey, box).Decision); // which key?
+        Assert.Contains("which key", Decide(PolicyAction.PressKey, box).Reason);
+        Assert.Equal(PolicyDecision.AskPhysically, Decide(PolicyAction.PressKey, key: "space").Decision); // on which button?
+        Assert.Equal(PolicyDecision.Allow, Decide(PolicyAction.PressKey, key: "tab").Decision);
+        Assert.Equal(PolicyDecision.Allow, Decide(PolicyAction.PressEnter, process: "chrome").Decision);
+    }
+
+    [Theory]
+    [InlineData("notepad", "Search", "tomatoes", null)]
+    [InlineData("chrome", "Address and search bar", "https://a.test/", null)]
+    [InlineData("chrome", "Address and search bar", "javascript:alert(1)", "run code")]
+    [InlineData("chrome", "Password", "tomatoes", "password or a code")]
+    [InlineData("cmd", "Search", "tomatoes", "terminals or system windows")]
+    public void What_a_web_command_types_is_checked_too(string process, string label, string text, string? problem)
+    {
+        var why = ActionPolicy.TypingProblem(Window(process), new FieldInfo(FieldKind.Text, label), text);
+        if (problem is null) Assert.Null(why);
+        else Assert.Contains(problem, why);
+        Assert.Null(ActionPolicy.TypingProblem(Window("chrome"), new FieldInfo(FieldKind.Unreadable), "tomatoes")); // the page itself
     }
 
     [Fact]

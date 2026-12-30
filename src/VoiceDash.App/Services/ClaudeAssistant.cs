@@ -38,7 +38,7 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
     public async Task AskAsync(
         string question,
         IReadOnlyList<AppEntry> apps,
-        Func<ActionTag, ToolOutcome> runTool,
+        Func<ActionTag, Task<ToolOutcome>> runTool,
         Action<string> onText,
         Action<string> onSentence,
         CancellationToken ct,
@@ -104,7 +104,8 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
                 foreach (var block in message.Content)
                 {
                     if (!block.TryPickToolUse(out BetaToolUseBlock? use)) continue;
-                    var outcome = RunTool(use, runTool);
+                    ct.ThrowIfCancellationRequested();
+                    var outcome = await RunToolAsync(use, runTool);
                     results.Add(new BetaToolResultBlockParam
                     {
                         ToolUseID = use.ID,
@@ -152,14 +153,14 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
         }, () => { });
     }
 
-    private static ToolOutcome RunTool(BetaToolUseBlock use, Func<ActionTag, ToolOutcome> runTool)
+    private static async Task<ToolOutcome> RunToolAsync(BetaToolUseBlock use, Func<ActionTag, Task<ToolOutcome>> runTool)
     {
         // Validate before acting: inputs can arrive incomplete if the stream was cut off.
         var check = ToolRegistry.Check(use.Name, use.Input);
         if (!check.Ok) return new ToolOutcome("INVALID_INPUT: " + check.Error, IsError: true);
         try
         {
-            return runTool(check.Action!);
+            return await runTool(check.Action!);
         }
         catch (Exception ex)
         {

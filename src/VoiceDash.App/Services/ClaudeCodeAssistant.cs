@@ -85,7 +85,7 @@ public sealed class ClaudeCodeAssistant(string? exe = null, TimeSpan? timeout = 
     public async Task AskAsync(
         string question,
         IReadOnlyList<AppEntry> apps,
-        Func<ActionTag, ToolOutcome> runTool,
+        Func<ActionTag, Task<ToolOutcome>> runTool,
         Action<string> onText,
         Action<string> onSentence,
         CancellationToken ct,
@@ -170,7 +170,7 @@ public sealed class ClaudeCodeAssistant(string? exe = null, TimeSpan? timeout = 
     /// <summary>The process ended before it said anything.</summary>
     private sealed class GoneException(string errors) : Exception(errors);
 
-    private async Task AskAsync(Conversation talk, string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool,
+    private async Task AskAsync(Conversation talk, string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool,
         Action<string> onText, Action<string> onSentence, Action<long>? onTokens, CancellationToken ct)
     {
         using var limit = new CancellationTokenSource(_timeout);
@@ -237,7 +237,8 @@ public sealed class ClaudeCodeAssistant(string? exe = null, TimeSpan? timeout = 
         if (chunker.Flush() is { } rest) onSentence(rest);
         foreach (var action in tags.Actions)
         {
-            var outcome = runTool(action);
+            ct.ThrowIfCancellationRequested();
+            var outcome = await runTool(action);
             if (outcome.IsError) { onText((said ? " " : "") + outcome.Result); onSentence(outcome.Result); }
         }
     }
