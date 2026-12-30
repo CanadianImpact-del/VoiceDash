@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
 using VoiceDash.App.Services;
@@ -11,7 +12,10 @@ public class EmergencyStopTests
     private const string Note = "remember that I like tomatoes", Question = "Dwayne, what is the capital of Peru?", FromSource = "(a copy built from source)", NoBrowser = "(no browser window)";
     private List<string> _done = [];
     private ManualResetEventSlim _go = new(true); // for the other threads
-    private int _always = Busy(); // the test itself, and what runs it
+    private readonly AsyncLocal<bool> _ours; // goes along with everything the phrase sets going
+    private int _working; // other threads that are busy with it right now
+
+    public EmergencyStopTests() => _ours = new(now => { if (Thread.CurrentThread.IsThreadPoolThread) Interlocked.Add(ref _working, now.CurrentValue ? 1 : -1); });
 
     /// <summary>
     /// Presses Stop at every moment a click can get through, until the phrase has once come to its end. That's when nothing
@@ -74,6 +78,7 @@ public class EmergencyStopTests
                 finally { _go.Set(); if (Directory.Exists(CommandCenter.SkillsFolder)) Directory.Delete(CommandCenter.SkillsFolder, recursive: true); }
             }, rig =>
             {
+                _ours.Value = true;
                 rig.Settings.SaveConversations = true;
                 rig.SendDelay = TimeSpan.Zero;
                 foreach (var reply in claude.Split('\n', StringSplitOptions.RemoveEmptyEntries)) rig.Code.SkillReplies.Enqueue(reply);
@@ -112,10 +117,10 @@ public class EmergencyStopTests
                 rig.Clock.Time += TimeSpan.FromSeconds(1);
                 if (asks.AwaitingClick) _ = rig.Center.AnswerApprovalAsync(asks, approve: true, IntPtr.Zero); else rig.Center.HandleTyped("the garden");
             }
-            else LetItCome();
+            else LetItCome(rig);
             await GoOnAsync(rig);
         }
-        LetItCome();
+        LetItCome(rig);
         var done = _done = Done(rig);
         rig.Center.EmergencyStop();
         await StepsAsync(rig, 8);
@@ -126,7 +131,7 @@ public class EmergencyStopTests
 
     private async Task StepsAsync(Rig rig, int steps)
     {
-        for (int i = 0; i < steps; i++) { LetItCome(); await GoOnAsync(rig); }
+        for (int i = 0; i < steps; i++) { LetItCome(rig); await GoOnAsync(rig); }
     }
 
     /// <summary>
@@ -138,25 +143,24 @@ public class EmergencyStopTests
         if (_go.IsSet)
         {
             var go = _go = new ManualResetEventSlim();
-            for (int t = ThreadPool.ThreadCount + Environment.ProcessorCount; t > 0; t--) ThreadPool.QueueUserWorkItem(_ => go.Wait());
+            for (int t = ThreadPool.ThreadCount + Environment.ProcessorCount; t > 0; t--) ThreadPool.UnsafeQueueUserWorkItem(_ => go.Wait(), null); // not ours
             rig.Center._database.Write(_ => go.Wait());
         }
         await Dispatcher.Yield(DispatcherPriority.Background);
     }
 
     /// <summary>The other threads finish what they were asked for. Nobody has looked at it yet when this returns.</summary>
-    private void LetItCome()
+    private void LetItCome(Rig rig)
     {
         _go.Set();
         Thread.Sleep(5);
-        if (!SpinWait.SpinUntil(() => Busy() <= _always && ThreadPool.PendingWorkItemCount == 0, 500)) _always = Busy(); // or every step would take that long
-    }
-
-    private static int Busy()
-    {
-        ThreadPool.GetMaxThreads(out int all, out _);
-        ThreadPool.GetAvailableThreads(out int free, out _);
-        return all - free;
+        var limit = Stopwatch.StartNew();
+        // Quiet three times in a row, because what the database has done can set another thread going, and the other way round.
+        for (int quiet = 0; quiet < 3; Thread.Sleep(quiet > 0 ? 0 : 1))
+        {
+            Assert.True(rig.Center._database.FlushAsync().Wait(30_000) && limit.ElapsedMilliseconds < 30_000, "Another thread didn't finish.");
+            quiet = ThreadPool.PendingWorkItemCount == 0 && Volatile.Read(ref _working) == 0 ? quiet + 1 : 0;
+        }
     }
 
     private static List<string> Done(Rig rig) => [.. rig.Actions, .. rig.Updates.Did, .. rig.Speaker.Said.Select(s => "said: " + s), .. rig.Code.Asked.Select(a => "asked: " + a.Question), .. rig.Code.SkillHeard, .. rig.Local.Asked,
