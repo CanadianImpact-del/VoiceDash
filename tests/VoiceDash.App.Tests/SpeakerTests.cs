@@ -67,7 +67,13 @@ public sealed class SpeakerTests : IDisposable
 
     public void Dispose() => _speaker.Dispose();
 
-    private static async Task Until(Func<bool> done) { for (int i = 0; i < 500 && !done(); i++) await Task.Delay(10); Assert.True(done()); }
+    /// <summary>The limit is only there so that a test ends some day: the Windows voice is the real one, and slow on a busy PC.</summary>
+    private static async Task Until(Func<bool> done)
+    {
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); !done() && clock.Elapsed < TimeSpan.FromMinutes(1);) await Task.Delay(10);
+        Assert.True(done());
+    }
+
     private async Task Choose(Engine engine) { _speaker.Configure(engine.Voices[0], 0, 0); await _speaker.WaitUntilReadyAsync(); }
 
     [Fact]
