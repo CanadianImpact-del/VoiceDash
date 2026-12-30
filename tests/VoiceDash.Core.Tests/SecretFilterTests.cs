@@ -64,7 +64,9 @@ public class SecretFilterTests
 
     [Theory]
     [InlineData("The meeting is on 2026-12-27 at 14:30, or 12/27/2026.")]
-    [InlineData("Order number 1234567890123456 has shipped.")] // sixteen digits, but not a card's checksum
+    [InlineData("Order number 1234567890123456 has shipped.")] // no card starts with a 1
+    [InlineData("Order number 4111 1111 1111 1112 has shipped.")] // one could start like this, but its checksum is wrong
+    [InlineData("Order 5555-5555-5555-4445")]
     [InlineData("Order 112-4839201-5538291")]
     [InlineData("commit 43be2966478567951ae5c9979ad7b234185b5515")]
     [InlineData("Call 416-555-0199 or +1 (416) 555-0199.")]

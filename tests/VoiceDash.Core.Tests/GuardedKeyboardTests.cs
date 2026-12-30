@@ -12,13 +12,14 @@ public class GuardedKeyboardTests
         public WindowInfo? Current = Notepad;
         public FieldInfo Box = new(FieldKind.Text);
         public List<string> Sent = [];
+        public List<WindowInfo> SentTo = [];
         public Action? WhileReadingField, AfterTyping;
         public WindowInfo? Top() => Current;
         public WindowInfo? Foreground() => Current;
         public bool Focus(WindowInfo window) { Current = window; return true; }
         public FieldInfo Field() { WhileReadingField?.Invoke(); return Box; }
-        public void Type(WindowInfo window, string text) { Gate.Send(() => Sent.Add(text)); AfterTyping?.Invoke(); }
-        public void Press(WindowInfo window, string key) => Gate.Send(() => Sent.Add($"<{key}>"));
+        public void Type(WindowInfo window, string text) { Gate.Send(() => { Sent.Add(text); SentTo.Add(window); }); AfterTyping?.Invoke(); }
+        public void Press(WindowInfo window, string key) => Gate.Send(() => { Sent.Add($"<{key}>"); SentTo.Add(window); });
     }
 
     [Fact]
@@ -50,6 +51,17 @@ public class GuardedKeyboardTests
 
         Assert.Equal(StepStatus.Done, keyboard.Press("enter", CommandSource.Voice, enter.Window).Status);
         Assert.Equal(["hello", "<enter>"], pc.Sent);
+    }
+
+    [Fact]
+    public void An_approval_is_for_the_window_on_the_card()
+    {
+        var pc = new FakePc();
+        var keyboard = new GuardedKeyboard(pc);
+        var enter = keyboard.Press("enter", CommandSource.Voice);
+        pc.Current = Chrome; // on top by the time of the click
+        Assert.Equal(StepStatus.Done, keyboard.Press("enter", CommandSource.Voice, enter.Window).Status);
+        Assert.Equal([Notepad], pc.SentTo);
     }
 
     [Fact]
@@ -172,6 +184,20 @@ public class InputGateTests
         Assert.True(gate.Cancel(first));
         gate.Begin(T0.AddSeconds(2));
         Assert.Equal(ApprovalOutcome.NotPending, gate.Click(first, true, T0.AddSeconds(3)));
+        Assert.False(gate.Cancel(first));
         Assert.True(gate.Pending);
+    }
+
+    [Fact]
+    public void A_card_with_more_to_read_waits_longer()
+    {
+        ApprovalOutcome After(TimeSpan time)
+        {
+            var gate = new InputGate();
+            return gate.Click(gate.Begin(T0, longest: TimeSpan.FromMinutes(3))!, true, T0 + time);
+        }
+        Assert.Equal(ApprovalOutcome.Approved, After(InputGate.DefaultTimeout + TimeSpan.FromSeconds(1)));
+        Assert.Equal(ApprovalOutcome.Approved, After(TimeSpan.FromMinutes(3)));
+        Assert.Equal(ApprovalOutcome.Expired, After(TimeSpan.FromMinutes(3) + TimeSpan.FromSeconds(1)));
     }
 }

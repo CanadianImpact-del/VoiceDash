@@ -16,12 +16,14 @@ public sealed class DownloadRejectedException(string message) : IOException(mess
 public sealed class VerifiedDownloader : IDisposable
 {
     private const int MaxRedirects = 5;
-    private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
+    private readonly TimeSpan _patience;
     private readonly HttpClient _http;
 
     /// <param name="handler">For tests. It must not follow redirects itself.</param>
-    public VerifiedDownloader(HttpMessageHandler? handler = null)
+    /// <param name="patience">How long a server may stay silent, before its answer or halfway.</param>
+    public VerifiedDownloader(HttpMessageHandler? handler = null, TimeSpan? patience = null)
     {
+        _patience = patience ?? TimeSpan.FromSeconds(60);
         _http = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("VoiceDash/1.0");
     }
@@ -43,7 +45,7 @@ public sealed class VerifiedDownloader : IDisposable
                 long total = 0;
                 while (true)
                 {
-                    stall.CancelAfter(StallTimeout);
+                    stall.CancelAfter(_patience);
                     int read;
                     try { read = await source.ReadAsync(buffer, stall.Token); }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("The download stopped making progress."); }
@@ -73,7 +75,7 @@ public sealed class VerifiedDownloader : IDisposable
         {
             if (address.Scheme != Uri.UriSchemeHttps) throw new DownloadRejectedException("A download was sent to an address that isn't secure, so I stopped.");
             using var connecting = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            connecting.CancelAfter(StallTimeout);
+            connecting.CancelAfter(_patience);
             HttpResponseMessage response;
             try { response = await _http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, connecting.Token); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("The download server didn't answer."); }
