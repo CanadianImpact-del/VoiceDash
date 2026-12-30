@@ -11,12 +11,14 @@ public class NothingHangsTests
     private readonly ManualResetEventSlim _asked = new(), _answer = new();
 
     /// <summary>A website that answers when the test lets it.</summary>
-    private PageFetcher SlowSite => ListeningAndPrivacyTests.Pages(_ =>
+    private PageFetcher SlowSite => Site();
+
+    private PageFetcher Site(TimeSpan? longest = null) => ListeningAndPrivacyTests.Pages(_ =>
     {
         _asked.Set();
         _answer.Wait(TimeSpan.FromSeconds(30));
-        return """<form action="/find"><input type="search" name="q"></form>""";
-    });
+        return $"""<p>{ListeningAndPrivacyTests.LongText}</p><form action="/find"><input type="search" name="q"></form>""";
+    }, longest);
 
     private static readonly (Uri, string, string) Garden = (new Uri("http://garden.test/"), "Tomatoes", "Chrome");
 
@@ -76,6 +78,58 @@ public class NothingHangsTests
         Assert.StartsWith("open https://", Assert.Single(rig.Actions)); // and no scrolling
         Assert.StartsWith("Stopped.", rig.Last);
     });
+
+    [Fact]
+    public void Stop_ends_a_question_whose_page_is_being_read() => Rig.Run(async rig =>
+    {
+        rig.Desktop.Page = Garden;
+        rig.Center.HandleTyped("summarize this page");
+        await rig.Until(() => _asked.IsSet, "asking the site");
+        rig.Center.EmergencyStop();
+        _answer.Set();
+        await rig.Idle(200);
+        Assert.Empty(rig.Code.Asked);
+        Assert.StartsWith("Stopped.", rig.Last);
+    }, pages: SlowSite);
+
+    [Fact]
+    public void Stop_ends_a_question_whose_page_is_being_checked_for_secrets() => Rig.Run(async rig =>
+    {
+        _answer.Set();
+        rig.Desktop.Page = Garden with { Item2 = string.Concat(Enumerable.Repeat("tomatoes ", 1_000_000)) }; // so much that Stop comes in the middle
+        rig.Center.HandleTyped("summarize this page");
+        await rig.Until(() => _asked.IsSet, "asking the site");
+        await rig.Idle(100);
+        rig.Center.EmergencyStop();
+        await rig.Until(() => rig.Center.LastHandled.Length > 0, "the end of it");
+        Assert.Equal("Last request: no model. Left this PC: at most a request for the page, to its website.", rig.Center.LastHandled);
+        Assert.Empty(rig.Code.Asked);
+        Assert.StartsWith("Stopped.", rig.Last);
+    }, pages: SlowSite);
+
+    [Fact]
+    public void Stop_ends_a_question_that_waits_for_its_page_to_load() => Rig.Run(async rig =>
+    {
+        rig.Desktop.Page = Garden;
+        _answer.Set();
+        rig.Center.HandleTyped("go to wikipedia and summarize the page");
+        await rig.Until(() => rig.Actions.Any(), "opening the page");
+        rig.Center.EmergencyStop();
+        await rig.Idle(300);
+        Assert.False(_asked.IsSet);
+        Assert.StartsWith("Stopped.", rig.Last);
+    }, pages: SlowSite);
+
+    [Fact]
+    public void A_page_that_takes_too_long_is_told() => Rig.Run(async rig =>
+    {
+        rig.Desktop.Page = Garden;
+        rig.Center.HandleTyped("summarize this page");
+        await rig.Until(() => rig.Last == "That page took too long to load.", "giving up");
+        _answer.Set();
+        await rig.Idle(200);
+        Assert.Empty(rig.Code.Asked);
+    }, pages: Site(TimeSpan.FromMilliseconds(300)));
 
     [Fact]
     public void Stop_ends_an_answer_that_is_still_coming_and_what_it_would_do() => Rig.Run(async rig =>

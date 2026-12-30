@@ -63,6 +63,9 @@ public sealed class PageFetcher : IDisposable
         catch { socket.Dispose(); throw; }
     }
 
+    /// <summary>For one page, from the first request to the last byte. Without it, a server that sends a little now and then never lets go.</summary>
+    public TimeSpan Longest { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <param name="blocked">Sites that must not be read, also not after a redirect.</param>
     public Task<FetchedPage> ReadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct) => Task.Run(async () =>
     {
@@ -76,8 +79,11 @@ public sealed class PageFetcher : IDisposable
     /// <summary>The page's HTML as served (before any scripts run).</summary>
     public Task<string> HtmlAsync(Uri address, CancellationToken ct) => Task.Run(async () => (await DownloadAsync(address, [], ct)).Body, ct);
 
-    private async Task<(Uri Address, string Body, string Type)> DownloadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct)
+    private async Task<(Uri Address, string Body, string Type)> DownloadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken stop)
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(Longest);
+        var ct = limit.Token;
         for (int i = 0; i <= MaxRedirects; i++)
         {
             if (address.Scheme is not ("http" or "https")) throw new PageRefusedException("That page sent me to an address I can't read.");

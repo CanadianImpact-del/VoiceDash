@@ -78,6 +78,7 @@ public sealed partial class CommandCenter
         {
             case "history": Handled("an earlier answer, without a model"); break;
             case "local": Handled("the local model", SentBy(words)); break;
+            case "Claude" when outcome == PageNotSent: Handled("no model", "at most a request for the page, to its website"); break;
             case "Claude":
                 bool held = outcome.StartsWith("held back", StringComparison.Ordinal) || outcome.StartsWith("turned off", StringComparison.Ordinal) || outcome.StartsWith("not set up", StringComparison.Ordinal);
                 Handled(held ? "no model" : "Claude", held ? [] : [outcome.StartsWith("page question", StringComparison.Ordinal) ? "your question and the page, to Claude" : outcome.Contains("with the last answer", StringComparison.Ordinal) ? "your question and the answer before it, to Claude" : "your question, to Claude"]);

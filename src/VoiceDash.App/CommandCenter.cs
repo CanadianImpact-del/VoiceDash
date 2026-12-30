@@ -1627,46 +1627,53 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, By(CommandSource.Voice)));
         if (allowed.Decision != PolicyDecision.Allow) { Reply(allowed.Reason); return; }
-        await AskPageAsync(question, browser, waitForLoad);
-        LogRoute("Claude", clock.Elapsed, "page question", started);
+        var outcome = await AskPageAsync(question, browser, waitForLoad);
+        LogRoute("Claude", clock.Elapsed, outcome, started);
     }
 
-    /// <summary>A question about the page in the browser: its text goes to Claude with the question.</summary>
-    private async Task AskPageAsync(string question, string? browser, bool waitForLoad)
+    private const string PageNotSent = "page not sent";
+
+    /// <summary>A question about the page in the browser: its text goes to Claude with the question. Returns how it went, for the log.</summary>
+    private async Task<string> AskPageAsync(string question, string? browser, bool waitForLoad)
     {
-        if (!Rules.Claude || !ClaudeConfigured) { await AskClaudeAsync(question); return; } // explains what's missing
-        if (waitForLoad) await Task.Delay(3000);
+        if (!Rules.Claude || !ClaudeConfigured) return await AskClaudeAsync(question); // explains what's missing
+        var stop = _stop.Token;
+        if (waitForLoad) await Task.WhenAny(Task.Delay(3000, stop));
 
         var page = await Task.Run(() => _desktop.CurrentPage(browser));
-        if (page is null) { Reply("I don't see a browser window open."); return; }
+        if (stop.IsCancellationRequested) return "held back (no page)";
+        if (page is null) { Reply("I don't see a browser window open."); return "held back (no page)"; }
         var (address, windowTitle, browserName) = page.Value;
         if (address is null || address.Scheme is not ("http" or "https"))
         {
             Reply($"I can't read the page in {browserName}. It's one of the browser's own pages rather than a website.");
-            return;
+            return "held back (no page)";
         }
 
         Log.Add(new LogEntry(Who.VoiceDash, $"Reading {PageRules.SiteName(address)}…", spoken: false));
         FetchedPage read;
-        try { read = await _pages.ReadAsync(address, Rules.BlockedSites, CancellationToken.None); }
-        catch (PageRefusedException ex) { Reply(ex.Message); return; }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or NotSupportedException or IOException)
+        try { read = await _pages.ReadAsync(address, Rules.BlockedSites, stop); }
+        catch (Exception) when (stop.IsCancellationRequested) { return PageNotSent; }
+        catch (PageRefusedException ex) { Reply(ex.Message); return PageNotSent; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException)
         {
             AppPaths.LogError("Reading a page", ex);
-            Reply("I couldn't load that page. It may need you to be signed in.");
-            return;
+            Reply(ex is OperationCanceledException ? "That page took too long to load." : "I couldn't load that page. It may need you to be signed in.");
+            return PageNotSent;
         }
         if (read.Text.Length < 150)
         {
             Reply("That page has almost no text I can read. Pages behind a sign-in, and mostly video pages, often look empty to me.");
-            return;
+            return PageNotSent;
         }
 
         var (prompt, removed) = await Task.Run(() => (PagePrompt.Build(question, browserName, windowTitle, read, Privacy.Filter, out var kinds), kinds));
-        if (removed.Contains(SecretFilter.Unchecked)) { Reply("I couldn't check that page for passwords and codes, so I didn't send it to Claude."); return; }
+        if (stop.IsCancellationRequested) return PageNotSent;
+        if (removed.Contains(SecretFilter.Unchecked)) { Reply("I couldn't check that page for passwords and codes, so I didn't send it to Claude."); return PageNotSent; }
         Log.Add(new LogEntry(Who.VoiceDash, $"Sending the text of {PageRules.SiteName(read.Address)} to Claude" +
             (removed.Count > 0 ? $", without what looked like a {string.Join(" or ", removed)}." : "."), spoken: false));
         await AskClaudeAsync(prompt, allowActions: false, said: question);
+        return "page question";
     }
 
     private static readonly ToolOutcome ActionsOff = new("Actions are turned off while answering about a web page. Just answer the question.");

@@ -66,8 +66,10 @@ public class PageFetcherTests
     {
         private readonly TcpListener _tcp = new(IPAddress.Loopback, 0);
         public int Requests;
+        public readonly TaskCompletionSource HungUp = new();
         public int Port => ((IPEndPoint)_tcp.LocalEndpoint).Port;
-        public Server(Func<string, string> answer)
+        /// <param name="drip">Sent after the answer, again and again, until the other side hangs up.</param>
+        public Server(Func<string, string> answer, string? drip = null)
         {
             _tcp.Start();
             _ = Task.Run(async () =>
@@ -81,6 +83,8 @@ public class PageFetcherTests
                     int n = await stream.ReadAsync(buffer);
                     var request = Encoding.ASCII.GetString(buffer, 0, n);
                     await stream.WriteAsync(Encoding.UTF8.GetBytes(answer(request)));
+                    try { while (drip is not null) { await stream.WriteAsync(Encoding.UTF8.GetBytes(drip)); await Task.Delay(20); } }
+                    catch (IOException) { HungUp.TrySetResult(); }
                 }
             });
         }
@@ -90,14 +94,28 @@ public class PageFetcherTests
     private static string Page(string body) => $"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}";
     private static string To(string where) => $"HTTP/1.1 302 Found\r\nLocation: {where}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
-    private static PageFetcher Fetcher(Server server) => new(
+    private static PageFetcher Fetcher(Server server, TimeSpan? longest = null) => new(
         (host, _) => Task.FromResult<IPAddress[]>([IPAddress.Parse(host switch { "inside.test" => "192.168.1.1", "mixed.test" => "10.0.0.1", _ => "93.184.216.34" })]),
         async (_, ct) =>
         {
             var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
             await socket.ConnectAsync(IPAddress.Loopback, server.Port, ct);
             return new NetworkStream(socket, ownsSocket: true);
-        });
+        })
+    { Longest = longest ?? TimeSpan.FromSeconds(30) };
+
+    /// <summary>The server begins to answer, and then sends a little now and then for as long as somebody listens.</summary>
+    [Theory]
+    [InlineData(300, 30_000)] // the limit for a page
+    [InlineData(30_000, 300)] // whoever asked wants it to stop
+    public async Task Gives_up_on_a_page_that_never_ends(int longest, int stopAfter)
+    {
+        using var server = new Server(_ => "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<p>Hello", drip: " there");
+        using var pages = Fetcher(server, TimeSpan.FromMilliseconds(longest));
+        using var stop = new CancellationTokenSource(stopAfter);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pages.ReadAsync(new Uri("http://a.test/"), [], stop.Token).WaitAsync(TimeSpan.FromSeconds(20)));
+        await server.HungUp.Task.WaitAsync(TimeSpan.FromSeconds(20)); // it doesn't go on in the background
+    }
 
     [Fact]
     public async Task Reads_a_public_page_and_says_where_it_ended_up()
