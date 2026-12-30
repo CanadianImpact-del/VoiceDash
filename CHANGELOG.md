@@ -55,9 +55,18 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - Page questions can't act on your PC, aren't kept in the conversation, don't go through a proxy, and refuse pages on your
   own network unless you allow them.
 - Every download is checked against a known hash. The Mike voice needs Python 3.11 or newer and is set up again once.
+- The dashboard keeps the latest 300 lines. It used to keep all of them until you closed it, and took more memory with each.
+- A question right after an answer, without the wake word, no longer takes along notes from memory: anybody in the room may
+  have asked it.
 
 ### Fixed
 
+- Web pages and websites can't freeze the window any more, however large, slow or odd they are.
+- Emergency stop also stops an answer of Claude that's still coming, what Claude was about to do, a page that's being read for
+  a question, and words that were still to be typed.
+- When something unexpected goes wrong with a phrase, VoiceDash says so instead of staying silent.
+- Text that takes too long to check for passwords and keys isn't sent or written down.
+- The line above the dashboard's panels no longer says that a page went to Claude when it couldn't be read.
 - A natural voice isn't given up after one hiccup: it's started again first. Pocket TTS no longer gets marks without words, which made it stall.
 - VoiceDash starts on a PC without a sound device.
 - Closing VoiceDash waits for the last things to be written, also when the PC is busy.

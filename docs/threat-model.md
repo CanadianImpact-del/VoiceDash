@@ -1,7 +1,8 @@
 # Threat model
 
 What could go wrong with a program that hears a room, presses keys and asks an AI, what VoiceDash does about it, and what it
-doesn't solve. The rules are in `src/VoiceDash.Core/ActionPolicy.cs`; everything that acts goes through it.
+doesn't solve. The rules are in `src/VoiceDash.Core/ActionPolicy.cs`; everything that acts goes through it, and what it has no
+rule for is refused.
 
 ## What's worth protecting
 
@@ -13,8 +14,9 @@ VoiceDash program itself with its updates.
 | Threat | What stops it | What's left |
 | --- | --- | --- |
 | **Someone near the microphone**, a video or a loudspeaker gives commands | Risky steps need a click: Enter outside a browser, approving code, building, updating, and buttons on web pages that go by a name like Buy, Send or Delete. Nothing spoken or typed into VoiceDash can answer that. Closing an app asks for a yes | They can open apps and websites, search, scroll, click ordinary links and buttons on the open page, pause music, type ordinary text into an ordinary window, and say yes to closing an app. VoiceDash doesn't recognize whose voice it is |
-| **Someone else talks right after an answer**, when no wake word is needed | Only what looks like a question, and pausing, turning the volume down or muting. Whatever a model wants to do for such a question is refused too. An answer to a question VoiceDash asked can only answer that question, never approve. Everything else is dropped, unwritten. Off in the Restricted profile and while another app uses the microphone | Someone's question can be taken for yours, be sent to Claude and be answered out loud |
+| **Someone else talks right after an answer**, when no wake word is needed | Only what looks like a question, and pausing, turning the volume down or muting. Whatever a model wants to do for such a question is refused too, and it gets none of your notes. An answer to a question VoiceDash asked can only answer that question, never approve. Everything else is dropped, unwritten. Off in the Restricted profile and while another app uses the microphone | Someone's question can be taken for yours, be sent to Claude and be answered out loud |
 | **A web page tells Claude to do something** (prompt injection) | A page question has no tools, starts no conversation and leaves nothing for the next question. The tests use models that obey the page | The answer itself can be wrong or misleading |
+| **A page, a website or a text is made to hang VoiceDash** | Pages are downloaded and read away from the window, only up to a certain size and time, and every search pattern gives up after a second. What can't be checked for secrets by then isn't sent. Emergency stop ends an answer that's still coming and whatever it was about to do | That page can't be used, or an answer comes later than it should |
 | **A model asks for something harmful** by mistake or because it was tricked | It only has a short list of tools, each checked in code, not by the prompt. It can't type, press keys, click on pages, approve or update. Addresses must be http or https | It can open an app from your list, or any website, without asking. An address can carry words from the conversation to that site |
 | **Typing where it's dangerous** | No typing into terminals, the Run box, password boxes, programs running as administrator, or a window that can't be recognized. The window is checked again right before every part | A program that doesn't tell Windows that a box is for a password. Unusual terminals inside other programs |
 | **A web page gives a button a harmless name** | Only you can have a page clicked on, and only websites, never the browser's own buttons. The real name of the button is checked, not what was said, and again after the approval | A Buy button called "Next", or in a language other than English, is clicked without asking |
