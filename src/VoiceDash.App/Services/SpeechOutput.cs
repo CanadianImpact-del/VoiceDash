@@ -22,10 +22,13 @@ public sealed class SpeechOutput : ISpeechOutput
     private readonly object _lock = new();
     private readonly Queue<(long At, Action Done)> _marks = new();
     private readonly System.Threading.Timer _timer;
-    private WaveOutEvent? _device;
+    private IWavePlayer? _device;
     private BufferedWaveProvider? _buffer;
     private long _written;
     private int _idle;
+
+    /// <summary>The device Windows uses at this moment. Tests have their own.</summary>
+    internal Func<IWavePlayer> NewDevice = () => new WaveOutEvent { DesiredLatency = Latency, NumberOfBuffers = 3 };
 
     public SpeechOutput() => _timer = new System.Threading.Timer(_ => Tick(), null, Timeout.Infinite, Timeout.Infinite);
 
@@ -57,7 +60,7 @@ public sealed class SpeechOutput : ISpeechOutput
     private void Open(int rate)
     {
         _buffer = new BufferedWaveProvider(new WaveFormat(rate, 16, 1)) { BufferDuration = TimeSpan.FromSeconds(30), ReadFully = true };
-        _device = new WaveOutEvent { DesiredLatency = Latency, NumberOfBuffers = 3 }; // the device Windows uses at this moment
+        _device = NewDevice();
         _device.Init(_buffer);
         _device.Play();
         _written = 0;
@@ -105,7 +108,8 @@ public sealed class SpeechOutput : ISpeechOutput
         {
             dropped = [.. _marks.Select(m => m.Done)];
             _marks.Clear();
-            _device?.Stop();
+            try { _device?.Stop(); }
+            catch (NAudio.MmException) { } // a headset that was just unplugged: it's silent already, and what comes next has to happen
             Close();
         }
         foreach (var done in dropped) done();

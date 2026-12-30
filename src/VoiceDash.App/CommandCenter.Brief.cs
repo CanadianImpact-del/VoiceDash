@@ -138,7 +138,7 @@ public sealed partial class CommandCenter
         _answering = false;
         Ask(ready + " Shall I read it?", said => TextNormalizer.Normalize(said) is "skip" or "skip it" or "not now" or "later" ? () => Reply("Okay.") : _parser.Parse(said).Kind switch
         {
-            CommandKind.Confirm => () => _ = ReadBriefAsync(),
+            CommandKind.Confirm => () => Unwaited(ReadBriefAsync()),
             CommandKind.Deny => () => Reply("Okay."),
             _ => null,
         }, buttons: true);
@@ -151,7 +151,7 @@ public sealed partial class CommandCenter
         if (TodaysBrief is not { } brief || Now - brief.At > Stale || brief.NotChecked.Count > 0 && Now - brief.At > TimeSpan.FromMinutes(1))
         {
             State = MicState.Thinking;
-            try { brief = await PrepareBriefAsync(); }
+            try { brief = await UnlessStopped(PrepareBriefAsync()); }
             finally { if (State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening; }
         }
         _readingBrief = true;

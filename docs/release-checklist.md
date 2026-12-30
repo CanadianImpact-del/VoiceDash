@@ -40,6 +40,7 @@ The tests use a stand-in for Claude. A few minutes with the real one show what t
 - [ ] "Build me a sample website for a bakery", after talking about it: a card, and nothing before the click.
 - [ ] A question about today's news is answered, or it says that it can't know.
 - [ ] Emergency stop in the middle of a long answer, and right after "summarize this page": it's silent at once and stays silent.
+      Right after "open Notepad and type hello": Notepad may open, but nothing is typed.
 - [ ] With the internet off: it says so in a sentence, and commands still work.
 
 ### Graphics card

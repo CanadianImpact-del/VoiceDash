@@ -76,6 +76,7 @@ public static class SkillRunner
                         try { reply = await talk.NextAsync(system, lines, schema, limit.Token).WaitAsync(limit.Token); }
                         catch (OperationCanceledException) when (!ct.IsCancellationRequested && limit.IsCancellationRequested) { return End(SkillOutcome.TooLong, "That took too long, so I stopped."); }
                     }
+                    ct.ThrowIfCancellationRequested(); // Stop may have come together with the reply
                     lines.Add(new(true, reply));
                     var step = Read(reply);
                     if (step is null)

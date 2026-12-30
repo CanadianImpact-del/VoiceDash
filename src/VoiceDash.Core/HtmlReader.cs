@@ -4,9 +4,9 @@ using System.Net;
 namespace VoiceDash.Core;
 
 /// <summary>
-/// Goes through a web page tag by tag, the way browsers do. It never looks at the same part again, so the time it takes only depends on how
-/// long the page is. A search pattern goes through the rest of the page once more for every tag that's never closed, and a page made for
-/// that kept VoiceDash busy for minutes.
+/// Goes through a web page tag by tag, the way browsers do: once, or twice when something is to be left out. So the time it takes only
+/// depends on how long the page is. A search pattern goes through the rest of the page once more for every tag that's never closed, and a
+/// page made for that kept VoiceDash busy for minutes.
 /// </summary>
 internal sealed class HtmlReader
 {

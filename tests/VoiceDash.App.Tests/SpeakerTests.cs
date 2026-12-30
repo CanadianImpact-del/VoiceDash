@@ -1,3 +1,4 @@
+using NAudio.Wave;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -108,6 +109,34 @@ public sealed class SpeakerTests : IDisposable
         await Until(() => !_speaker.IsSpeaking);
         Assert.Equal(["One.", "Four."], _pocket.Spoken);
         Assert.Empty(_notices);
+    }
+
+    /// <summary>A headset that was just unplugged: Windows can't stop it any more.</summary>
+    private sealed class Unplugged : IWavePlayer
+    {
+        public bool Playing;
+        public void Init(IWaveProvider waveProvider) { }
+        public void Play() => Playing = true;
+        public void Pause() { }
+        public void Stop() { if (Playing) { Playing = false; throw new NAudio.MmException(NAudio.MmResult.NoDriver, "waveOutReset"); } }
+        public void Dispose() => Stop();
+        public float Volume { get; set; }
+        public PlaybackState PlaybackState => PlaybackState.Playing;
+        public WaveFormat OutputWaveFormat => new(24000, 16, 1);
+        public event EventHandler<StoppedEventArgs>? PlaybackStopped { add { } remove { } }
+    }
+
+    [Fact]
+    public async Task Stop_works_when_the_headset_was_just_unplugged()
+    {
+        var headset = new Unplugged();
+        using var speaker = new Speaker(_piper, [], new SpeechOutput { NewDevice = () => headset }, hasSound: true);
+        speaker.Configure(_piper.Voices[0], 0, 0);
+        await speaker.WaitUntilReadyAsync();
+        speaker.Say("One.");
+        await Until(() => headset.Playing);
+        speaker.StopAll(); // Emergency stop has more to do after this
+        await Until(() => !speaker.IsSpeaking);
     }
 
     [Fact]

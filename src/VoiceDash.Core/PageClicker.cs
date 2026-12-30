@@ -40,7 +40,8 @@ public sealed class PageClicker(IPageTarget target)
 
     /// <summary>One click, which may first need the user's approval. Call the result again with the approved window.</summary>
     /// <param name="by">Asked again for each step, because the rules may have changed by then.</param>
-    public Func<WindowInfo?, StepResult> Prepare(VoiceCommand what, Func<Asker> by)
+    /// <param name="stop">Emergency stop. It counts until the moment before the click.</param>
+    public Func<WindowInfo?, StepResult> Prepare(VoiceCommand what, Func<Asker> by, CancellationToken stop = default)
     {
         (PageItem Item, Uri Address)? asked = null;
         return approvedFor =>
@@ -63,6 +64,7 @@ public sealed class PageClicker(IPageTarget target)
                 asked = (item, page.Address);
                 return new(StepStatus.NeedsClick, $"Click “{Short(item.Name)}” on {PageRules.SiteName(page.Address)}. {decision.Reason}", page.Window, Action: PolicyAction.ClickPage);
             }
+            stop.ThrowIfCancellationRequested(); // reading the page took a moment
             return target.Click(page, item) ? new(StepStatus.Done, $"Clicked “{Short(item.Name)}”.") : new(StepStatus.Failed, $"I found “{Short(item.Name)}”, but clicking it didn't work.");
         };
     }

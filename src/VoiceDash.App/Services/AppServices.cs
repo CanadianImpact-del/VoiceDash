@@ -129,7 +129,7 @@ public interface IFeatures
     (bool Ok, string Message) Start(string feature, string spoken);
     (bool Ok, string Message) PrepareUpdate();
     /// <summary>Makes a project folder for a website and opens Claude Code there, to interview the owner.</summary>
-    Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder);
+    Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder, CancellationToken stop);
     /// <summary>Opens Claude Code in a folder that has the job in it.</summary>
     (bool Ok, string Message) StartWork(string folder);
 }
@@ -216,6 +216,6 @@ public sealed class RealFeatures : IFeatures
     public (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved) => FeatureBuilder.Drive(what, text, by, approved);
     public (bool Ok, string Message) Start(string feature, string spoken) => FeatureBuilder.Start(feature, spoken);
     public (bool Ok, string Message) PrepareUpdate() => FeatureBuilder.PrepareUpdate();
-    public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder) => WebsitePlanner.StartAsync(wish, about, folder);
+    public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder, CancellationToken stop) => WebsitePlanner.StartAsync(wish, about, folder, stop);
     public (bool Ok, string Message) StartWork(string folder) => WorkStarter.Start(folder);
 }

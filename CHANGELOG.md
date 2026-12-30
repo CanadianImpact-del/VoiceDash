@@ -62,8 +62,11 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 ### Fixed
 
 - Web pages and websites can't freeze the window any more, however large, slow or odd they are.
-- Emergency stop also stops an answer of Claude that's still coming, what Claude was about to do, a page that's being read for
-  a question, and words that were still to be typed.
+- Emergency stop ends what was still to come, at whatever moment you press it: typing, clicks, questions to Claude and what
+  Claude was about to do, answers and the morning brief while they're being looked up, skills, and websites, jobs and updates
+  that are being prepared. Words on screen that haven't been sent yet are dropped too. Much of this used to go on. A headset
+  that was unplugged just before no longer gets in its way. Timers, reminders and Claude Code windows that are already open
+  stay.
 - When something unexpected goes wrong with a phrase, VoiceDash says so instead of staying silent.
 - Text that takes too long to check for passwords and keys isn't sent or written down.
 - The line above the dashboard's panels no longer says that a page went to Claude when it couldn't be read.

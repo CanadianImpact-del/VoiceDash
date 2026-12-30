@@ -43,7 +43,7 @@ internal sealed class Websites(IFeatureHost host, IFeatures features, IDesktop d
         try
         {
             host.Reply("Okay, I'm getting the folder ready.");
-            var (ok, message) = await features.PlanWebsiteAsync(wish, about, OwnersFolders.Websites.Path);
+            var (ok, message) = await features.PlanWebsiteAsync(wish, about, OwnersFolders.Websites.Path, host.Stop);
             if (ok) host.Handled("a website plan, with Claude Code", "what you asked for, to Claude");
             host.Reply(message);
             return ok;
@@ -54,6 +54,7 @@ internal sealed class Websites(IFeatureHost host, IFeatures features, IDesktop d
             host.Reply("I couldn't make the folder for the website. Windows may have blocked it. The details are in errors.log.");
             return false;
         }
+        catch (OperationCanceledException) { return false; }
         catch (Exception ex) { AppPaths.LogError("Planning a website", ex); host.Reply("I couldn't start planning the website."); return false; }
     }
 
@@ -90,8 +91,8 @@ internal sealed class Websites(IFeatureHost host, IFeatures features, IDesktop d
                     catch (FormatException ex) when (attempt == 0) { lines.Add(new(false, ex.Message + " Try once more.")); }
                 }
             }
-            stop.Token.ThrowIfCancellationRequested();
             var file = await Task.Run(() => page.Save(OwnersFolders.Websites.Path));
+            stop.Token.ThrowIfCancellationRequested();
             var (opened, problem) = desktop.OpenPage(file);
             host.Reply($"Your website “{page.Title}” is ready. It's {OwnersFolders.Websites.Place}, and only on this PC. " +
                 (opened ? "Parts in square brackets are for you to fill in." : problem));

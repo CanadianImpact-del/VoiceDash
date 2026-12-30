@@ -93,7 +93,8 @@ internal sealed class FakeSpeaker : ISpeaker
     }
     /// <summary>Everything said so far was spoken out loud, from beginning to end.</summary>
     public void Speak() { if (!IsSpeaking) { IsSpeaking = true; Started?.Invoke(); } IsSpeaking = false; Finished?.Invoke(); }
-    public void StopAll() => Stops++;
+    public Action Silencing = () => { };
+    public void StopAll() { Stops++; Silencing(); }
     public IReadOnlyDictionary<string, string> Pronunciations = new Dictionary<string, string>();
     public void SetPronunciations(IReadOnlyDictionary<string, string> list) => Pronunciations = list;
     public Task PrepareToCompareAsync(string voice, CancellationToken ct) => Task.CompletedTask;
@@ -113,14 +114,15 @@ internal sealed class FakeWindows : IWindowsControls
     public BatteryLevel? Charge = new(80, false, 95);
     public (bool Ok, string Player)? Player = (true, "player");
     public bool Elsewhere;
+    public Func<Task> Busy = () => Task.CompletedTask; // Windows takes this long to answer
     public bool Locked { get; set; }
     public bool DoNotDisturb { get; set; }
     public bool MicUsedByOtherApp { get; set; }
     public (int Percent, bool Muted)? Volume() => Sound;
     public bool SetVolume(int percent) { Sound = (percent, false); return true; }
     public bool Mute(bool on) { Sound = (Sound!.Value.Percent, on); return true; }
-    public Task<(bool Ok, string Player)?> MediaAsync(string action) { Did.Add("media " + action); return Task.FromResult(Player); }
-    public Task<bool> PlayingElsewhereAsync() => Task.FromResult(Elsewhere);
+    public async Task<(bool Ok, string Player)?> MediaAsync(string action) { Did.Add("media " + action); await Busy(); return Player; }
+    public async Task<bool> PlayingElsewhereAsync() { await Busy(); return Elsewhere; }
     public int? Brightness() => Light;
     public bool SetBrightness(int percent) { Light = percent; return true; }
     public BatteryLevel? Battery() => Charge;
@@ -155,10 +157,11 @@ internal sealed class FakeTranscriber : ITranscriber
     public bool OnGpu => false;
     public bool AccurateReady => false;
     public Exception? Fault;
+    public Task Busy = Task.CompletedTask;
     public Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { if (Fault is not null) throw Fault; Ready = true; return Task.FromResult(false); }
     public Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct) => Task.FromResult(false);
     public Task UnloadAccurateAsync() => Task.CompletedTask;
-    public Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) { var words = Encoding.UTF8.GetString(wav); lock (Heard) Heard.Add(words); return Task.FromResult<string?>(words); }
+    public async Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) { var words = Encoding.UTF8.GetString(wav); lock (Heard) Heard.Add(words); await Busy; return words; }
     public Task<string?> PreviewAsync(byte[] wav, string prompt, CancellationToken ct) => Task.FromResult<string?>(null);
     public void Dispose() { }
 }
@@ -185,7 +188,7 @@ internal sealed class FakeClaude : IClaude
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false)
     {
         Asked.Add((question, oneOff));
-        await Task.Yield();
+        await Task.Run(() => { }); // a line of its answer comes from another thread
         if (Hold is not null) await Hold.Task.WaitAsync(ct);
         if (Fault is not null) throw Fault;
         foreach (var action in Actions) Outcomes.Add(await runTool(action));
@@ -233,6 +236,8 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
     public (Uri? Address, string Title, string Browser)? Page;
     public (bool Ok, string Message) Result = (true, "Done.");
     public Exception? Fault;
+    public Action NewWindow = () => { }; // what goes on until the window of a new app is there
+    public Action Typing = () => { };    // and while words are being typed
 
     private (bool, string) Do(string what) { if (Fault is not null) throw Fault; Did.Add(what); return Result; }
     private Desktop.AppWindow Window => new((IntPtr)Front.Handle, Front.Title, Front.Process, "");
@@ -246,13 +251,13 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
     public WindowInfo? Foreground() => Front;
     public bool Focus(WindowInfo window) => true;
     public FieldInfo Field() => Box;
-    public void Type(WindowInfo window, string text) => Do("type " + text);
+    public void Type(WindowInfo window, string text) { Do("type " + text); Typing(); }
     public void Press(WindowInfo window, string key) => Do("press " + key);
 
     public Desktop.AppWindow? Top() => Window;
     public Desktop.AppWindow? Find(string spoken) => Front.Title.Contains(spoken, StringComparison.OrdinalIgnoreCase) ? Window : null;
     public WindowInfo? Inspect(IntPtr window) => Front;
-    public void WaitForNewTop(IntPtr before, TimeSpan timeout) { }
+    public void WaitForNewTop(IntPtr before, TimeSpan timeout) => NewWindow();
     public (bool Ok, string Message) BringToFront(Desktop.AppWindow window) => Do("front " + window.Process);
     public (bool Ok, string Message) Size(Desktop.AppWindow window, string action) => Do("size " + action);
     public (bool Ok, string Message) Scroll(Desktop.AppWindow window, string direction, string? amount) => Do("scroll " + direction);
@@ -297,7 +302,14 @@ internal sealed class FakeFeatures : IFeatures
     public (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved) { Did.Add($"drive {what} {text} {approved}"); return (true, "Told it."); }
     public (bool Ok, string Message) Start(string feature, string spoken) { Did.Add("build " + feature); return (true, "Opening Claude Code."); }
     public (bool Ok, string Message) PrepareUpdate() { Did.Add("update"); return Update; }
-    public Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder) { Did.Add($"plan {about}: {wish}"); return Task.FromResult((true, "Claude Code is opening.")); }
+    public Func<Task> Downloading = () => Task.CompletedTask; // the design helper
+    public async Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder, CancellationToken stop)
+    {
+        await Downloading();
+        stop.ThrowIfCancellationRequested();
+        Did.Add($"plan {about}: {wish}");
+        return (true, "Claude Code is opening.");
+    }
     public (bool Ok, string Message) StartWork(string folder) { Did.Add("work " + folder); return (true, "Claude Code is opening."); }
 }
 
@@ -307,8 +319,9 @@ internal sealed class FakeUpdates : IUpdates
     public bool IsInstalled { get; set; }
     public string? Newer, Older;
     public Exception? Fault;
-    public Task<PublishedVersion?> FindAsync(bool previous) => Task.FromResult((previous ? Older : Newer) is { } v ? new PublishedVersion(v) : null);
-    public Task DownloadAsync(PublishedVersion version) { if (Fault is not null) throw Fault; Did.Add("download " + version.Version); return Task.CompletedTask; }
+    public Func<Task> Looking = () => Task.CompletedTask, Downloading = () => Task.CompletedTask;
+    public async Task<PublishedVersion?> FindAsync(bool previous) { await Looking(); return (previous ? Older : Newer) is { } v ? new PublishedVersion(v) : null; }
+    public Task DownloadAsync(PublishedVersion version) { if (Fault is not null) throw Fault; Did.Add("download " + version.Version); return Downloading(); }
     public void InstallAfterExit(PublishedVersion version) => Did.Add("install " + version.Version);
 }
 
@@ -341,7 +354,7 @@ internal sealed class Rig : IDisposable
     public Func<Uri, Task<string>> Calendar = _ => throw new HttpRequestException("offline");
     public Func<Task<string>> News = () => Task.FromResult("<rss><channel></channel></rss>");
     public FakeCommands Commands { get; } = new();
-    public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20);
+    public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20), SendDelay = TimeSpan.FromMilliseconds(20);
     public string? HelloProblem;
     public int HelloAsked;
     public PageFetcher Pages { get; init; } = new();
@@ -401,7 +414,7 @@ internal sealed class Rig : IDisposable
         Pages = Pages,
         Clock = Clock,
         Windows = Windows,
-        SendDelay = TimeSpan.FromMilliseconds(20),
+        SendDelay = SendDelay,
         AfterSpeaking = AfterSpeaking,
         Weather = (city, _, _) => Weather(city),
         News = _ => News(),

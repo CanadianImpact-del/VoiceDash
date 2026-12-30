@@ -10,11 +10,12 @@ public static class WebsitePlanner
 {
     private static string Cache => Path.Combine(AppPaths.Folder, "design-helper");
 
-    public static async Task<(bool Ok, string Message)> StartAsync(string wish, string? about, string websites)
+    public static async Task<(bool Ok, string Message)> StartAsync(string wish, string? about, string websites, CancellationToken stop)
     {
         if (ClaudeCodeAssistant.Find() is not { } claude) return (false, "Claude Code isn't installed on this PC.");
-        bool helper = await GetHelperAsync(LocalFiles.EnsureAsync);
+        bool helper = await GetHelperAsync(LocalFiles.EnsureAsync, stop);
         var folder = await Task.Run(() => Fill(wish, about, websites, helper));
+        stop.ThrowIfCancellationRequested();
         bool terminal = FeatureBuilder.Open(claude, folder, "Read REQUEST.md and do what it asks.");
         return (true, "Opening Claude Code to plan it with you. " +
             (helper ? "" : "I couldn't get the design helper, so it works without that. ") +
@@ -23,16 +24,17 @@ public static class WebsitePlanner
     }
 
     /// <summary>Downloads what's missing and checks all of it. False when that didn't work; the plan can do without.</summary>
-    internal static async Task<bool> GetHelperAsync(Func<string, DownloadItem, Action?, CancellationToken, Task<bool>> ensure)
+    internal static async Task<bool> GetHelperAsync(Func<string, DownloadItem, Action?, CancellationToken, Task<bool>> ensure, CancellationToken stop)
     {
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeSpan.FromMinutes(2));
         try
         {
             await Parallel.ForEachAsync(WebsitePlan.Helper, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = limit.Token },
                 async (file, ct) => await ensure(Path.Combine(Cache, file.Path), file.Item, null, ct));
             return true;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException or DownloadRejectedException)
+        catch (Exception ex) when (!stop.IsCancellationRequested && ex is HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException or DownloadRejectedException)
         {
             AppPaths.LogError("Getting the design helper", ex);
             return false;

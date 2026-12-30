@@ -193,11 +193,13 @@ public sealed class SkillTests : IDisposable
     {
         private int _next;
         public bool Gone;
+        public Action? Replying;
         public List<string> Heard { get; } = [];
         public string Model => "test";
         public Task<string> NextAsync(string system, IReadOnlyList<SkillLine> lines, JsonObject schema, CancellationToken ct)
         {
             Heard.Add(string.Join('\n', lines.Select(l => l.Text)));
+            Replying?.Invoke();
             return _next < replies.Length ? Task.FromResult(replies[_next++]) : Task.Delay(Timeout.Infinite, ct).ContinueWith(_ => "", TaskScheduler.Default);
         }
         public void Dispose() => Gone = true;
@@ -246,6 +248,17 @@ public sealed class SkillTests : IDisposable
         Assert.Equal(51, longAnswer.Text.Length);
         using var stop = new CancellationTokenSource(50);
         Assert.Equal(SkillOutcome.Stopped, (await Run(null, stop.Token, new Talk())).Outcome);
+    }
+
+    [Theory]
+    [InlineData(Battery)]
+    [InlineData(Done)]
+    public async Task Stop_counts_when_it_comes_together_with_a_reply(string reply)
+    {
+        using var stop = new CancellationTokenSource();
+        var end = await Run(null, stop.Token, new Talk(reply, Done) { Replying = stop.Cancel });
+        Assert.Equal(SkillOutcome.Stopped, end.Outcome);
+        Assert.Empty(_ran);
     }
 
     [Fact]

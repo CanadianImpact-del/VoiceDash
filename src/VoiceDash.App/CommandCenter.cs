@@ -117,12 +117,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _pttTimer = new DispatcherTimer { Interval = PushToTalkWindow };
         _pttTimer.Tick += (_, _) => PushToTalkTimeUp();
         _confirmTimer = new DispatcherTimer { Interval = ConfirmTimeout + TimeSpan.FromMilliseconds(200) };
-        _confirmTimer.Tick += (_, _) => ExpireConfirmation();
+        _confirmTimer.Tick += (_, _) => DropConfirmation("Timed out");
         _runningTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _runningTimer.Tick += (_, _) => { RefreshRunning(); if (_policy != Policies.Fingerprint()) ApplySettings(); };
         _resumeTimer = new DispatcherTimer { Interval = _services.AfterSpeaking };
         _resumeTimer.Tick += (_, _) => { _resumeTimer.Stop(); ResumeListening(); };
-        _sendTimer = new DispatcherTimer { Interval = _services.SendDelay };
+        // What it starts keeps this priority, which is above that of clicks: a click on Stop comes through only when the phrase
+        // waits for something, and Stop is checked after each wait. Otherwise it could come in between any two steps.
+        _sendTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = _services.SendDelay };
         _sendTimer.Tick += (_, _) => SendPending();
         _questionTimer = new DispatcherTimer { Interval = QuestionWindow };
         _questionTimer.Tick += (_, _) => QuestionTimeUp();
@@ -246,15 +248,19 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>Emergency stop: stops talking at once and turns the microphone off. Unmute to resume.</summary>
     public void EmergencyStop()
     {
+        _stop.Cancel(); // first, so that it counts whatever goes wrong below
+        _stop = new CancellationTokenSource();
         _answering = false;
         DropQuestion(_question);
+        DropConfirmation("Stopped");
         EndFollowUp();
         _speaker.StopAll();
-        StopSkill();
+        _sendTimer.Stop(); // words that are on screen for a moment before they count
+        _pendingSend = null;
+        Draft = "";
+        _skillRun?.Stop.Cancel(); // also one that runs by itself
         _websites.Stop();
         _claudeCts?.Cancel(); // an answer that's still coming, and what it would do
-        _stop.Cancel();
-        _stop = new CancellationTokenSource();
         CancelApproval("Stopped");
         if (!_muted) ToggleMute();
         Reply("Stopped. The microphone is off. Press Resume or the mic button to turn it back on.", speak: false);
@@ -522,6 +528,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         _previewTimer.Stop();
         if (!Wanted) return; // with the wake word off, what's said by the way isn't even turned into words
+        var stop = _stop.Token;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         string? raw = null;
         _deciding++;
@@ -539,7 +546,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             : routed.Window is { } w ? $"heard  {clock.ElapsedMilliseconds,5} ms  {Words(w.TrimEnd(',', ' '))} (listening)"
             : $"ignored {clock.ElapsedMilliseconds,4} ms  {(raw is null ? "no words" : "not addressed to me")}");
 
-        if (_muted) { Draft = ""; return; }
+        if (_muted || stop.IsCancellationRequested) { Draft = ""; return; }
         if (raw is not null && !Transcript.IsPhantom(raw)) CheckMicLevel(wav);
         if (routed.Window is { } prefix) { StartListeningWindow(prefix); return; }
         if (routed.Send is { } text)
@@ -803,10 +810,27 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _ = RunSequenceAsync(commands, text, said, source, clock, followUp);
     }
 
+    /// <summary>
+    /// Waits for something that has to come first. When the owner presses Stop meanwhile this throws, so that nothing after it is done or said.
+    /// (Asking for the token after waiting is too late: then it's the one for the next phrase.)
+    /// </summary>
+    private async Task<T> UnlessStopped<T>(Task<T> first)
+    {
+        var stop = _stop.Token;
+        var result = await first.WaitAsync(stop);
+        stop.ThrowIfCancellationRequested(); // it was there just before
+        return result;
+    }
+
+    /// <summary>For an answer that has to be looked up.</summary>
+    private async Task TellAsync(Task<string> answer) => Reply(await UnlessStopped(answer));
+
     /// <summary>For work on a phrase that nobody waits for: when it fails the user is told, instead of hearing nothing.</summary>
     private async void Unwaited(Task work)
     {
+        var stop = _stop.Token;
         try { await work; }
+        catch (Exception) when (stop.IsCancellationRequested) { }
         catch (Exception ex) { DidntWork("Answering", ex); }
     }
 
@@ -830,7 +854,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>The owner, or a model that was asked for them, in the phrase that's being carried out.</summary>
     private static Asker By(CommandSource source) => new(source, Rules, InFollowUp.Value, Unattended: false, Untrusted: false);
 
-    private CancellationTokenSource _stop = new(); // Stop cancels it, and then nothing that was still to come is done
+    private CancellationTokenSource _stop = new(); // Emergency stop cancels it, and then nothing that was still to come is done
 
     /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
     private async Task RunSequenceAsync(IReadOnlyList<VoiceCommand> commands, string text, LogEntry said, CommandSource source, System.Diagnostics.Stopwatch clock, bool followUp)
@@ -849,12 +873,16 @@ public sealed partial class CommandCenter : Observable, IDisposable
             bool typesNext = i + 1 < commands.Count && commands[i + 1].Kind is CommandKind.TypeText or CommandKind.PressKey;
             var before = typesNext && c.Kind is CommandKind.Launch or CommandKind.FocusApp ? _desktop.Top()?.Hwnd ?? IntPtr.Zero : IntPtr.Zero;
             bool goOn;
-            try { goOn = await ExecuteAsync(c, text, said, source, pageChanging); }
+            try
+            {
+                goOn = await ExecuteAsync(c, text, said, source, pageChanging, stop);
+                // "open Notepad and type hello": Notepad's window takes a moment.
+                if (goOn && typesNext && c.Kind == CommandKind.Launch) await Task.Run(() => _desktop.WaitForNewTop(before, TimeSpan.FromSeconds(5)));
+            }
+            catch (Exception) when (stop.IsCancellationRequested) { goOn = false; }
             catch (InputRefusedException ex) { Reply(ex.Message); goOn = false; }
             catch (Exception ex) { DidntWork($"Command {c.Kind}", ex); goOn = false; }
             if (!goOn || stop.IsCancellationRequested) { outcome = " (stopped)"; break; }
-            // "open Notepad and type hello": Notepad's window takes a moment.
-            if (typesNext && c.Kind == CommandKind.Launch) await Task.Run(() => _desktop.WaitForNewTop(before, TimeSpan.FromSeconds(5)));
             pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab
                 or CommandKind.ClickPage;
         }
@@ -1020,7 +1048,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null) { _history.Route(handled ?? _event, route, outcome, took); HandledBy(route, outcome); }
 
     /// <summary>Carries out one command. False when it was refused, so the steps after it must not run.</summary>
-    private async Task<bool> ExecuteAsync(VoiceCommand command, string text, LogEntry said, CommandSource source, bool afterPageChange)
+    private async Task<bool> ExecuteAsync(VoiceCommand command, string text, LogEntry said, CommandSource source, bool afterPageChange, CancellationToken stop)
     {
         // Without the wake word it's a question like any other: notes aren't read out because somebody nearby said something.
         if (InFollowUp.Value && command is { Kind: CommandKind.Memory, Target: "recall" }) command = new VoiceCommand(CommandKind.AskClaude, Text: _parser.WithoutWakeWord(text));
@@ -1041,12 +1069,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
         {
             case CommandKind.TypeText:
                 bool enter = command.Text == "enter";
-                if (!await KeyboardStepAsync(w => _keyboard.Type(command.Target!, By(source), w), said, quiet: enter)) return false;
-                return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", By(source), w), said);
-            case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, By(source), w), said);
+                if (!await KeyboardStepAsync(w => _keyboard.Type(command.Target!, By(source), w, stop), said, stop, quiet: enter)) return false;
+                return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", By(source), w, stop), said, stop);
+            case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, By(source), w, stop), said, stop);
             case CommandKind.ClickPage:
-                if (afterPageChange) await Task.Delay(2500); // the page loads
-                return await KeyboardStepAsync(new PageClicker(_desktop.Page).Prepare(command, () => By(source)), said);
+                if (afterPageChange) await UnlessStopped(Finish(Task.Delay(2500))); // the page loads
+                return await KeyboardStepAsync(new PageClicker(_desktop.Page).Prepare(command, () => By(source), stop), said, stop);
             case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
             case CommandKind.Skill: return await SkillCommandAsync(command, source);
             case CommandKind.Brief: return await BriefCommandAsync(command, text);
@@ -1063,14 +1091,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
     }
 
     /// <summary>One typing or key step: asks for a click when the policy wants one, then does it if the same window is still right.</summary>
-    private async Task<bool> KeyboardStepAsync(Func<WindowInfo?, StepResult> step, LogEntry said, bool quiet = false)
+    private async Task<bool> KeyboardStepAsync(Func<WindowInfo?, StepResult> step, LogEntry said, CancellationToken stop, bool quiet = false)
     {
-        var stop = _stop.Token;
-        var result = await RunStepAsync(step, null, stop);
+        var result = await RunStepAsync(step, null);
         if (result.Status == StepStatus.NeedsClick)
         {
-            if (!await ApproveAsync(result.Action, result.Message) || stop.IsCancellationRequested) return false;
-            result = await RunStepAsync(step, result.Window, stop);
+            stop.ThrowIfCancellationRequested();
+            if (!await ApproveAsync(result.Action, result.Message)) return false;
+            result = await RunStepAsync(step, result.Window);
         }
         if (result.Secret)
         {
@@ -1079,14 +1107,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
             _heardText = "";
             Raise(nameof(StatusText));
         }
-        if (result.Status != StepStatus.Done || !quiet) Reply(result.Message, speak: !stop.IsCancellationRequested);
+        if (result.Status != StepStatus.Done || !quiet) Reply(result.Message, stop);
         return result.Status == StepStatus.Done;
     }
 
-    private Task<StepResult> RunStepAsync(Func<WindowInfo?, StepResult> step, WindowInfo? approvedFor, CancellationToken stop) => InLineAsync(() =>
+    private Task<StepResult> RunStepAsync(Func<WindowInfo?, StepResult> step, WindowInfo? approvedFor) => InLineAsync(() =>
     {
-        if (stop.IsCancellationRequested) return new StepResult(StepStatus.Refused, "I didn't do that, because you pressed Stop.");
         try { return step(approvedFor); }
+        catch (OperationCanceledException) { return new StepResult(StepStatus.Refused, "I didn't do that, because you pressed Stop."); }
         catch (InputRefusedException ex) { return new StepResult(StepStatus.Refused, ex.Message); }
     });
 
@@ -1198,10 +1226,10 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 break;
             case CommandKind.CloseTab: Reply(_desktop.CloseTab().Message); break;
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
-            case CommandKind.Weather: Unwaited(WeatherAsync(command.Target, command.Text)); break;
-            case CommandKind.TokenUsage: Unwaited(TokenUsageAsync()); break;
+            case CommandKind.Weather: Unwaited(TellAsync(WeatherAsync(command.Target, command.Text))); break;
+            case CommandKind.TokenUsage: Unwaited(TellAsync(TokenUsageAsync())); break;
             case CommandKind.Spotify: _lastInBrowser = Finish(SpotifyOrPlayerAsync(command, text)); break;
-            case CommandKind.Media: Unwaited(MediaAsync(command.Target!)); break;
+            case CommandKind.Media: Unwaited(TellAsync(MediaAsync(command.Target!))); break;
             case CommandKind.Volume: Reply(ChangeVolume(command.Target!, command.Text).Message); break;
             case CommandKind.Brightness: Reply(ChangeBrightness(command.Target!, command.Text).Message); break;
             case CommandKind.Battery: Reply(BatteryText()); break;
@@ -1305,12 +1333,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     private (long Event, DateTimeOffset At) _closeAsked;
 
-    private void ExpireConfirmation()
+    private void DropConfirmation(string why)
     {
         _confirmTimer.Stop();
         if (_gate.Pending is null) return;
         _gate.Resolve(new VoiceCommand(CommandKind.Deny), Now); // past the timeout this reports Expired
-        FinishConfirmation("Timed out");
+        FinishConfirmation(why);
     }
 
     private void FinishConfirmation(string answer)
@@ -1375,39 +1403,34 @@ public sealed partial class CommandCenter : Observable, IDisposable
         return (true, uri is null ? $"Opening the top result for {spoken}{where}." : $"Opening {uri.Host.Replace("www.", "")}{where}.");
     }
 
-    private async Task WeatherAsync(string? place, string? when)
+    private async Task<string> WeatherAsync(string? place, string? when)
     {
         var city = string.IsNullOrWhiteSpace(place) ? _settings.HomeCity : place;
         if (string.IsNullOrWhiteSpace(city))
         {
-            Reply("Add your city in Settings and I'll read you the weather. Here's a weather search for now.");
             _desktop.Open(new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString(when switch { null => "weather", "week" => "weather this week", "weekend" => "weather this weekend", var w => "weather " + w })), null);
-            return;
+            return "Add your city in Settings and I'll read you the weather. Here's a weather search for now.";
         }
 
-        try
-        {
-            var report = await _services.Weather(city, when, CancellationToken.None);
-            Reply(report ?? $"I couldn't find a place called {city}.");
-        }
+        try { return await _services.Weather(city, when, CancellationToken.None) ?? $"I couldn't find a place called {city}."; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
         {
             AppPaths.LogError("Weather", ex);
-            Reply("I couldn't get the weather right now. Check your internet connection.");
+            return "I couldn't get the weather right now. Check your internet connection.";
         }
     }
 
     // ---------- token counts ----------
 
-    private async Task TokenUsageAsync()
+    private async Task<string> TokenUsageAsync()
     {
         var own = _tokens.Own;
         string Pair(TokenTotals t) => $"{TokenText.Spoken(t.Today)} tokens today and {TokenText.Spoken(t.AllTime)} in all";
         try { await _tokens.ScanAsync(force: true); }
         catch (Exception ex) { AppPaths.LogError("Counting tokens", ex); }
         var all = _tokens.AllSessions;
-        Reply($"VoiceDash has used {Pair(own)}. " +
-              (all is null ? "I couldn't read your Claude Code sessions." : $"All your Claude Code sessions have used {Pair(all)}."));
+        return $"VoiceDash has used {Pair(own)}. " +
+            (all is null ? "I couldn't read your Claude Code sessions." : $"All your Claude Code sessions have used {Pair(all)}.");
     }
 
     // ---------- Claude ----------
@@ -1459,9 +1482,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
             await (ViaClaudeCode ? _claudeCode : _claude).AskAsync(
                 AfterReuse(allowActions && said is null) + before + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
                 Apps,
-                async action => { acted = true; return allowActions ? await _ui.InvokeAsync(() => RunToolAsync(action, followUp: followUp)).Task.Unwrap() : ActionsOff; },
+                action => _ui.InvokeAsync(async () =>
+                {
+                    cts.Token.ThrowIfCancellationRequested(); // here, where Stop is pressed too, so it can't come in between
+                    acted = true;
+                    return allowActions ? await RunToolAsync(action, followUp: followUp) : ActionsOff;
+                }).Task.Unwrap(),
                 text => OnUi(() => entry.Text += text),
-                sentence => OnUi(() => _speaker.Say(sentence)),
+                sentence => OnUi(() => { if (!cts.IsCancellationRequested) _speaker.Say(sentence); }),
                 cts.Token,
                 tokens => _tokens.Add(tokens, unsaved: ViaClaudeCode),
                 oneOff: !allowActions);
@@ -1608,11 +1636,10 @@ public sealed partial class CommandCenter : Observable, IDisposable
             .ContinueWith(_ => { if (waitForLoad) stop.WaitHandle.WaitOne(2500); return stop.IsCancellationRequested ? Stopped : action(); }, TaskScheduler.Default)
             .ContinueWith(done =>
             {
-                bool speak = !stop.IsCancellationRequested; // what was done just before Stop is only shown
                 if (done.IsCompletedSuccessfully && done.Result == Stopped) return false;
-                if (done.IsCompletedSuccessfully) Reply(done.Result.Message, speak);
-                else if (done.Exception!.InnerException is InputRefusedException refused) { Reply(refused.Message, speak); return false; }
-                else { AppPaths.LogError("Browser action", done.Exception!); Reply("That didn't work in the browser.", speak); }
+                if (done.IsCompletedSuccessfully) Reply(done.Result.Message, stop);
+                else if (done.Exception!.InnerException is InputRefusedException refused) { Reply(refused.Message, stop); return false; }
+                else { AppPaths.LogError("Browser action", done.Exception!); Reply("That didn't work in the browser.", stop); }
                 return true;
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
@@ -1796,6 +1823,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (speak) _speaker.Say(text);
         ResetStateSoon();
     }
+
+    /// <summary>For how something ended that takes a moment. What was done just before Stop is only shown.</summary>
+    private void Reply(string text, CancellationToken stop) => Reply(text, speak: !stop.IsCancellationRequested);
 
     private void ResetStateSoon()
     {

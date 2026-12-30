@@ -365,28 +365,30 @@ public sealed partial class CommandCenter
         var b => $"The battery is at {b.Percent} percent.",
     };
 
-    private async Task MediaAsync(string action)
+    private async Task<string> MediaAsync(string action)
     {
         try
         {
-            Reply(await _services.Windows.MediaAsync(action) switch
+            return await _services.Windows.MediaAsync(action) switch
             {
                 null => "Nothing is playing that I can control.",
                 { Ok: false } => "That player didn't do it.",
                 _ => action switch { "play" => "Playing.", "pause" => "Paused.", "next" => "Skipped to the next one.", _ => "Back to the one before." },
-            });
+            };
         }
-        catch (Exception ex) { AppPaths.LogError("Controlling a player", ex); Reply("That player didn't do it."); }
+        catch (Exception ex) { AppPaths.LogError("Controlling a player", ex); return "That player didn't do it."; }
     }
 
     /// <summary>"pause", "next song": Spotify's, unless Spotify wasn't named and something else is what's playing.</summary>
     private async Task SpotifyOrPlayerAsync(VoiceCommand c, string said)
     {
+        var stop = _stop.Token;
         bool elsewhere = false;
         if (c.Target is not ("playlist" or "play") && !said.Contains("spotify", StringComparison.OrdinalIgnoreCase))
             try { elsewhere = await _services.Windows.PlayingElsewhereAsync(); }
             catch (Exception ex) { AppPaths.LogError("Looking for a player", ex); }
-        if (elsewhere) { await MediaAsync(c.Target!); return; }
+        if (stop.IsCancellationRequested) return;
+        if (elsewhere) { await TellAsync(MediaAsync(c.Target!)); return; }
         InBrowser(() => _desktop.Spotify(c.Target!, c.Text));
         await _lastInBrowser;
     }
@@ -409,7 +411,7 @@ public sealed partial class CommandCenter
             case "brightness": return Say(ChangeBrightness(Number(), action.Target));
             case "battery": return Said(() => Reply(BatteryText()));
             case "lock_pc": return Said(LockPc);
-            case "media": return Said(() => Unwaited(MediaAsync(action.Target)));
+            case "media": return Said(() => Unwaited(TellAsync(MediaAsync(action.Target))));
             case "timer" or "reminder":
                 var words = action.Action == "timer" ? "set a timer for " + action.Target : "remind me " + action.Target;
                 if (EverydayCommands.Parse(TextNormalizer.Normalize(words), words) is { Text: not null } c && c.Target is "start" or "add")

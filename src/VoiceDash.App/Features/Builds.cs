@@ -67,10 +67,11 @@ internal sealed class Builds(IFeatureHost host, IFeatures features, IUpdates upd
             && !await host.ApproveAsync(PolicyAction.UpdateSelf, "Update VoiceDash: test and build the source code on this PC, then restart with it.")) return false;
         var (ok, message) = features.PrepareUpdate();
         host.History.Job(JobKind.Update, ok);
-        if (ok) await host.History.FlushAsync(); // VoiceDash is about to quit
         host.Reply(message);
-        if (ok) _ = Task.Delay(2500).ContinueWith(_ => host.Quit(), TaskScheduler.FromCurrentSynchronizationContext());
-        return ok;
+        if (!ok) return false;
+        await host.History.FlushAsync(); // VoiceDash is about to quit
+        _ = Task.Delay(2500).ContinueWith(_ => host.Quit(), TaskScheduler.FromCurrentSynchronizationContext());
+        return true;
     }
 
     /// <summary>Installs the newest published version, or the one before this. Always after a click.</summary>
@@ -78,10 +79,13 @@ internal sealed class Builds(IFeatureHost host, IFeatures features, IUpdates upd
     {
         var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.UpdateSelf, host.By(source)));
         if (decision.Decision == PolicyDecision.Block) { host.Reply(decision.Reason); return false; }
+        var stop = host.Stop;
         bool ok = false;
         try
         {
-            if (await updates.FindAsync(previous) is not { } found)
+            var found = await updates.FindAsync(previous);
+            if (stop.IsCancellationRequested) return false;
+            if (found is null)
             {
                 host.Reply(previous ? "There's no earlier version to go back to." : $"This is the newest version, {AppVersion.Current}.");
                 return false;
@@ -90,9 +94,10 @@ internal sealed class Builds(IFeatureHost host, IFeatures features, IUpdates upd
             if (!await host.ApproveAsync(PolicyAction.UpdateSelf, question)) return false;
             host.Reply($"Downloading VoiceDash {found.Version}. I'll restart when it's ready.");
             await updates.DownloadAsync(found);
-            updates.InstallAfterExit(found);
-            ok = true;
+            ok = !stop.IsCancellationRequested;
+            if (ok) updates.InstallAfterExit(found);
         }
+        catch (Exception) when (stop.IsCancellationRequested) { }
         catch (Exception ex)
         {
             // Offline, no such release, or a file that isn't what the release says: this version simply stays.

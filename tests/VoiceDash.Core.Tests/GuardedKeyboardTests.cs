@@ -54,6 +54,20 @@ public class GuardedKeyboardTests
     }
 
     [Fact]
+    public void Stop_counts_until_the_first_key()
+    {
+        using var stop = new CancellationTokenSource();
+        var pc = new FakePc { WhileReadingField = stop.Cancel };
+        Assert.Throws<OperationCanceledException>(() => new GuardedKeyboard(pc).Type("hello", Asking.By(CommandSource.Voice), stop: stop.Token));
+        Assert.Empty(pc.Sent);
+
+        pc.Current = PowerShell;
+        Assert.Throws<OperationCanceledException>(() => new GuardedKeyboard(pc).Press("tab", Asking.By(CommandSource.Voice), approvedFor: Notepad, stop.Token));
+        Assert.Equal(PowerShell, pc.Current); // Notepad doesn't even come to the front
+        Assert.Empty(pc.Sent);
+    }
+
+    [Fact]
     public void An_approval_is_for_the_window_on_the_card()
     {
         var pc = new FakePc();

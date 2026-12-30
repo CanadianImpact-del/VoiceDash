@@ -141,6 +141,7 @@ public sealed partial class CommandCenter
         if (models.Count == 0) { if (!planned) Reply(missing); return false; }
         _skillRun?.Stop.Cancel();
         if (!planned) _claudeCts?.Cancel();
+        var quiet = _stop.Token;
         using var stop = new CancellationTokenSource();
         var run = _skillRun = new SkillRun(skill, planned, stop);
         if (!planned) { _claudeCts = stop; _askingLocal = false; State = MicState.Thinking; }
@@ -159,15 +160,15 @@ public sealed partial class CommandCenter
         }
         _history.SkillRun(skill.Name, planned, result);
         _ = RefreshSkillsAsync();
-        SkillEnded(run, result);
+        SkillEnded(run, result, quiet);
         return result.Outcome == SkillOutcome.Done;
     }
 
-    private void SkillEnded(SkillRun run, SkillResult result)
+    private void SkillEnded(SkillRun run, SkillResult result, CancellationToken quiet)
     {
         SkillHandled(run, result);
         if (run.Planned) _ = KeepOutputAsync(run.Skill, result);
-        else Reply(result.Text);
+        else Reply(result.Text, quiet);
         if (result.Model is not null)
             Log.Add(new LogEntry(Who.VoiceDash, $"{Capitalize(run.Skill.SpokenName)}, worded by {result.Model}" +
                 (run.Used.Count > 0 ? $", with {string.Join(", ", run.Used.Distinct())}." : ".") + (result.Model == "Claude" ? " What it found went to Claude." : " Nothing went to Claude."), spoken: false));
@@ -376,6 +377,7 @@ public sealed partial class CommandCenter
             for (int attempt = 0; ; attempt++)
             {
                 var reply = await claude.NextAsync(SkillDraft.SystemPrompt(), lines, [], ct);
+                ct.ThrowIfCancellationRequested();
                 lines.Add(new(true, reply));
                 try
                 {
