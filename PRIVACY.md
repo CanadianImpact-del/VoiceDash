@@ -66,7 +66,7 @@ In `%AppData%\VoiceDash`:
 | `outputs` in your memory folder | The morning brief and what scheduled skills found, as files. Not encrypted. A brief can have titles from your calendar and GitHub in it. No model gets the brief | Until you delete them |
 | `history.db`, if you turn on History | Encrypted. What you asked out loud with the wake word or right after an answer, the answer, the time and which model it was. Never sound, what you type, questions about pages, skills with your calendar, answers that used your notes, or anything that looks like a secret. The switch "Don't save this conversation" pauses it | 30 days, or 1 to 365. Deleted words are overwritten, also in the search index |
 | `memory` | What you asked it to remember, as plain files. **Not encrypted**, so they can be opened in Obsidian; a folder in OneDrive is copied there. An index is in `history.db` | Until you say "forget" and click, or delete them. OneDrive and backups can still have copies |
-| `VoiceDash websites` in your Documents, not in this folder | The websites you had made, as plain files. If OneDrive copies your Documents, it copies them too | Until you delete them. "Delete my data" leaves them |
+| `VoiceDash websites` and `VoiceDash work`, not in this folder: on your D drive, or else in your user folder | The websites and the other work you had made, as plain files | Until you delete them. "Delete my data" leaves them |
 | `skills` | The skills you made | Until you delete them |
 | `piper`, `piper-py`, `voices`, `models`, `speech` | Downloaded programs, voices and speech models | Until you delete them |
 
