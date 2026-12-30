@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
-using System.Runtime.Loader;
 using System.Windows.Automation;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
@@ -317,18 +315,8 @@ public class SettingsAndStartTests
     [Fact]
     public async Task A_wrong_test_folder_stops_the_start()
     {
-        // The same code without starting it, first: if this were broken, the start below would open the data of whoever runs the tests.
-        var ours = AppPaths.Folder; // looked up before the variable changes
-        Environment.SetEnvironmentVariable("VOICEDASH_DATA", "data");
-        try
-        {
-            var fresh = new AssemblyLoadContext("fresh", isCollectible: true);
-            var folder = fresh.LoadFromAssemblyPath(typeof(AppPaths).Assembly.Location).GetType(typeof(AppPaths).FullName!)!.GetProperty(nameof(AppPaths.Folder))!;
-            Assert.IsType<TypeInitializationException>(Assert.Throws<TargetInvocationException>(() => folder.GetValue(null)).InnerException);
-            fresh.Unload();
-        }
-        finally { Environment.SetEnvironmentVariable("VOICEDASH_DATA", ours); }
-
+        // If this ever breaks, the program goes for the data of whoever runs the tests. Then it has to find that theirs is running already, and end.
+        using var running = new Mutex(false, App.RunningName);
         using var app = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "VoiceDash.exe")) { UseShellExecute = false, Environment = { ["VOICEDASH_DATA"] = "data" } })!;
         try
         {

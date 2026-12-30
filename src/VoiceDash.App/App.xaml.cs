@@ -11,7 +11,9 @@ public partial class App : Application
 {
     // A test run with its own data folder is separate from the user's VoiceDash.
     private static readonly string Instance = AppPaths.Override is { } folder ? "." + string.Concat(folder.ToLowerInvariant().Where(char.IsAsciiLetterOrDigit)) : "";
-    private static readonly string MutexName = @"Local\VoiceDash.SingleInstance" + Instance;
+    /// <summary>Exists while the owner's VoiceDash runs. A second one sees it before it opens any file, and ends.</summary>
+    internal const string RunningName = @"Local\VoiceDash.SingleInstance";
+    private static readonly string MutexName = RunningName + Instance;
     private static readonly string ShowEventName = @"Local\VoiceDash.Show" + Instance;
 
     private Mutex? _mutex;
