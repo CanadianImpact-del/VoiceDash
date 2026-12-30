@@ -130,6 +130,7 @@ public class RecordedTests
             case "running": rig.Programs.Running.Add(value); break;
             case "installed": rig.Programs.Installed = new AppEntry(value, value + ".exe"); break;
             case "programs fail": rig.Programs.Fault = bool.Parse(value) ? new Win32Exception(2) : null; break;
+            case "programs refuse": rig.Programs.Fault = new InputRefusedException(value); break;
             case "programs close": rig.Programs.Closing = Enum.Parse<CloseOutcome>(value); break;
             case "page": rig.Desktop.Page = value == "none" ? null : (new Uri(parts[0]), parts[1], "Edge"); break;
             case "link": rig.Desktop.Items.Add(new PageItem(value, PageItemKind.Link, "https://shop.test/in")); break;
@@ -139,11 +140,15 @@ public class RecordedTests
             case "do not disturb": rig.Windows.DoNotDisturb = bool.Parse(value); break;
             case "music": rig.Windows.Elsewhere = bool.Parse(value); break;
             case "player": rig.Windows.Player = value == "none" ? null : (false, value); break;
+            case "players fail": rig.Windows.Busy = () => throw new InvalidOperationException(value); break;
+            case "sound": rig.Windows.Sound = value == "none" ? null : (Number(value.Split(' ')[0]), value.EndsWith(" muted")); break;
+            case "brightness": rig.Windows.Light = value == "none" ? null : Number(value); break;
+            case "windows refuses": rig.Windows.Refuses = bool.Parse(value); break;
             case "battery": rig.Windows.Charge = value == "none" ? null : new(Number(value.Split(' ')[0]), value.EndsWith("plugged in"), null); break;
             case "a call": rig.Windows.MicUsedByOtherApp = bool.Parse(value); break;
             case "windows hello" when value == "asks": rig.HelloOpen = new(); break; // and waits for the owner
             case "windows hello": rig.HelloProblem = value == "yes" ? null : value; rig.HelloOpen?.TrySetResult(); break;
-            case "weather": rig.Weather = _ => value == "offline" ? throw new HttpRequestException(value) : Task.FromResult<string?>(value); break;
+            case "weather": rig.Weather = _ => value == "offline" ? throw new HttpRequestException(value) : Task.FromResult(value == "nobody knows" ? null : value); break;
 
             case "microphone": rig.Mic.Plug(value == "none" ? null : value); break;
             case "microphone level": rig.Windows.Mic = value == "muted" ? (80, true) : (Number(value), false); break;
@@ -153,6 +158,7 @@ public class RecordedTests
             case "the voice": rig.Speaker.Lifelike = value == "speaks at once"; break;
             case "the browser fails": rig.Desktop.Fault = new InvalidOperationException(value); break;
             case "the browser refuses": rig.Desktop.Fault = new InputRefusedException(value); break;
+            case "the browser says no": rig.Desktop.Result = (false, value); break;
 
             case "claude": rig.Code.Reply = value; break;
             case "claude is there": rig.Code.IsConfigured = bool.Parse(value); break;
@@ -189,6 +195,7 @@ public class RecordedTests
             _rig = rig;
             _saved = JsonSerializer.SerializeToNode(rig.Settings)!.AsObject();
             foreach (var did in new[] { rig.Desktop.Did, rig.Programs.Did, rig.Features.Did, rig.Windows.Did, rig.Updates.Did }) did.Added += what => { rig.LetOthersFinish(); Note("does: " + what); };
+            rig.LookedUp.Added += what => Note("looks up: " + what);
             rig.Speaker.Said.Added += words => Note((rig.Speaker.Enabled ? "aloud: " : "not aloud, the voice is off: ") + words);
             rig.Speaker.Configured.Added += voice => Note("sets the voice: " + voice);
             rig.Code.Asked.Added += asked => Note($"asks Claude{(asked.OneOff ? ", apart from the conversation" : "")}: {asked.Question}");

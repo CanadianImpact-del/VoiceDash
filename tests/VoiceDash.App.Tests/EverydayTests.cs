@@ -89,8 +89,8 @@ public class FollowUpWindowTests
         rig.Code.Actions.AddRange([new("launch_app", "Notepad"), new("volume", "up"), new("timer", "10 minutes"), new("lock_pc", ""), new("open_website", "example.com"), new("volume", "mute")]);
         await rig.Say("Can you do something nice for me?");
         Assert.Equal([true, true, true, true, true, false], rig.Code.Outcomes.Select(o => o.IsError));
-        Assert.Empty(rig.Actions);
-        Assert.Equal((50, true), rig.Windows.Sound); // muting is fine
+        Assert.Equal(["mute"], rig.Actions); // which is fine
+        Assert.Equal((50, true), rig.Windows.Sound);
         Assert.Empty(rig.Center.PendingAlarms);
 
         rig.Code.Outcomes.Clear();

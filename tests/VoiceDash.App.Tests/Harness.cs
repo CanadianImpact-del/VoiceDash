@@ -141,19 +141,21 @@ internal sealed class FakeWindows : IWindowsControls
     public BatteryLevel? Charge = new(80, false, 95);
     public (bool Ok, string Player)? Player = (true, "player");
     public bool Elsewhere;
+    public bool Refuses; // Windows doesn't do what it's asked
     public Func<Task> Busy = () => Task.CompletedTask; // Windows takes this long to answer
     public bool Locked { get; set; }
     public bool DoNotDisturb { get; set; }
     public bool MicUsedByOtherApp { get; set; }
     public (int Percent, bool Muted)? Volume() => Sound;
-    public bool SetVolume(int percent) { Sound = (percent, false); return true; }
-    public bool Mute(bool on) { Sound = (Sound!.Value.Percent, on); return true; }
+    private bool Do(string what, Action act) { Did.Add(what); if (!Refuses) act(); return !Refuses; }
+    public bool SetVolume(int percent) => Do($"volume {percent}", () => Sound = (percent, false));
+    public bool Mute(bool on) => Do(on ? "mute" : "unmute", () => Sound = (Sound!.Value.Percent, on));
     public async Task<(bool Ok, string Player)?> MediaAsync(string action) { Did.Add("media " + action); await Busy(); return Player; }
     public async Task<bool> PlayingElsewhereAsync() { await Busy(); return Elsewhere; }
     public int? Brightness() => Light;
-    public bool SetBrightness(int percent) { Light = percent; return true; }
+    public bool SetBrightness(int percent) => Do($"brightness {percent}", () => Light = percent);
     public BatteryLevel? Battery() => Charge;
-    public bool Lock() { Did.Add("lock"); return true; }
+    public bool Lock() => Do("lock", () => { });
     public (int Percent, bool Muted)? MicLevel() => Mic;
     public void Chime() => Did.Add("chime");
 }
@@ -273,7 +275,9 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
     public Action NewWindow = () => { }; // what goes on until the window of a new app is there
     public Action Typing = () => { };    // and while words are being typed
 
-    private (bool, string) Do(string what) { if (Fault is not null) throw Fault; Did.Add(what); return Result; }
+    private (bool Ok, string Message) Do(string what) { if (Fault is not null) throw Fault; Did.Add(what); return Result; }
+    private static string In(string? browser) => browser is null ? "" : " in " + browser;
+    private static string With(string? more) => more is null ? "" : ", " + more;
     private Desktop.AppWindow Window => new((IntPtr)Front.Handle, Front.Title, Front.Process, "");
 
     public IKeyboardTarget Keyboard => this;
@@ -294,21 +298,21 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
     public void WaitForNewTop(IntPtr before, TimeSpan timeout) => NewWindow();
     public (bool Ok, string Message) BringToFront(Desktop.AppWindow window) => Do("front " + window.Process);
     public (bool Ok, string Message) Size(Desktop.AppWindow window, string action) => Do("size " + action);
-    public (bool Ok, string Message) Scroll(Desktop.AppWindow window, string direction, string? amount) => Do("scroll " + direction);
+    public (bool Ok, string Message) Scroll(Desktop.AppWindow window, string direction, string? amount) => Do("scroll " + direction + With(amount));
     public (bool Ok, string Message) OpenFolder(string folder) => Do("folder " + folder);
     public (bool Ok, string Message) RecentDownloads() => Do("recent downloads");
     public (bool Ok, string Message) StoreSearch(string words) => Do("store " + words);
-    public (bool Ok, string Message) Open(Uri address, string? browser) => Do("open " + address);
+    public (bool Ok, string Message) Open(Uri address, string? browser) => Do("open " + address + In(browser)) is { Ok: false } no ? no : (true, browser ?? "your browser");
     public (bool Ok, string Message) OpenPage(string file) => Do("page " + file);
     public (bool Ok, string Message) OpenFile(string file) => Do("file " + file);
-    public (bool Ok, string Message) Navigate(Uri address, string? browser) => Do("navigate " + address);
-    public (bool Ok, string Message) NewTab(string? browser) => Do("new tab");
-    public (bool Ok, string Message) CloseTab(string? browser = null) => Do("close tab");
-    public (bool Ok, string Message) SwitchTab(string target, string? browser) => Do("tab " + target);
-    public (bool Ok, string Message) ListTabs(string? browser, bool countOnly) => Do("list tabs");
-    public (bool Ok, string Message) FindInPage(string words, string? browser) => Do("find " + words);
-    public (Uri? Address, string Title, string Browser)? CurrentPage(string? browser) => Page;
-    public (bool Ok, string Message) Spotify(string action, string? playlist) => Do("spotify " + action);
+    public (bool Ok, string Message) Navigate(Uri address, string? browser) => Do("navigate " + address + In(browser));
+    public (bool Ok, string Message) NewTab(string? browser) => Do("new tab" + In(browser));
+    public (bool Ok, string Message) CloseTab(string? browser = null) => Do("close tab" + In(browser));
+    public (bool Ok, string Message) SwitchTab(string target, string? browser) => Do("tab " + target + In(browser));
+    public (bool Ok, string Message) ListTabs(string? browser, bool countOnly) => Do((countOnly ? "count tabs" : "list tabs") + In(browser));
+    public (bool Ok, string Message) FindInPage(string words, string? browser) => Do("find " + words + In(browser));
+    public (Uri? Address, string Title, string Browser)? CurrentPage(string? browser) => Page is { } page && (browser is null || browser == page.Browser) ? page : null;
+    public (bool Ok, string Message) Spotify(string action, string? playlist) => Do("spotify " + action + With(playlist));
 }
 
 internal sealed class FakePrograms : IPrograms
@@ -415,6 +419,7 @@ internal sealed class Rig : IDisposable
     public FakeWindows Windows { get; } = new();
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
+    public Notes<string> LookedUp { get; } = [];
     public Func<Uri, Task<string>> Calendar = _ => throw new HttpRequestException("offline");
     public Func<Task<string>> News = () => Task.FromResult("<rss><channel></channel></rss>");
     public FakeCommands Commands { get; } = new();
@@ -484,7 +489,7 @@ internal sealed class Rig : IDisposable
         Windows = Windows,
         SendDelay = SendDelay,
         AfterSpeaking = AfterSpeaking,
-        Weather = (city, _, _) => Weather(city),
+        Weather = (city, when, _) => { LookedUp.Add($"the weather in {city}{(when is null ? "" : ", " + when)}"); return Weather(city); },
         News = _ => News(),
         Commands = Commands,
         Calendar = (link, _) => Calendar(link),

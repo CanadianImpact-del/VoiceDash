@@ -40,8 +40,8 @@ given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
 claude search cake (Edge)
     on screen: You: hey claude, do it
     asks Claude: do it
-    does: open https://duckduckgo.com/?q=cake
-    tells Claude: Searching for cake in Done..
+    does: open https://duckduckgo.com/?q=cake in Edge
+    tells Claude: Searching for cake in Edge.
     aloud: Sure.
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
@@ -67,8 +67,8 @@ claude open_website youtube
 claude open_website my bank (Edge)
     on screen: You: hey claude, do it
     asks Claude: do it
-    does: open https://duckduckgo.com/?q=%5Cmy bank
-    tells Claude: Opening the top result for my bank in Done..
+    does: open https://duckduckgo.com/?q=%5Cmy bank in Edge
+    tells Claude: Opening the top result for my bank in Edge.
     aloud: Sure.
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
@@ -103,7 +103,7 @@ claude new_tab
 claude new_tab  (Edge)
     on screen: You: hey claude, do it
     asks Claude: do it
-    does: new tab
+    does: new tab in Edge
     tells Claude: Done.
     aloud: Sure.
     on screen: Claude: Sure.
@@ -121,7 +121,7 @@ claude close_tab
 claude close_tab  (Edge)
     on screen: You: hey claude, do it
     asks Claude: do it
-    does: close tab
+    does: close tab in Edge
     tells Claude: Done.
     aloud: Sure.
     on screen: Claude: Sure.
@@ -266,6 +266,7 @@ claude store_search calculator
 claude volume 40
     on screen: You: hey claude, do it
     asks Claude: do it
+    does: volume 40
     tells Claude: Volume at 40 percent.
     aloud: Sure.
     on screen: Claude: Sure.
@@ -274,6 +275,7 @@ claude volume 40
 claude volume up
     on screen: You: hey claude, do it
     asks Claude: do it
+    does: volume 50
     tells Claude: Volume at 50 percent.
     aloud: Sure.
     on screen: Claude: Sure.
@@ -282,6 +284,7 @@ claude volume up
 claude volume mute
     on screen: You: hey claude, do it
     asks Claude: do it
+    does: mute
     tells Claude: Muted.
     aloud: Sure.
     on screen: Claude: Sure.
@@ -290,6 +293,7 @@ claude volume mute
 claude brightness down
     on screen: You: hey claude, do it
     asks Claude: do it
+    does: brightness 45
     tells Claude: Brightness at 45 percent.
     aloud: Sure.
     on screen: Claude: Sure.
@@ -789,3 +793,418 @@ types why is the sky blue
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude: failed (LocalOff)
     in the error log: Asking Claude: System.InvalidOperationException: for no known reason
+
+# Claude in a browser that's named
+given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
+claude open_website youtube (Edge)
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: open https://www.youtube.com/ in Edge
+    tells Claude: Opening youtube.com in Edge.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude open_website Allow ok; Claude: answered (LocalOff)
+claude switch_tab next (Edge)
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: tab next in Edge
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude switch_tab Allow ok; Claude: answered (LocalOff)
+claude navigate_tab wikipedia (Edge)
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: navigate https://en.wikipedia.org/ in Edge
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude navigate_tab Allow ok; Claude: answered (LocalOff)
+claude navigate_tab my bank (Edge)
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: navigate https://duckduckgo.com/?q=%5Cmy bank in Edge
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude navigate_tab Allow ok; Claude: answered (LocalOff)
+claude find_in_page ferry (Edge)
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: find ferry in Edge
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude find_in_page Allow ok; Claude: answered (LocalOff)
+claude site_search tomatoes (Edge)
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: navigate https://en.wikipedia.org/w/index.php?search=tomatoes in Edge
+    tells Claude: Searching en.wikipedia.org for tomatoes.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude site_search Allow ok; Claude: answered (LocalOff)
+
+# Claude and more windows
+claude fullscreen
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: size fullscreen
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude fullscreen Allow ok; Claude: answered (LocalOff)
+claude exit_fullscreen untitled
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: size exit fullscreen
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude exit_fullscreen Allow ok; Claude: answered (LocalOff)
+claude exit_fullscreen blender
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I don't see blender open.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude exit_fullscreen Allow failed; Claude: answered (LocalOff)
+claude maximize
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: size maximize
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude maximize Allow ok; Claude: answered (LocalOff)
+claude maximize untitled
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: size maximize
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude maximize Allow ok; Claude: answered (LocalOff)
+claude minimize blender
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I don't see blender open.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude minimize Allow failed; Claude: answered (LocalOff)
+claude open_folder download
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: folder downloads
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude open_folder Allow ok; Claude: answered (LocalOff)
+claude open_folder document
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: folder documents
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude open_folder Allow ok; Claude: answered (LocalOff)
+claude open_folder picture
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: folder pictures
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude open_folder Allow ok; Claude: answered (LocalOff)
+claude open_folder photos
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: folder pictures
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude open_folder Allow ok; Claude: answered (LocalOff)
+claude open_folder music
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: folder music
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude open_folder Allow ok; Claude: answered (LocalOff)
+
+# Claude, and Windows doesn't do it
+given windows refuses = true
+claude volume 40
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: volume 40
+    tells Claude that it failed: I couldn't change the volume.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude volume Allow failed; Claude: answered (LocalOff)
+claude volume unmute
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: unmute
+    tells Claude that it failed: The sound is back on.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude volume Allow failed; Claude: answered (LocalOff)
+claude brightness 40
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: brightness 40
+    tells Claude that it failed: This screen doesn't let me change its brightness.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude brightness Allow failed; Claude: answered (LocalOff)
+claude lock_pc
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    answers: Locking the PC.
+    does: lock
+    answers: Windows didn't let me lock it.
+    tells Claude: VoiceDash did that and is telling the user.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude lock_pc Allow ok; Claude: answered (LocalOff)
+given sound = none
+given brightness = none
+claude volume up
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I don't see a speaker to control.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude volume Allow failed; Claude: answered (LocalOff)
+claude brightness up
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: This screen doesn't let me change its brightness.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude brightness Allow failed; Claude: answered (LocalOff)
+
+# Claude and Spotify
+claude spotify chill hits playlist
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude: VoiceDash is doing that in Spotify and will say how it went.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    does: spotify playlist, chill hits
+    answers: Done.
+    history: Typed command; Claude spotify Allow ok; Claude: answered (LocalOff)
+claude spotify pause
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude: VoiceDash is doing that in Spotify and will say how it went.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    does: spotify pause
+    answers: Done.
+    history: Typed command; Claude spotify Allow ok; Claude: answered (LocalOff)
+
+# Claude and programs that don't open
+given installed = Blender
+given programs fail = true
+claude launch_app notepad
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I couldn't open Notepad. It may have been moved or uninstalled.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude launch_app Allow failed; Claude: answered (LocalOff)
+    in the error log: Launching Notepad: System.ComponentModel.Win32Exception (2): The system cannot find the file specified.
+claude launch_app blender
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I couldn't open Blender. It may have been moved or uninstalled.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude launch_app Allow failed; Claude: answered (LocalOff)
+    in the error log: Launching Blender: System.ComponentModel.Win32Exception (2): The system cannot find the file specified.
+given programs refuse = That app isn't on this PC's list of approved apps.
+claude launch_app notepad
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: That app isn't on this PC's list of approved apps.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude launch_app Allow failed; Claude: answered (LocalOff)
+
+# Claude, and the browser says no
+given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
+given the browser says no = I couldn't switch to Edge. Click on it and try again.
+claude search cake
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: open https://duckduckgo.com/?q=cake
+    tells Claude that it failed: I couldn't switch to Edge. Click on it and try again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude search Allow failed; Claude: answered (LocalOff)
+claude open_website my bank
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: open https://duckduckgo.com/?q=%5Cmy bank
+    tells Claude that it failed: I couldn't switch to Edge. Click on it and try again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude open_website Allow failed; Claude: answered (LocalOff)
+claude navigate_tab my bank
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: navigate https://duckduckgo.com/?q=%5Cmy bank
+    tells Claude that it failed: I couldn't switch to Edge. Click on it and try again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude navigate_tab Allow failed; Claude: answered (LocalOff)
+claude find_in_page ferry
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: find ferry
+    tells Claude that it failed: I couldn't switch to Edge. Click on it and try again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude find_in_page Allow failed; Claude: answered (LocalOff)
+claude site_search tomatoes
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: navigate https://en.wikipedia.org/w/index.php?search=tomatoes
+    tells Claude that it failed: I couldn't switch to Edge. Click on it and try again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude site_search Allow failed; Claude: answered (LocalOff)
+claude focus_app untitled
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: front notepad
+    tells Claude that it failed: I couldn't switch to Edge. Click on it and try again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude focus_app Allow failed; Claude: answered (LocalOff)
+claude maximize
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: size maximize
+    tells Claude that it failed: I couldn't switch to Edge. Click on it and try again.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude maximize Allow failed; Claude: answered (LocalOff)
+given the browser refuses = I don't type there.
+claude search cake
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I don't type there.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude search Allow failed; Claude: answered (LocalOff)
+claude find_in_page ferry
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I don't type there.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude find_in_page Allow failed; Claude: answered (LocalOff)
+claude site_search tomatoes
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I don't type there.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude site_search Allow failed; Claude: answered (LocalOff)
+
+# The local model has things done
+given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
+given the local model = {"kind":"tool","name":"search","args":{"target":"cake"}}
+types I'm hungry for something sweet
+    on screen: You: I'm hungry for something sweet
+    asks the local model: I'm hungry for something sweet
+    does: open https://duckduckgo.com/?q=cake
+    answers: Searching for cake.
+    Last request: the local model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; LocalModel search Allow ok; local: search
+given the local model = {"kind":"tool","name":"launch_app","args":{"target":"visual"}}
+types I want to write a program
+    on screen: You: I want to write a program
+    asks the local model: I want to write a program
+    answers: Did you mean Visual Studio or Visual Studio Code?
+    Last request: the local model. Nothing left this PC.
+    history: Typed command; LocalModel launch_app Allow ok; local: launch_app
+given the local model = {"kind":"tool","name":"launch_app","args":{"target":"krita"}}
+types I want to paint like a pro
+    on screen: You: I want to paint like a pro
+    asks the local model: I want to paint like a pro
+    answers: I couldn't find an app called krita on this PC.
+    Last request: the local model. Nothing left this PC.
+    history: Typed command; LocalModel launch_app Allow failed; local: launch_app failed
+given the local model = {"kind":"tool","name":"close_app","args":{"target":"visual"}}
+types I'm done with my program
+    on screen: You: I'm done with my program
+    asks the local model: I'm done with my program
+    answers: Did you mean Visual Studio or Visual Studio Code?
+    Last request: the local model. Nothing left this PC.
+    history: Typed command; LocalModel close_app AskByVoice ok; local: close_app (asks first)
+given the local model = {"kind":"tool","name":"battery","args":{}}
+types will my laptop make it through the flight
+    on screen: You: will my laptop make it through the flight
+    asks the local model: will my laptop make it through the flight
+    answers: The battery is at 80 percent, with about 1 hour and 35 minutes left.
+    Last request: the local model. Nothing left this PC.
+    history: Typed command; LocalModel battery Allow ok; local: battery
+given the local model = {"kind":"tool","name":"site_search","args":{"target":"harbours"}}
+types see what they have about harbours
+    on screen: You: see what they have about harbours
+    asks the local model: see what they have about harbours
+    does: navigate https://en.wikipedia.org/w/index.php?search=harbours
+    answers: Searching en.wikipedia.org for harbours.
+    Last request: the local model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; LocalModel site_search Allow ok; local: site_search
+given the local model = {"kind":"tool","name":"spotify","args":{"target":"pause"}}
+types it's too noisy in here
+    on screen: You: it's too noisy in here
+    asks the local model: it's too noisy in here
+    Last request: the local model. Nothing left this PC.
+    does: spotify pause
+    answers: Done.
+    history: Typed command; LocalModel spotify Allow ok; local: spotify

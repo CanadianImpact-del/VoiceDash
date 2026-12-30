@@ -45,6 +45,7 @@ hears it out
     now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
 says what's the weather in Paris
     on screen, heard: You: what's the weather in Paris
+    looks up: the weather in paris
     answers: It's sunny.
     Last request: a command, without a model. Left this PC: your city, to the weather service.
     now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
