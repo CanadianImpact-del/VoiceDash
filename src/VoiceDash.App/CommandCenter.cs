@@ -159,7 +159,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _ = StartVoiceAsync();
     }
 
-    public ObservableCollection<LogEntry> Log { get; } = [];
+    public LogLines Log { get; } = [];
     public ObservableCollection<AppTile> Tiles { get; } = [];
     public List<AppEntry> Apps { get; private set; } = [];
 

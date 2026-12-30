@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Interop;
@@ -59,6 +60,21 @@ public sealed class LogEntry : Observable
     public bool AwaitingAnswer { get => _awaitingAnswer; set => Set(ref _awaitingAnswer, value); }
     public string? Answer { get => _answer; set { if (Set(ref _answer, value)) Raise(nameof(HasAnswer)); } }
     public bool HasAnswer => _answer is not null;
+
+    /// <summary>An answer that's still coming, or a card with buttons that nobody has pressed.</summary>
+    public bool IsOpen => IsPending || AwaitingAnswer || AwaitingClick;
+}
+
+/// <summary>The conversation on the dashboard. Every line takes memory for as long as it's there, so only the latest ones stay.</summary>
+public sealed class LogLines : ObservableCollection<LogEntry>
+{
+    public const int Most = 300;
+
+    protected override void InsertItem(int index, LogEntry item)
+    {
+        base.InsertItem(index, item);
+        if (Count > Most && this.FirstOrDefault(e => !e.IsOpen) is { } oldest) Remove(oldest);
+    }
 }
 
 public sealed class AppTile : Observable
