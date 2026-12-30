@@ -533,6 +533,7 @@ internal sealed class Rig : IDisposable
         for (int quiet = 0; quiet < 3;)
         {
             Assert.True(limit.ElapsedMilliseconds < 60_000, "It never came to an end.");
+            HoldTimers(); // before each time: on a busy PC, one that goes off every moment would never let this come to an end
             var (posted, completed, waiting) = (Volatile.Read(ref _posted), ThreadPool.CompletedWorkItemCount, _waiting.Count);
             Center._database.FlushAsync().Wait();
             await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -548,7 +549,6 @@ internal sealed class Rig : IDisposable
             if (!nothing) Thread.Sleep(1);
             else if (quiet == 3 && _waiting.TryDequeue(out var next)) { next.Set(); quiet = 0; }
         }
-        HoldTimers();
     }
 
     private readonly ConcurrentQueue<ManualResetEventSlim> _waiting = new();
