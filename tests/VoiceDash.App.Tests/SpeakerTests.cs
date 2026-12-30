@@ -13,6 +13,9 @@ public sealed class SpeakerTests : IDisposable
         public int Faults = int.MaxValue; // how often it goes wrong
         public int Unloads, Prepares, DelayMs;
         public ManualResetEventSlim? Hold;
+        public int Parts = 1;
+        public Action<int>? Meanwhile; // happens before each part, and after the last
+        public Exception? Thrown; // when it handed a part over
         public string Name => name;
         public IReadOnlyList<string> Voices => [name + " voice"];
         public bool Ready { get; set; }
@@ -23,7 +26,13 @@ public sealed class SpeakerTests : IDisposable
             lock (Spoken) Spoken.Add(text);
             Hold?.Wait(ct);
             Thread.Sleep(DelayMs);
-            sound(new AudioPart(new float[2400], 24000)); // a tenth of a second
+            for (int i = 0; i < Parts; i++)
+            {
+                Meanwhile?.Invoke(i);
+                try { sound(new AudioPart(new float[2400], 24000)); } // a tenth of a second
+                catch (Exception ex) { Thrown = ex; throw; }
+            }
+            Meanwhile?.Invoke(Parts);
         }
         public void Unload() { Unloads++; Ready = false; }
         public void Dispose() { }
@@ -231,6 +240,23 @@ public sealed class SpeakerTests : IDisposable
         output.NewDevice = Nothing;
         await Say("Six.");
         Assert.Equal(2, _notices.Count);
+    }
+
+    /// <summary>Pocket TTS and Kokoro run in a process of their own. What's left of a sentence there would be heard in place of the next one.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task After_Stop_a_voice_can_hand_over_the_rest_but_nothing_is_played(int moment)
+    {
+        await Choose(_pocket);
+        _pocket.Parts = 2;
+        int before = -1;
+        _pocket.Meanwhile = i => { if (i == moment) { _speaker.StopAll(); before = _output.Played; } };
+        _speaker.Say("One.");
+        await Until(() => !_speaker.IsSpeaking);
+        Assert.Null(_pocket.Thrown);
+        Assert.Equal(before, _output.Played);
     }
 
     [Fact]

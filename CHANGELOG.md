@@ -70,6 +70,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - When your headset or speakers go away in the middle of an answer, VoiceDash notices at once. It used to think that it was
   still speaking, and heard nothing until you pressed Emergency stop or the hotkey. With nothing to play sound on it says so
   once, and speaks again when there is. A microphone that was unplugged still needs a restart.
+- A natural voice no longer stays one sentence behind after it was stopped at an unlucky moment.
 - When something unexpected goes wrong with a phrase, VoiceDash says so instead of staying silent.
 - Text that takes too long to check for passwords and keys isn't sent or written down.
 - The line above the dashboard's panels no longer says that a page went to Claude when it couldn't be read.

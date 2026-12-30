@@ -216,8 +216,8 @@ public sealed class Speaker : ISpeaker
             bool begins = true;
             engine.Speak(piece, part =>
             {
-                stop.ThrowIfCancellationRequested();
-                if (part.Samples.Length == 0) return;
+                // The voice ends by its token, never by an error from here: the rest of its sentence would be heard in place of the next one.
+                if (stop.IsCancellationRequested || part.Samples.Length == 0) return;
                 first ??= clock.Elapsed;
                 seconds += part.Samples.Length / (double)part.Rate;
                 if (begins) Fade(part, rising: true);
