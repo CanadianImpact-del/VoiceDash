@@ -15,6 +15,7 @@ public sealed record FetchedPage(Uri Address, string Title, string Text);
 /// Downloads a web page and keeps its readable text. Pages behind a sign-in come back as their sign-in page.
 /// It only talks to addresses on the public internet. That's checked on the address each connection really goes to,
 /// so a name that leads to the home or office network, or a page that redirects there, doesn't get through.
+/// All the work is done on a background thread, whoever asks: a page can be large.
 /// </summary>
 public sealed class PageFetcher : IDisposable
 {
@@ -63,17 +64,17 @@ public sealed class PageFetcher : IDisposable
     }
 
     /// <param name="blocked">Sites that must not be read, also not after a redirect.</param>
-    public async Task<FetchedPage> ReadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct)
+    public Task<FetchedPage> ReadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct) => Task.Run(async () =>
     {
         var (final, body, type) = await DownloadAsync(address, blocked, ct);
         var (title, text) = type.Contains("html", StringComparison.OrdinalIgnoreCase) || type.Contains("xml", StringComparison.OrdinalIgnoreCase)
             ? PageText.Extract(body)
             : ("", body.Length > PageText.MaxChars ? body[..PageText.MaxChars] : body);
         return new FetchedPage(final, title, text);
-    }
+    }, ct);
 
     /// <summary>The page's HTML as served (before any scripts run).</summary>
-    public async Task<string> HtmlAsync(Uri address, CancellationToken ct) => (await DownloadAsync(address, [], ct)).Body;
+    public Task<string> HtmlAsync(Uri address, CancellationToken ct) => Task.Run(async () => (await DownloadAsync(address, [], ct)).Body, ct);
 
     private async Task<(Uri Address, string Body, string Type)> DownloadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct)
     {

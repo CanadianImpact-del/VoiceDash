@@ -118,6 +118,51 @@ public class SecretFilterTests
         Assert.True(clock.ElapsedMilliseconds < 5000, $"{clock.ElapsedMilliseconds} ms");
     }
 
+    // Each of these took ever longer with more spaces: minutes, for a page that's nothing else.
+    [Theory]
+    [InlineData("password")]
+    [InlineData("password for")]
+    [InlineData("password for the garage is")]
+    [InlineData("pin")]
+    [InlineData("pin code for")]
+    [InlineData("login")]
+    [InlineData("login code from")]
+    [InlineData("one time")]
+    [InlineData("card security")]
+    public void Many_spaces_are_quick(string words)
+    {
+        foreach (var gap in new[] { " ", "\n", "\r\n", "\u00a0" })
+            Assert.DoesNotContain(SecretFilter.Unchecked, Filter.Clean(words + string.Concat(Enumerable.Repeat(gap, 60_000)) + "x").Kinds);
+    }
+
+    [Theory]
+    [InlineData("my password_is_hunter22", "hunter22")]
+    [InlineData("the password_for_the garage_will_be_hunter22", "hunter22")]
+    [InlineData("my password_for__is_now_hunter22", "hunter22")]
+    [InlineData("my pin code_for_the bank_is_now_4821", "4821")]
+    [InlineData("my pin_for__is_4821", "4821")]
+    [InlineData("the one time_code_from_Google_is_482913", "482913")]
+    [InlineData("login_code_for__:_482913", "482913")]
+    [InlineData("the card_security_code_is_123", "123")]
+    public void More_spaces_hide_nothing(string text, string secret)
+    {
+        foreach (var gap in new[] { " ", "  ", " \t ", "\u00a0" }) Assert.DoesNotContain(secret, Filter.Clean(text.Replace("_", gap)).Text);
+    }
+
+    [Fact]
+    public void What_cant_be_checked_in_time_is_removed_whole()
+    {
+        var slow = "my text " + string.Concat(Enumerable.Repeat("a.", 1_000_000));
+        var result = Filter.Clean(slow);
+        Assert.True(result.Found);
+        Assert.Equal([SecretFilter.Unchecked], result.Kinds);
+        Assert.Equal($"[{SecretFilter.Unchecked} removed]", result.Text);
+        var prompt = PagePrompt.Build("what is it", "Chrome", "", new FetchedPage(new Uri("https://a.test/"), "T", slow), Filter, out var removed);
+        Assert.Equal([SecretFilter.Unchecked], removed); // so VoiceDash can say why it doesn't send it
+        Assert.DoesNotContain("my text", prompt);
+        Assert.Equal($"[{SecretFilter.Unchecked} removed]", LogCleaner.ForErrorLog(new string('“', 1_000_000), Filter));
+    }
+
     [Fact]
     public void Logs_lose_words_and_addresses()
     {

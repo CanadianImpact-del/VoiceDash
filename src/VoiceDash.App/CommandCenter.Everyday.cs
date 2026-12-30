@@ -409,7 +409,7 @@ public sealed partial class CommandCenter
             case "brightness": return Say(ChangeBrightness(Number(), action.Target));
             case "battery": return Said(() => Reply(BatteryText()));
             case "lock_pc": return Said(LockPc);
-            case "media": return Said(() => _ = MediaAsync(action.Target));
+            case "media": return Said(() => Unwaited(MediaAsync(action.Target)));
             case "timer" or "reminder":
                 var words = action.Action == "timer" ? "set a timer for " + action.Target : "remind me " + action.Target;
                 if (EverydayCommands.Parse(TextNormalizer.Normalize(words), words) is { Text: not null } c && c.Target is "start" or "add")

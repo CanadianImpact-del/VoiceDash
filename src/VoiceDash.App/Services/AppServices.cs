@@ -58,7 +58,7 @@ public interface IClaude
     bool IsConfigured { get; }
     void Configure(string? apiKey);
     void Reset();
-    Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool, Action<string> onText, Action<string> onSentence,
+    Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false);
     /// <summary>A session of its own for a skill: no tools, nothing of other conversations, and nothing kept.</summary>
     /// <param name="longReply">A reply may be a whole file, and take minutes.</param>

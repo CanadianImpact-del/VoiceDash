@@ -255,7 +255,7 @@ public sealed partial class CommandCenter
                 return fact;
             }
             run.Asked.Add(action.Action);
-            var outcome = CarryOut(tool, action, modelSpeaks: true);
+            var outcome = await CarryOutAsync(tool, action, modelSpeaks: true);
             return new(outcome.Result, !outcome.IsError, Waited: waited);
         }
     }

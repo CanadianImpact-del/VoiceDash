@@ -109,6 +109,27 @@ public class PageFetcherTests
         Assert.Contains("Hello there", page.Text);
     }
 
+    /// <summary>The window's thread when it's busy: what is sent to it isn't done.</summary>
+    private sealed class BusyThread : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
+    public async Task Needs_nothing_of_the_thread_that_asks()
+    {
+        using var server = new Server(_ => Page("<title>T</title><p>Hello there</p>"));
+        using var pages = Fetcher(server);
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new BusyThread());
+        Task<FetchedPage> page;
+        Task<string> html;
+        try { (page, html) = (pages.ReadAsync(new Uri("http://a.test/"), [], default), pages.HtmlAsync(new Uri("http://a.test/"), default)); }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+        Assert.Equal("T", (await page.WaitAsync(TimeSpan.FromSeconds(20))).Title);
+        Assert.Contains("Hello there", await html.WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
     [Theory]
     [InlineData("http://inside.test/")] // a name that leads inside
     [InlineData("http://a.test/redirect")] // a page that sends it there

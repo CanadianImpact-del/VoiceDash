@@ -181,14 +181,14 @@ internal sealed class FakeClaude : IClaude
     public Queue<string> SkillReplies { get; } = new();
     public List<string> SkillHeard { get; } = [];
     public ISkillTalk Begin(Action<long> onTokens, bool longReply = false) => new ScriptedTalk(SkillReplies, SkillHeard);
-    public async Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, ToolOutcome> runTool, Action<string> onText, Action<string> onSentence,
+    public async Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false)
     {
         Asked.Add((question, oneOff));
         await Task.Yield();
         if (Hold is not null) await Hold.Task.WaitAsync(ct);
         if (Fault is not null) throw Fault;
-        foreach (var action in Actions) Outcomes.Add(runTool(action));
+        foreach (var action in Actions) Outcomes.Add(await runTool(action));
         onText(Reply);
         onSentence(Reply);
         onTokens?.Invoke(10);

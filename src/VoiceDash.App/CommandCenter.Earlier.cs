@@ -97,7 +97,7 @@ public sealed partial class CommandCenter
         Ask($"I answered something similar {SayWhen(e.At)}: “{e.Question.TrimEnd('?', '.')}”. Want that one?", said => _parser.Parse(said).Kind switch
         {
             CommandKind.Confirm => () => Give("", "reused"),
-            CommandKind.Deny => () => { InVoice.Value = voice; _ = RouteAsync(phrase, forClaude, askClaude, again: true); }
+            CommandKind.Deny => () => { InVoice.Value = voice; Unwaited(RouteAsync(phrase, forClaude, askClaude, again: true)); }
             ,
             _ => null,
         }, buttons: true);
@@ -164,7 +164,7 @@ public sealed partial class CommandCenter
             case "again":
                 var (question, forClaude) = command.Text is { } q ? (q, false) : _askedLast ?? ("", false);
                 if (question.Length == 0) { Reply("There's no question I can ask again."); return false; }
-                _ = RouteAsync(question, forClaude, () => AskClaudeAsync(question), again: true);
+                Unwaited(RouteAsync(question, forClaude, () => AskClaudeAsync(question), again: true));
                 return true;
             case "pause": DontSave = true; Reply(ConversationsOn ? "Okay, I won't save this conversation." : "I'm not saving conversations."); return true;
             case "resume": DontSave = false; Reply(ConversationsOn ? "Okay, I'll save it again." : "Saving conversations is turned off. You can turn it on on the History page."); return ConversationsOn;

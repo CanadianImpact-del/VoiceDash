@@ -9,6 +9,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        PatternLimit.Set(); // before anything uses a pattern
         if (args is [SpeechWorker.Argument]) return SpeechWorker.Run();
 
         // The installer starts VoiceDash with its own arguments to set up or clean up; Run then does that and exits.

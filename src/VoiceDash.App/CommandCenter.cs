@@ -252,7 +252,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _speaker.StopAll();
         StopSkill();
         _websites.Stop();
-        _sequence++; // steps still to come don't run
+        _claudeCts?.Cancel(); // an answer that's still coming, and what it would do
+        _stop.Cancel();
+        _stop = new CancellationTokenSource();
         CancelApproval("Stopped");
         if (!_muted) ToggleMute();
         Reply("Stopped. The microphone is off. Press Resume or the mic button to turn it back on.", speak: false);
@@ -730,6 +732,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <param name="followUp">Said right after an answer, without the wake word: only questions and harmless things then.</param>
     private void Handle(string text, bool fromVoice, bool followUp = false)
     {
+        try { HandleNow(text, fromVoice, followUp); }
+        catch (Exception ex) { DidntWork("Understanding a phrase", ex); }
+    }
+
+    private void HandleNow(string text, bool fromVoice, bool followUp)
+    {
         if (!fromVoice) EndFollowUpQuietly();
         if (SkipBrief(text)) return;
         if (_gate.Pending is null && TryAnswer(text, fromVoice)) { _answering = fromVoice; return; }
@@ -795,6 +803,19 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _ = RunSequenceAsync(commands, text, said, source, clock, followUp);
     }
 
+    /// <summary>For work on a phrase that nobody waits for: when it fails the user is told, instead of hearing nothing.</summary>
+    private async void Unwaited(Task work)
+    {
+        try { await work; }
+        catch (Exception ex) { DidntWork("Answering", ex); }
+    }
+
+    private void DidntWork(string where, Exception ex)
+    {
+        AppPaths.LogError(where, ex);
+        Reply("That didn't work.");
+    }
+
     /// <summary>Typing something ends the time for a follow-up, but the words may be the answer to a question.</summary>
     private void EndFollowUpQuietly()
     {
@@ -805,14 +826,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
     }
 
     private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
-    private int _sequence; // Stop counts it up, and then no step that was still to come runs
+    private CancellationTokenSource _stop = new(); // Stop cancels it, and then nothing that was still to come is done
 
     /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
     private async Task RunSequenceAsync(IReadOnlyList<VoiceCommand> commands, string text, LogEntry said, CommandSource source, System.Diagnostics.Stopwatch clock, bool followUp)
     {
         InVoice.Value = source == CommandSource.Voice;
         InFollowUp.Value = followUp; // for this phrase only: it goes away when this method returns
-        int mine = _sequence;
+        var stop = _stop.Token;
         long started = _event;
         // After opening or switching to a page, later steps wait for it to load ("go to wikipedia and summarize the page").
         bool pageChanging = false;
@@ -826,8 +847,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
             bool goOn;
             try { goOn = await ExecuteAsync(c, text, said, source, pageChanging); }
             catch (InputRefusedException ex) { Reply(ex.Message); goOn = false; }
-            catch (Exception ex) { AppPaths.LogError($"Command {c.Kind}", ex); Reply("That didn't work."); goOn = false; }
-            if (!goOn || mine != _sequence) { outcome = " (stopped)"; break; }
+            catch (Exception ex) { DidntWork($"Command {c.Kind}", ex); goOn = false; }
+            if (!goOn || stop.IsCancellationRequested) { outcome = " (stopped)"; break; }
             // "open Notepad and type hello": Notepad's window takes a moment.
             if (typesNext && c.Kind == CommandKind.Launch) await Task.Run(() => _desktop.WaitForNewTop(before, TimeSpan.FromSeconds(5)));
             pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab
@@ -962,7 +983,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 _answeredHere = null;
                 _lastAsked = phrase;
                 ToolOutcome outcome;
-                try { outcome = RunTool(decision.Action!, modelSpeaks: false, followUp: InFollowUp.Value); }
+                try { outcome = await RunToolAsync(decision.Action!, modelSpeaks: false, followUp: InFollowUp.Value); }
                 catch (Exception ex)
                 {
                     AppPaths.LogError($"Tool {decision.Action!.Action}", ex);
@@ -1040,12 +1061,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>One typing or key step: asks for a click when the policy wants one, then does it if the same window is still right.</summary>
     private async Task<bool> KeyboardStepAsync(Func<WindowInfo?, StepResult> step, LogEntry said, bool quiet = false)
     {
-        int mine = _sequence;
-        var result = await RunStepAsync(step, null);
+        var stop = _stop.Token;
+        var result = await RunStepAsync(step, null, stop);
         if (result.Status == StepStatus.NeedsClick)
         {
-            if (!await ApproveAsync(result.Action, result.Message) || mine != _sequence) return false;
-            result = await RunStepAsync(step, result.Window);
+            if (!await ApproveAsync(result.Action, result.Message) || stop.IsCancellationRequested) return false;
+            result = await RunStepAsync(step, result.Window, stop);
         }
         if (result.Secret)
         {
@@ -1054,20 +1075,23 @@ public sealed partial class CommandCenter : Observable, IDisposable
             _heardText = "";
             Raise(nameof(StatusText));
         }
-        if (result.Status != StepStatus.Done || !quiet) Reply(result.Message);
+        if (result.Status != StepStatus.Done || !quiet) Reply(result.Message, speak: !stop.IsCancellationRequested);
         return result.Status == StepStatus.Done;
     }
 
-    /// <summary>In line with the other window work, off the UI thread.</summary>
-    private Task<StepResult> RunStepAsync(Func<WindowInfo?, StepResult> step, WindowInfo? approvedFor)
+    private Task<StepResult> RunStepAsync(Func<WindowInfo?, StepResult> step, WindowInfo? approvedFor, CancellationToken stop) => InLineAsync(() =>
     {
-        var work = _browserWork.ContinueWith(_ =>
-        {
-            try { return step(approvedFor); }
-            catch (InputRefusedException ex) { return new StepResult(StepStatus.Refused, ex.Message); }
-        }, TaskScheduler.Default);
-        _browserWork = work.ContinueWith(_ => { }, TaskScheduler.Default);
-        return work;
+        if (stop.IsCancellationRequested) return new StepResult(StepStatus.Refused, "I didn't do that, because you pressed Stop.");
+        try { return step(approvedFor); }
+        catch (InputRefusedException ex) { return new StepResult(StepStatus.Refused, ex.Message); }
+    });
+
+    /// <summary>In line with the other window work, off the UI thread.</summary>
+    private Task<T> InLineAsync<T>(Func<T> work)
+    {
+        var done = _browserWork.ContinueWith(_ => work(), TaskScheduler.Default);
+        _browserWork = done.ContinueWith(_ => { }, TaskScheduler.Default);
+        return done;
     }
 
     private async Task<bool> DriveCodeAsync(string what, string? words, CommandSource source)
@@ -1110,14 +1134,15 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 Reply("Started a new conversation.");
                 break;
             // "Would you like me to suggest wording?" - "Yes please."
-            case CommandKind.Confirm when _claudeAsked is { } at && Now - at < TimeSpan.FromMinutes(2): _ = AskClaudeAsync(_parser.WithoutWakeWord(text)); break;
+            case CommandKind.Confirm when _claudeAsked is { } at && Now - at < TimeSpan.FromMinutes(2): Unwaited(AskClaudeAsync(_parser.WithoutWakeWord(text))); break;
             case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
             case CommandKind.AskClaude:
                 var question = command.Text ?? text;
-                if (CommandParser.IsAboutPage(question)) _ = AskAboutPageAsync(question, null, waitForLoad: false); // "Hey Claude, summarize this page"
-                else _ = RouteAsync(question, _parser.IsForClaude(text), () => AskClaudeAsync(question));
+                Unwaited(CommandParser.IsAboutPage(question)
+                    ? AskAboutPageAsync(question, null, waitForLoad: false) // "Hey Claude, summarize this page"
+                    : RouteAsync(question, _parser.IsForClaude(text), () => AskClaudeAsync(question)));
                 break;
-            case CommandKind.AskPage: _ = AskAboutPageAsync(command.Text ?? text, command.Browser, afterPageChange); break;
+            case CommandKind.AskPage: Unwaited(AskAboutPageAsync(command.Text ?? text, command.Browser, afterPageChange)); break;
             case CommandKind.SwitchTab:
                 var tab = command.Target!;
                 InBrowser(() =>
@@ -1163,13 +1188,16 @@ public sealed partial class CommandCenter : Observable, IDisposable
             case CommandKind.OpenFolder: Reply(_desktop.OpenFolder(command.Target!).Message); break;
             case CommandKind.RecentDownloads: Reply(_desktop.RecentDownloads().Message); break;
             case CommandKind.StoreSearch: Reply(_desktop.StoreSearch(command.Target!).Message); break;
-            case CommandKind.SiteSearch: InBrowser(() => SearchSite(command.Target!, command.Text, command.Browser), afterPageChange); break;
+            case CommandKind.SiteSearch:
+                var stop = _stop.Token;
+                InBrowser(() => SearchSite(command.Target!, command.Text, command.Browser, stop), afterPageChange);
+                break;
             case CommandKind.CloseTab: Reply(_desktop.CloseTab().Message); break;
             case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
-            case CommandKind.Weather: _ = WeatherAsync(command.Target, command.Text); break;
-            case CommandKind.TokenUsage: _ = TokenUsageAsync(); break;
+            case CommandKind.Weather: Unwaited(WeatherAsync(command.Target, command.Text)); break;
+            case CommandKind.TokenUsage: Unwaited(TokenUsageAsync()); break;
             case CommandKind.Spotify: _lastInBrowser = Finish(SpotifyOrPlayerAsync(command, text)); break;
-            case CommandKind.Media: _ = MediaAsync(command.Target!); break;
+            case CommandKind.Media: Unwaited(MediaAsync(command.Target!)); break;
             case CommandKind.Volume: Reply(ChangeVolume(command.Target!, command.Text).Message); break;
             case CommandKind.Brightness: Reply(ChangeBrightness(command.Target!, command.Text).Message); break;
             case CommandKind.Battery: Reply(BatteryText()); break;
@@ -1209,8 +1237,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                     return Task.FromResult("not found");
                 }
                 // The local model gets it only as a whole phrase: one part of several would have it redo the others.
-                if (_parser.ParseAll(originalText).Count > 1) _ = Otherwise();
-                else _ = RouteAsync(_parser.WithoutWakeWord(originalText), forClaude: false, Otherwise);
+                Unwaited(_parser.ParseAll(originalText).Count > 1 ? Otherwise() : RouteAsync(_parser.WithoutWakeWord(originalText), forClaude: false, Otherwise));
                 break;
         }
     }
@@ -1428,7 +1455,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             await (ViaClaudeCode ? _claudeCode : _claude).AskAsync(
                 AfterReuse(allowActions && said is null) + before + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
                 Apps,
-                action => { acted = true; return allowActions ? _ui.Invoke(() => RunTool(action, followUp: followUp)) : ActionsOff; },
+                async action => { acted = true; return allowActions ? await _ui.InvokeAsync(() => RunToolAsync(action, followUp: followUp)).Task.Unwrap() : ActionsOff; },
                 text => OnUi(() => entry.Text += text),
                 sentence => OnUi(() => _speaker.Say(sentence)),
                 cts.Token,
@@ -1458,6 +1485,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             AppPaths.LogError("Reaching Claude", ex);
             ClaudeFailed(entry, "I can't reach Claude. Check your internet connection.");
         }
+        catch (Exception ex) { AppPaths.LogError("Asking Claude", ex); ClaudeFailed(entry, "Something went wrong with that question. The details are in errors.log."); }
         finally
         {
             entry.IsPending = false;
@@ -1487,9 +1515,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>
     /// Uses a website's own search: "search YouTube for cats", or the site you're on ("in the search bar type pirates").
     /// Known sites go straight to their results; any other site gets the address its search form would submit to.
-    /// Runs on a background thread (InBrowser), so waiting for the page here is fine.
+    /// Runs on a background thread (InBrowser or InLineAsync), so waiting for the page here is fine.
     /// </summary>
-    private (bool Ok, string Message) SearchSite(string words, string? site, string? browser)
+    private (bool Ok, string Message) SearchSite(string words, string? site, string? browser, CancellationToken stop)
     {
         var current = _desktop.CurrentPage(browser);
         if (site is not null)
@@ -1512,17 +1540,19 @@ public sealed partial class CommandCenter : Observable, IDisposable
         {
             try
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                // Off this thread: when a model asks for this it's the UI thread, and waiting there for work that needs it would hang.
-                var html = Task.Run(() => _pages.HtmlAsync(page, timeout.Token)).GetAwaiter().GetResult();
-                target = SiteSearch.FromPageForm(html, page, words);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                target = SiteSearch.FromPageForm(_pages.HtmlAsync(page, timeout.Token).GetAwaiter().GetResult(), page, words);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or NotSupportedException or IOException) { }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException) { }
         }
+        if (stop.IsCancellationRequested) return Stopped;
         if (target is null)
             return (false, $"I couldn't find a search box I can use on {page.Host.Replace("www.", "")}. Click in it, then say “type {words} and press enter”.");
         return _desktop.Navigate(target, browser) is { Ok: false } nav ? nav : (true, $"Searching {page.Host.Replace("www.", "")} for {words}.");
     }
+
+    private static readonly (bool Ok, string Message) Stopped = (false, "");
 
     private static bool SameSite(Uri a, Uri b)
     {
@@ -1569,13 +1599,16 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// </summary>
     private void InBrowser(Func<(bool Ok, string Message)> action, bool waitForLoad = false)
     {
+        var stop = _stop.Token;
         _browserWork = _lastInBrowser = _browserWork
-            .ContinueWith(_ => { if (waitForLoad) Thread.Sleep(2500); return action(); }, TaskScheduler.Default)
+            .ContinueWith(_ => { if (waitForLoad) stop.WaitHandle.WaitOne(2500); return stop.IsCancellationRequested ? Stopped : action(); }, TaskScheduler.Default)
             .ContinueWith(done =>
             {
-                if (done.IsCompletedSuccessfully) Reply(done.Result.Message);
-                else if (done.Exception!.InnerException is InputRefusedException refused) { Reply(refused.Message); return false; }
-                else { AppPaths.LogError("Browser action", done.Exception!); Reply("That didn't work in the browser."); }
+                bool speak = !stop.IsCancellationRequested; // what was done just before Stop is only shown
+                if (done.IsCompletedSuccessfully && done.Result == Stopped) return false;
+                if (done.IsCompletedSuccessfully) Reply(done.Result.Message, speak);
+                else if (done.Exception!.InnerException is InputRefusedException refused) { Reply(refused.Message, speak); return false; }
+                else { AppPaths.LogError("Browser action", done.Exception!); Reply("That didn't work in the browser.", speak); }
                 return true;
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
@@ -1625,7 +1658,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
             return;
         }
 
-        var prompt = PagePrompt.Build(question, browserName, windowTitle, read, Privacy.Filter, out var removed);
+        var (prompt, removed) = await Task.Run(() => (PagePrompt.Build(question, browserName, windowTitle, read, Privacy.Filter, out var kinds), kinds));
+        if (removed.Contains(SecretFilter.Unchecked)) { Reply("I couldn't check that page for passwords and codes, so I didn't send it to Claude."); return; }
         Log.Add(new LogEntry(Who.VoiceDash, $"Sending the text of {PageRules.SiteName(read.Address)} to Claude" +
             (removed.Count > 0 ? $", without what looked like a {string.Join(" or ", removed)}." : "."), spoken: false));
         await AskClaudeAsync(prompt, allowActions: false, said: question);
@@ -1635,7 +1669,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     /// <summary>Carries out what a model asked for. The one way in, so every request is checked and every destructive one is confirmed.</summary>
     /// <param name="modelSpeaks">The model puts the result into words itself, as Claude does. When false, VoiceDash says it.</param>
-    private ToolOutcome RunTool(ActionTag requested, bool modelSpeaks = true, bool followUp = false)
+    private async Task<ToolOutcome> RunToolAsync(ActionTag requested, bool modelSpeaks = true, bool followUp = false)
     {
         var check = ToolRegistry.Check(requested);
         if (!check.Ok) return new ToolOutcome(check.Error!, IsError: true);
@@ -1645,28 +1679,30 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var source = modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel;
         var allowed = ActionPolicy.Decide(new PolicyRequest(kind, source, Text: action.Action == "find_in_page" ? action.Target : null, Rules: Rules,
             FollowUp: followUp, Harmless: ActionPolicy.HarmlessChange(action)));
+        long started = _event;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool ok = false;
         try
         {
-            var outcome = Decided(check.Tool!, action, allowed, modelSpeaks);
+            var outcome = await DecidedAsync(check.Tool!, action, allowed, modelSpeaks);
             ok = !outcome.IsError;
             return outcome;
         }
-        finally { _history.ToolCall(_event, source, action.Action, allowed.Decision, ok, clock.Elapsed); }
+        finally { _history.ToolCall(started, source, action.Action, allowed.Decision, ok, clock.Elapsed); }
     }
 
-    private ToolOutcome Decided(ToolDefinition tool, ActionTag action, PolicyResult allowed, bool modelSpeaks)
+    private async Task<ToolOutcome> DecidedAsync(ToolDefinition tool, ActionTag action, PolicyResult allowed, bool modelSpeaks)
     {
         if (allowed.Decision == PolicyDecision.Block) return new ToolOutcome(allowed.Reason, IsError: true);
         if (allowed.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_feature" or "offer_website" or "offer_work")) // those bring their own card
             return new ToolOutcome($"VoiceDash can't confirm {action.Action}, so it won't do it.", IsError: true);
-        try { return CarryOut(tool, action, modelSpeaks); }
+        try { return await CarryOutAsync(tool, action, modelSpeaks); }
         catch (InputRefusedException ex) { return new ToolOutcome(ex.Message, IsError: true); }
     }
 
-    private ToolOutcome CarryOut(ToolDefinition tool, ActionTag action, bool modelSpeaks)
+    private async Task<ToolOutcome> CarryOutAsync(ToolDefinition tool, ActionTag action, bool modelSpeaks)
     {
+        var stop = _stop.Token;
         if (ConfirmationGate.RequiresConfirmation(tool)) return AskFirst(action);
 
         if (action.Action == "spotify")
@@ -1704,7 +1740,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 var f => f,
             }),
             "store_search" => _desktop.StoreSearch(action.Target),
-            "site_search" => SearchSite(action.Target, null, action.Browser),
+            "site_search" => await InLineAsync(() => SearchSite(action.Target, null, action.Browser, stop)), // it may have to wait for the page
             "offer_feature" => _builds.Offer(action.Target, _lastAsked ?? action.Target, alreadyAsked: modelSpeaks),
             "offer_website" => _websites.Offer(action.Target),
             "offer_work" => _jobs.Offer(action.Target),
