@@ -62,7 +62,7 @@ The tests use a stand-in for Claude. A few minutes with the real one show what t
 - [ ] Uninstalling removes the program, its shortcut and its start with Windows, and leaves `%AppData%\VoiceDash`.
 
 An update can also be tried before publishing: put the packages of both versions and their `releases.win.json` in a folder,
-and start the installed copy with `VOICEDASH_DATA` (an empty folder) and `VOICEDASH_UPDATES` (that folder) set. Build with
+and start the installed copy with `VOICEDASH_DATA` (the full path of an empty folder) and `VOICEDASH_UPDATES` (that folder) set. Build with
 `-PackageId VoiceDashInstallTest` to keep it apart from a real installation.
 
 ## The release

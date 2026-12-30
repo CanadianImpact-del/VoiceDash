@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Windows.Automation;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
@@ -292,6 +294,65 @@ public class SettingsAndStartTests
         finally { LocalFiles.Notice -= Note; }
         Assert.Contains("isn't the file it should be", Assert.Single(notices));
         Assert.False(LocalFiles.IsGood(path, item)); // still not used
+    }
+
+    [Theory]
+    [InlineData("data")]
+    [InlineData("C:data")]
+    [InlineData(@"\data")]
+    [InlineData("/c/temp/data")] // as Git Bash writes it
+    [InlineData("")]
+    [InlineData(" ")]
+    public void A_test_folder_must_be_a_full_path(string value) =>
+        Assert.Contains($"VOICEDASH_DATA is “{value}”", Assert.Throws<InvalidOperationException>(() => AppPaths.TestFolder(value)).Message);
+
+    [Fact]
+    public void A_full_path_is_used_and_without_one_its_the_usual_folder()
+    {
+        Assert.Equal(@"C:\Temp\data", AppPaths.TestFolder(@"C:\Temp\x\..\data"));
+        Assert.Null(AppPaths.TestFolder(null));
+    }
+
+    /// <summary>The real program with a wrong folder: says so and ends.</summary>
+    [Fact]
+    public async Task A_wrong_test_folder_stops_the_start()
+    {
+        // The same code without starting it, first: if this were broken, the start below would open the data of whoever runs the tests.
+        var ours = AppPaths.Folder; // looked up before the variable changes
+        Environment.SetEnvironmentVariable("VOICEDASH_DATA", "data");
+        try
+        {
+            var fresh = new AssemblyLoadContext("fresh", isCollectible: true);
+            var folder = fresh.LoadFromAssemblyPath(typeof(AppPaths).Assembly.Location).GetType(typeof(AppPaths).FullName!)!.GetProperty(nameof(AppPaths.Folder))!;
+            Assert.IsType<TypeInitializationException>(Assert.Throws<TargetInvocationException>(() => folder.GetValue(null)).InnerException);
+            fresh.Unload();
+        }
+        finally { Environment.SetEnvironmentVariable("VOICEDASH_DATA", ours); }
+
+        using var app = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "VoiceDash.exe")) { UseShellExecute = false, Environment = { ["VOICEDASH_DATA"] = "data" } })!;
+        try
+        {
+            await Task.Run(() =>
+            {
+                var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, app.Id);
+                AutomationElement? message = null;
+                for (int i = 0; i < 100 && message is null; i++)
+                {
+                    Assert.False(app.HasExited, "It ended without a word.");
+                    message = AutomationElement.RootElement.FindFirst(TreeScope.Children, mine);
+                    Thread.Sleep(100);
+                }
+                Assert.Contains(message!.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>(), e => e.Current.Name.Contains("VOICEDASH_DATA is “data”"));
+                ((WindowPattern)message.GetCurrentPattern(WindowPattern.Pattern)).Close();
+            });
+            Assert.True(app.WaitForExit(15000), "It didn't end.");
+            Assert.Equal(2, app.ExitCode);
+        }
+        finally
+        {
+            if (!app.HasExited) app.Kill();
+            app.WaitForExit();
+        }
     }
 
     /// <summary>The real program, with a data folder of its own: opens, shows Settings, and ends when its window is closed.</summary>
