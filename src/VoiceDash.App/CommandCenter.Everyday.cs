@@ -52,7 +52,7 @@ public sealed partial class CommandCenter
         bool answer = _answering && _spoke;
         _answering = _spoke = false;
         if (!answer && _question is not { Heard: false }) return;
-        if (_listener is null || !NoticeAccepted || _muted || !_micStarted || _gate.Pending is not null || Desktop.Gate.Pending || InWindow || _pushToTalk) return;
+        if (!NoticeAccepted || !MicWorks || _muted || _gate.Pending is not null || Desktop.Gate.Pending || InWindow || _pushToTalk) return;
         if (_question is null && !FollowUpOn) return;
         if (_services.Windows.MicUsedByOtherApp) return; // a call or a recording: whatever is said is for that
         if (_question is { } q) q.Heard = true;
@@ -77,7 +77,7 @@ public sealed partial class CommandCenter
         _followTimer.Stop();
         if (!FollowUpOpen) return;
         FollowUpOpen = false;
-        if (State == MicState.FollowUp) State = _muted ? MicState.Muted : MicState.Listening;
+        if (State == MicState.FollowUp) State = Resting;
         if (_question is { Heard: true } unanswered) DropQuestion(unanswered);
     }
 

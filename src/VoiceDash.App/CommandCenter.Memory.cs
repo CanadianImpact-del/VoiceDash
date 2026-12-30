@@ -188,7 +188,7 @@ public sealed partial class CommandCenter
         finally
         {
             if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
-            if (State == MicState.Thinking) State = MicState.Listening;
+            if (State == MicState.Thinking) State = Resting;
         }
         if (changes.Count == 0) { Reply("Your notes are tidy already."); return true; }
         if (!await ApproveAsync(PolicyAction.ChangeMemory, $"Tidy your notes like this? {(useLocal ? "The local model" : "Claude")} sorted them; the words are yours.\n\n{string.Join("\n\n", changes.Select(c => c.Diff))}", "Okay, I left them as they are.")) return false;

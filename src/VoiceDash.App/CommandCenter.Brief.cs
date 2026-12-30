@@ -152,7 +152,7 @@ public sealed partial class CommandCenter
         {
             State = MicState.Thinking;
             try { brief = await UnlessStopped(PrepareBriefAsync()); }
-            finally { if (State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening; }
+            finally { if (State == MicState.Thinking) State = Resting; }
         }
         _readingBrief = true;
         Reply(brief.Spoken);

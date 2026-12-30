@@ -19,11 +19,13 @@ account or a virtual machine keeps your own VoiceDash out of it.
 - [ ] First start: the notice comes first, and nothing is heard before you accept.
 - [ ] Wake word and a command from across the room; two phrases in a row; a phrase with a long pause.
 - [ ] MIC ON sign and red dot come and go with mute, Ctrl + Alt + Space, and the wake word setting.
-- [ ] Unplug the microphone while it listens, and plug it back in. Change the default microphone.
+- [ ] Unplug the microphone while it listens. The MIC ON sign goes off and the screen says so, and still does after a typed
+      question. Plugged back in, it hears you by itself. Try it with a wireless one too, which takes a few seconds.
+- [ ] Choose another microphone in Windows: it goes along, and says which one it uses now.
 - [ ] VoiceDash doesn't answer its own voice, with loudspeakers on.
 - [ ] With the other sound devices turned off in Windows: unplug the headset in the middle of an answer. It listens again at
       once, or says that the microphone is gone. Plugged in again, it speaks.
-- [ ] Without any microphone: it says so, and typing works.
+- [ ] Started without any microphone: it says so, and typing works. Plug one in: it hears you.
 
 ### Approvals and typing
 

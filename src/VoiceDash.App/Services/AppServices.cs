@@ -33,7 +33,8 @@ public interface IMicrophone : IDisposable
     event Action? PhraseStarted;
     event Action<byte[]>? PhraseEnded;
     event Action<int>? Level;
-    event Action<string>? Failed;
+    /// <summary>The microphone that sound comes from, from now on. Null when there's none, until there is one again.</summary>
+    event Action<string?>? Changed;
     bool InSpeech { get; }
     bool Paused { get; set; }
     byte[]? CurrentPhrase();
@@ -138,7 +139,7 @@ public interface IFeatures
 public sealed class AppServices
 {
     public Func<ISpeaker> Speaker { get; init; } = () => new Speaker();
-    public Func<IMicrophone> Microphone { get; init; } = () => new MicListener();
+    public Func<IMicrophone> Microphone { get; init; } = () => new MicListener(new MicInput());
     public ITranscriber Transcriber { get; init; } = new WhisperTranscriber();
     public IClaude ClaudeByKey { get; init; } = new ClaudeAssistant();
     public IClaude ClaudeCode { get; init; } = new ClaudeCodeAssistant();

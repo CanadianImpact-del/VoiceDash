@@ -155,7 +155,7 @@ public sealed partial class CommandCenter
         {
             if (ReferenceEquals(_skillRun, run)) _skillRun = null;
             if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
-            if (!planned && State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
+            if (!planned && State == MicState.Thinking) State = Resting;
             Raise(nameof(RunningNow));
         }
         _history.SkillRun(skill.Name, planned, result);
@@ -326,7 +326,7 @@ public sealed partial class CommandCenter
         if (run.Planned) return new("Nobody is there to ask.", Ok: false);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var answer = new TaskCompletionSource<string?>();
-        State = MicState.Listening; // or the time to answer wouldn't begin
+        State = Resting; // or the time to answer wouldn't begin
         Ask(question, said => FollowUp.IsDone(said) || TextNormalizer.Normalize(said).Length == 0 ? null : () => answer.TrySetResult(said.Trim()), givenUp: () => answer.TrySetResult(null));
         var mine = _question;
         try
@@ -358,7 +358,7 @@ public sealed partial class CommandCenter
         finally
         {
             if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
-            if (State == MicState.Thinking) State = MicState.Listening;
+            if (State == MicState.Thinking) State = Resting;
         }
     }
 

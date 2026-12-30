@@ -59,20 +59,37 @@ public sealed class WindowsControls : IWindowsControls
         return ((int)Math.Round(level * 100), muted);
     }
 
+    /// <summary>The ID of the microphone Windows uses at the moment. Null when there's none.</summary>
+    internal static string? DefaultMicrophone() => Device(capture: true, d => { Check(d.GetId(out var id)); return id; });
+
     private static T? Endpoint<T>(bool capture, Func<IAudioEndpointVolume, T?> use)
     {
-        object? enumerator = null, device = null, volume = null;
+        object? volume = null;
+        try
+        {
+            return Device(capture, d =>
+            {
+                var id = typeof(IAudioEndpointVolume).GUID;
+                Check(d.Activate(ref id, 23, IntPtr.Zero, out volume));
+                return use((IAudioEndpointVolume)volume);
+            });
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException) { AppPaths.LogError("The volume", ex); return default; }
+        finally { if (volume is not null) Marshal.ReleaseComObject(volume); }
+    }
+
+    /// <summary>For the speaker or microphone Windows uses at the moment.</summary>
+    private static T? Device<T>(bool capture, Func<IMMDevice, T?> use)
+    {
+        object? enumerator = null, device = null;
         try
         {
             enumerator = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))!);
             if (((IMMDeviceEnumerator)enumerator!).GetDefaultAudioEndpoint(capture ? 1 : 0, 1, out var found) != 0) return default;
             device = found;
-            var id = typeof(IAudioEndpointVolume).GUID;
-            Check(found.Activate(ref id, 23, IntPtr.Zero, out volume));
-            return use((IAudioEndpointVolume)volume);
+            return use(found);
         }
-        catch (Exception ex) when (ex is COMException or InvalidCastException) { AppPaths.LogError("The volume", ex); return default; }
-        finally { foreach (var com in new[] { volume, device, enumerator }) if (com is not null) Marshal.ReleaseComObject(com); }
+        finally { foreach (var com in new[] { device, enumerator }) if (com is not null) Marshal.ReleaseComObject(com); }
     }
 
     private static void Check(int result) => Marshal.ThrowExceptionForHR(result);
@@ -219,6 +236,8 @@ public sealed class WindowsControls : IWindowsControls
     private interface IMMDevice
     {
         [PreserveSig] int Activate(ref Guid id, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object result);
+        [PreserveSig] int OpenPropertyStore(int access, out IntPtr properties);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
     }
 
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

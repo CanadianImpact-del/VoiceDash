@@ -138,15 +138,22 @@ internal sealed class FakeMic : IMicrophone
     public event Action? PhraseStarted;
     public event Action<byte[]>? PhraseEnded;
     public event Action<int>? Level;
-    public event Action<string>? Failed;
+    public event Action<string?>? Changed;
 #pragma warning restore CS0067
     public bool Started, Disposed;
-    public bool InSpeech => false;
+    public string? Saying; // so far, while someone talks
+    public bool InSpeech => Saying is not null;
     public bool Paused { get; set; }
-    public byte[]? CurrentPhrase() => null;
-    public Task StartAsync() { Started = true; return Task.CompletedTask; }
+    public byte[]? CurrentPhrase() => Saying is null ? null : Encoding.UTF8.GetBytes(Saying);
+    public string? Plugged = "Desk microphone"; // null: there's none
+    public bool StillOpening; // no sound has come yet
+    public Task StartAsync() { Started = true; if (!StillOpening) Changed?.Invoke(Plugged); return Task.CompletedTask; }
+    public void Plug(string? name) { Saying = null; Changed?.Invoke(Plugged = name); }
     /// <summary>Also while paused, to show that nothing gets through then.</summary>
-    public void Say(string words) { PhraseStarted?.Invoke(); PhraseEnded?.Invoke(Encoding.UTF8.GetBytes(words)); }
+    public void Say(string words) { Begin(null); PhraseEnded?.Invoke(Encoding.UTF8.GetBytes(words)); }
+    /// <summary>Someone starts to talk.</summary>
+    public void Begin(string? words) { Saying = words; PhraseStarted?.Invoke(); }
+    public void Loud(int level) => Level?.Invoke(level);
     public void Dispose() => Disposed = true;
 }
 
@@ -154,7 +161,7 @@ internal sealed class FakeTranscriber : ITranscriber
 {
     public List<string> Heard { get; } = [];
     public bool Ready { get; private set; }
-    public bool OnGpu => false;
+    public bool OnGpu { get; set; } // then it shows the words while they're being said
     public bool AccurateReady => false;
     public Exception? Fault;
     public Task Busy = Task.CompletedTask;
@@ -162,7 +169,7 @@ internal sealed class FakeTranscriber : ITranscriber
     public Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct) => Task.FromResult(false);
     public Task UnloadAccurateAsync() => Task.CompletedTask;
     public async Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) { var words = Encoding.UTF8.GetString(wav); lock (Heard) Heard.Add(words); await Busy; return words; }
-    public Task<string?> PreviewAsync(byte[] wav, string prompt, CancellationToken ct) => Task.FromResult<string?>(null);
+    public Task<string?> PreviewAsync(byte[] wav, string prompt, CancellationToken ct) => Task.FromResult<string?>(Encoding.UTF8.GetString(wav));
     public void Dispose() { }
 }
 

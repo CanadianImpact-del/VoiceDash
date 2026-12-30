@@ -105,12 +105,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
             _listener.PhraseStarted += () => _ui.BeginInvoke(OnPhraseStarted);
             _listener.PhraseEnded += wav => _ui.BeginInvoke(() => OnPhraseEnded(wav));
             _listener.Level += l => _ui.BeginInvoke(() => Level = _muted ? 0 : l); // muted: nothing is being heard, so no wave
-            _listener.Failed += msg => _ui.BeginInvoke(() => { State = MicState.Unavailable; Reply(msg, speak: false); });
+            _listener.Changed += name => _ui.BeginInvoke(() => MicChanged(name));
         }
         catch (Exception ex)
         {
             AppPaths.LogError("Starting the microphone", ex);
-            _state = MicState.Unavailable;
+            _mic = null;
             Log.Add(new LogEntry(Who.VoiceDash, ex.Message + " You can still type commands below.", spoken: false));
         }
 
@@ -133,7 +133,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _clockTimer.Tick += (_, _) => ClockTick();
 
         ApplySettings();
-        if (_listener is not null && !NoticeAccepted) _state = MicState.NotAccepted;
+        _state = Resting;
         StartListening();
         _programs.Preload();
         _ = StartClockAsync();
@@ -149,7 +149,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         _settings.NoticeAccepted = Privacy.NoticeVersion;
         _settings.Save();
-        if (State == MicState.NotAccepted) State = _muted ? MicState.Muted : MicState.Listening;
+        if (State == MicState.NotAccepted) State = Resting;
         StartListening();
     }
 
@@ -480,7 +480,47 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     /// <summary>Is sound from the microphone being used right now? For the sign on screen and the tray icon.</summary>
     public bool MicLive { get => _micLive; private set => Set(ref _micLive, value); }
-    private bool _micLive, _micStarted;
+    private bool _micLive;
+    private string? _mic = ""; // where sound comes from: null when there's no microphone, and empty until that's known
+    private bool MicWorks => _mic is { Length: > 0 };
+
+    /// <summary>What the screen says when nothing else is going on. Whatever ends goes back to this, so it's never a guess.</summary>
+    private MicState Resting => !NoticeAccepted && _listener is not null ? MicState.NotAccepted
+        : _muted ? MicState.Muted : _speaker.IsSpeaking ? MicState.Speaking : _mic is null ? MicState.Unavailable : MicState.Listening;
+
+    /// <summary>Sound comes from this microphone from now on, or from none. The listener itself goes on looking for one.</summary>
+    private void MicChanged(string? name)
+    {
+        var before = _mic;
+        SetMic(name);
+        if (name is null)
+            Log.Add(new LogEntry(Who.VoiceDash, (before is "" ? "I can't find a microphone. " : "The microphone stopped working. ") +
+                "Check that it's plugged in. I'll notice when it works, and you can type meanwhile.", spoken: false));
+        else if (before is not "" && before != name) Log.Add(new LogEntry(Who.VoiceDash, $"The microphone is “{name}” now.", spoken: false));
+        if (name is not null) CheckMicLevel(null);
+    }
+
+    private void SetMic(string? name)
+    {
+        _mic = name;
+        if (name is null) StopExpecting();
+        else ClearDraft(); // the rest of what was being said isn't coming
+        UpdateMic();
+        if (State is MicState.Listening or MicState.Unavailable) State = Resting;
+    }
+
+    /// <summary>Nothing can be heard from now on, so nothing waits for words any more.</summary>
+    private void StopExpecting()
+    {
+        EndQuestion(clearDraft: true);
+        EndPushToTalk();
+        EndFollowUpQuietly(); // a question can still be answered by typing
+        _previewTimer.Stop();
+        ClearDraft();
+        Level = 0; // the wave goes flat
+    }
+
+    private void ClearDraft() { if (_pendingSend is null) Draft = InWindow ? _windowPrefix + "…" : ""; }
 
     /// <summary>
     /// Drops all sound while muted, while VoiceDash talks, and, with the wake word off, while it isn't expecting anything.
@@ -490,7 +530,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         bool on = Wanted && !_speaker.IsSpeaking;
         if (_listener is not null && _listener.Paused == on) _listener.Paused = !on;
-        MicLive = on && _micStarted;
+        MicLive = on && MicWorks;
     }
 
     // Without hints while waiting for yes or no: a list of answers in the hint makes Whisper "hear" them in silence.
@@ -557,7 +597,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             return;
         }
         if (FollowUpOpen) NotAFollowUp(routed.Judged);
-        if (_pendingSend is null) Draft = InWindow ? _windowPrefix + "…" : "";
+        ClearDraft();
     }
 
     /// <summary>
@@ -590,7 +630,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _windowPrefix = "";
         UpdateMic();
         if (clearDraft && _pendingSend is null) Draft = "";
-        if (State == MicState.AskingClaude) State = _muted ? MicState.Muted : MicState.Listening;
+        if (State == MicState.AskingClaude) State = Resting;
     }
 
     private async Task StartVoiceAsync()
@@ -603,15 +643,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 CancellationToken.None));
             if (downloaded) { _history.Job(JobKind.Download, ok: true); Log.Add(new LogEntry(Who.VoiceDash, "Speech model ready.", spoken: false)); }
             await _listener!.StartAsync();
-            _micStarted = State != MicState.Unavailable;
-            CheckMicLevel(null);
-            UpdateMic();
             _ = Task.Run(() => _whisper.PreviewAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
         }
         catch (Exception ex)
         {
             AppPaths.LogError("Starting voice", ex);
-            State = MicState.Unavailable;
+            SetMic(null);
             Log.Add(new LogEntry(Who.VoiceDash, "I couldn't start listening. Check your internet connection (the speech models download once), then restart VoiceDash. Typing still works.", spoken: false));
             return;
         }
@@ -688,9 +725,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     public void PushToTalk()
     {
-        if (_listener is null) return;
-        if (!NoticeAccepted) { NoticeRequested?.Invoke(); return; }
+        if (!NoticeAccepted && _listener is not null) { NoticeRequested?.Invoke(); return; }
         if (_speaker.IsSpeaking) _speaker.StopAll(); // pressing the hotkey interrupts the voice
+        if (_mic is null) { Reply("I can't listen at the moment, but you can type."); return; }
         if (_muted) ToggleMute();
         EndFollowUp();
         _pushToTalk = true;
@@ -712,7 +749,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (!_pushToTalk) return;
         _pushToTalk = false;
         UpdateMic();
-        if (!keepState && State == MicState.PushToTalk) State = MicState.Listening;
+        if (!keepState && State == MicState.PushToTalk) State = Resting;
     }
 
     public void ToggleMute()
@@ -722,15 +759,10 @@ public sealed partial class CommandCenter : Observable, IDisposable
         UpdateMic();
         if (_muted)
         {
-            EndQuestion(clearDraft: true);
-            EndPushToTalk();
+            StopExpecting();
             DropQuestion(_question);
-            EndFollowUp();
-            _previewTimer.Stop();
-            if (_pendingSend is null) Draft = "";
         }
-        State = _muted ? MicState.Muted : (_listener is null ? MicState.Unavailable : MicState.Listening);
-        if (_muted) Level = 0; // the wave goes flat: no sound is being heard
+        State = Resting;
         Raise(nameof(Muted));
     }
 
@@ -998,7 +1030,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             {
                 _claudeCts = null;
                 _askingLocal = false;
-                if (State == MicState.Thinking) State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
+                if (State == MicState.Thinking) State = Resting;
             }
         }
 
@@ -1522,7 +1554,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         {
             entry.IsPending = false;
             if (ReferenceEquals(_claudeCts, cts)) _claudeCts = null;
-            if (State == MicState.Thinking) State = MicState.Listening;
+            if (State == MicState.Thinking) State = Resting;
             if (!_speaker.IsSpeaking) _resumeTimer.Start(); // it may have stopped speaking before the last of the answer came
         }
         return "failed";
@@ -1829,7 +1861,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     private void ResetStateSoon()
     {
-        if (State == MicState.Heard && !_speaker.IsSpeaking) State = _muted ? MicState.Muted : MicState.Listening;
+        if (State == MicState.Heard && !_speaker.IsSpeaking) State = Resting;
     }
 
     private void OnSpeakingStarted()
@@ -1847,8 +1879,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         if (_speaker.IsSpeaking) return;
         UpdateMic();
-        if (State is MicState.Speaking or MicState.Heard)
-            State = _muted ? MicState.Muted : _listener is null ? MicState.Unavailable : MicState.Listening;
+        if (State is MicState.Speaking or MicState.Heard) State = Resting;
         OpenFollowUp();
     }
 
