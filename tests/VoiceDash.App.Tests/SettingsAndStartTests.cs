@@ -359,7 +359,7 @@ public class SettingsAndStartTests
                 var named = new AndCondition(mine, new PropertyCondition(AutomationElement.NameProperty, name));
                 for (int i = 0; i < 150; i++)
                 {
-                    Assert.False(app.HasExited, "It ended by itself.");
+                    if (app.HasExited) Assert.Fail($"It ended by itself, with exit code {app.ExitCode}. After 0, somebody closed its window: leave that alone while the tests run.");
                     if ((inside ?? AutomationElement.RootElement).FindAll(TreeScope.Descendants, named).Cast<AutomationElement>()
                         .FirstOrDefault(e => can is null || e.TryGetCurrentPattern(can, out _)) is { } found) return found;
                     Thread.Sleep(200);

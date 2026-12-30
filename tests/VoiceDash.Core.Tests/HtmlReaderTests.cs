@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 
 namespace VoiceDash.Core.Tests;
@@ -61,9 +60,8 @@ public class HtmlReaderTests
         foreach (var html in new[] { many, $"<nav><form><p title=\"{many}", piece + new string(' ', many.Length) })
             foreach (var read in new Action[] { () => PageText.Extract(html), () => SiteSearch.FromPageForm(html, new Uri("https://a.test/"), "x"), () => LookUp.ArticleText(html) })
             {
-                var clock = Stopwatch.StartNew();
-                read();
-                Assert.True(clock.ElapsedMilliseconds < 3000, $"{clock.ElapsedMilliseconds} ms"); // it's about 50
+                var took = Speed.OfProcessor(read);
+                Assert.True(took.TotalSeconds < 1, $"{took.TotalMilliseconds} ms"); // it's about 50
             }
     }
 }

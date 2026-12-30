@@ -118,9 +118,21 @@ What CI checks, to run before pushing:
 dotnet build -c Release -warnaserror
 dotnet test -c Release --no-build --settings coverage.runsettings --collect "XPlat Code Coverage" --results-directory TestResults
 python scripts/check-coverage.py TestResults
+$env:VOICEDASH_SPEED = 1; dotnet test -c Release --no-build -m:1 --filter "FullyQualifiedName~SpeedTests"; $env:VOICEDASH_SPEED = $null
 dotnet format --verify-no-changes
 .\scripts\check-packages.ps1
 ```
+
+One of the tests opens VoiceDash's own window for a few seconds. Leave it alone: when somebody closes it, that test fails.
+
+Three kinds of tests look after the whole, for changes that shouldn't change what VoiceDash does:
+
+- `RecordedTests` plays the conversations in `tests/VoiceDash.App.Tests/Recorded`, and everything VoiceDash says, shows and does
+  has to be the same, in the same order. If a change is meant, run them with `VOICEDASH_RECORD` set to 1, which writes the files
+  again, and read the difference before you commit it.
+- `StructureTests` keeps classes and interfaces small and independent of each other. What isn't yet is on a list there, which may
+  only get shorter.
+- `SpeedTests` has limits for what people wait for. It only measures with `VOICEDASH_SPEED` set, as above.
 
 After changing a package, `dotnet restore` updates the `packages.lock.json` files; commit them too. Close a VoiceDash that runs
 from the same folder first, because its files are locked. To try a build without touching your own data, set `VOICEDASH_DATA` to
