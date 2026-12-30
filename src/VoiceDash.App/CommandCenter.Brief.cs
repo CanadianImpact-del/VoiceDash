@@ -44,7 +44,7 @@ public sealed partial class CommandCenter
     }
 
     /// <summary>Nothing is being said, asked, answered or carried out.</summary>
-    private bool Idle => _skillRun is null && _claudeCts is null && _question is null && _gate.Pending is null && !Desktop.Gate.Pending && !InWindow && !_pushToTalk && !FollowUpOpen
+    private bool Idle => _skillRun is null && _claudeCts is null && !_questions.Pending && !InWindow && !_pushToTalk && !FollowUpOpen
         && !_speaker.IsSpeaking && _listener?.InSpeech != true && State is not (MicState.Thinking or MicState.Heard or MicState.Speaking);
 
     private void SetSchedules()
@@ -64,9 +64,9 @@ public sealed partial class CommandCenter
             if (name == BriefName) { await PrepareBriefAsync(); _briefWaiting = Today; _briefTries = 0; return; }
             if (Skills().Skills.FirstOrDefault(s => s.Name == name) is not { } skill) return;
             if (!skill.BuiltIn && _settings.ApprovedSkills.GetValueOrDefault(skill.Name) != skill.Hash)
-                Log.Add(new LogEntry(Who.VoiceDash, $"The skill “{skill.SpokenName}” was due, but it's new or has changed. Run it once to see what it may do.", spoken: false));
+                Show($"The skill “{skill.SpokenName}” was due, but it's new or has changed. Run it once to see what it may do.");
             else if (!await RunSkillAsync(skill, "", CommandSource.Skill, planned: true) && SkillModels(skill, out var missing, planned: true).Count == 0)
-                Log.Add(new LogEntry(Who.VoiceDash, $"The skill “{skill.SpokenName}” was due, but couldn't run: {(_services.Windows.Battery() is { PluggedIn: false } ? "on battery I only use the local model, when it's loaded already." : missing)}", spoken: false));
+                Show($"The skill “{skill.SpokenName}” was due, but couldn't run: {(_services.Windows.Battery() is { PluggedIn: false } ? "on battery I only use the local model, when it's loaded already." : missing)}");
         }
         catch (Exception ex) { AppPaths.LogError($"Scheduled {name}", ex); }
         finally { _runningPlanned = false; }
@@ -134,9 +134,9 @@ public sealed partial class CommandCenter
         if (TodaysBrief.NotChecked.Count > 0 && _briefTries < 3) return; // the next try is about to come
         _briefWaiting = null;
         const string ready = "Your morning brief is ready.";
-        NotificationRequested?.Invoke("Morning brief", ready + " It's on the dashboard.");
+        _speaking.Notify("Morning brief", ready + " It's on the dashboard.");
         _answering = false;
-        Ask(ready + " Shall I read it?", said => TextNormalizer.Normalize(said) is "skip" or "skip it" or "not now" or "later" ? () => Reply("Okay.") : _parser.Parse(said).Kind switch
+        _questions.Ask(ready + " Shall I read it?", said => TextNormalizer.Normalize(said) is "skip" or "skip it" or "not now" or "later" ? () => Reply("Okay.") : _parser.Parse(said).Kind switch
         {
             CommandKind.Confirm => () => Unwaited(ReadBriefAsync()),
             CommandKind.Deny => () => Reply("Okay."),

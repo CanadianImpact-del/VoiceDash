@@ -17,7 +17,6 @@ public enum MicState { NotAccepted, Listening, PushToTalk, AskingClaude, FollowU
 /// </summary>
 public sealed partial class CommandCenter : Observable, IDisposable
 {
-    private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PushToTalkWindow = TimeSpan.FromSeconds(7);
     private static readonly TimeSpan QuestionWindow = TimeSpan.FromSeconds(8);
     private string _windowPrefix = "";
@@ -29,13 +28,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private readonly IPrograms _programs;
     private readonly IFeatures _features;
     private readonly ISpeaker _speaker;
+    private readonly Speaking _speaking;
+    private readonly Questions _questions;
     private readonly IMicrophone? _listener;
     private readonly IClaude _claude, _claudeCode;
     private readonly TokenCounter _tokens = new();
     internal readonly Database _database; // the tests can keep it busy
     private readonly History _history;
     private readonly PageFetcher _pages;
-    private long _event; // the history's number for what's being handled
     private bool ViaClaudeCode => !Rules.ClaudeOnlyByApiKey;
     private bool ClaudeConfigured => ViaClaudeCode ? _claudeCode.IsConfigured : _claude.IsConfigured;
     private readonly ITranscriber _whisper;
@@ -45,15 +45,13 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private readonly LocalRouter _router;
     private bool _askingLocal, _speechMadeRoom;
     private readonly AppConfigStore _store = new(AppPaths.Apps);
-    private readonly ConfirmationGate _gate = new(ConfirmTimeout);
     private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly DispatcherTimer _pttTimer, _confirmTimer, _runningTimer, _resumeTimer, _sendTimer, _questionTimer;
+    private readonly DispatcherTimer _pttTimer, _runningTimer, _resumeTimer, _sendTimer, _questionTimer;
     private string? _pendingSend;
     private string _draft = "";
 
     private CommandParser _parser;
     private AppMatcher _matcher = new([]);
-    private LogEntry? _confirmCard;
     private CancellationTokenSource? _claudeCts;
     private MicState _state = MicState.Listening;
     private string _heardText = "";
@@ -84,20 +82,26 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _gitHub = new GitHubSource(_services.Commands, _git);
         _calendar = new CalendarSource(_services.Calendar);
         _keyboard = new GuardedKeyboard(_desktop.Keyboard);
+        _speaker = _services.Speaker();
+        _speaking = new Speaking(Log, _speaker, settings);
+        _speaking.Replied += ResetStateSoon;
+        _speaking.Unasked += () => _answering = false;
+        _questions = new Questions(_speaking, _history, Desktop.Gate, _services.Clock, () => Rules, _services.Hello) { StopSkill = StopSkill };
+        _questions.YesNoChanged += UpdateMic;
+        _questions.ClickNeeded += () => ShowRequested?.Invoke();
         var host = new FeatureHost(this);
-        _handlers = ByKind(_websites = new Websites(host, _features, _desktop), _jobs = new Jobs(host, _features, _desktop),
-            _builds = new Builds(host, _features, _services.Updates));
+        _handlers = ByKind(_websites = new Websites(host, _speaking, _questions, _features, _desktop),
+            _jobs = new Jobs(host, _speaking, _questions, _features, _desktop), _builds = new Builds(host, _speaking, _questions, _history, _features, _services.Updates));
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);
-        _wikipedia.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
-        _local.Problem += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
+        _wikipedia.Problem += msg => _ui.BeginInvoke(() => Show(msg));
+        _local.Problem += msg => _ui.BeginInvoke(() => Show(msg));
 
-        LocalFiles.Notice += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
-        if (settings.LoadNotice is { } notice) Log.Add(new LogEntry(Who.VoiceDash, notice, spoken: false));
-        _speaker = _services.Speaker();
+        LocalFiles.Notice += msg => _ui.BeginInvoke(() => Show(msg));
+        if (settings.LoadNotice is { } notice) Show(notice);
         _speaker.Started += () => _ui.BeginInvoke(OnSpeakingStarted);
         _speaker.Finished += () => _ui.BeginInvoke(OnSpeakingFinished);
-        _speaker.Notice += msg => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, msg, spoken: false)));
+        _speaker.Notice += msg => _ui.BeginInvoke(() => Show(msg));
 
         try
         {
@@ -111,13 +115,11 @@ public sealed partial class CommandCenter : Observable, IDisposable
         {
             AppPaths.LogError("Starting the microphone", ex);
             _mic = null;
-            Log.Add(new LogEntry(Who.VoiceDash, ex.Message + " You can still type commands below.", spoken: false));
+            Show(ex.Message + " You can still type commands below.");
         }
 
         _pttTimer = new DispatcherTimer { Interval = PushToTalkWindow };
         _pttTimer.Tick += (_, _) => PushToTalkTimeUp();
-        _confirmTimer = new DispatcherTimer { Interval = ConfirmTimeout + TimeSpan.FromMilliseconds(200) };
-        _confirmTimer.Tick += (_, _) => DropConfirmation("Timed out");
         _runningTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _runningTimer.Tick += (_, _) => { RefreshRunning(); if (_policy != Policies.Fingerprint()) ApplySettings(); };
         _resumeTimer = new DispatcherTimer { Interval = _services.AfterSpeaking };
@@ -251,8 +253,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _stop.Cancel(); // first, so that it counts whatever goes wrong below
         _stop = new CancellationTokenSource();
         _answering = false;
-        DropQuestion(_question);
-        DropConfirmation("Stopped");
+        _questions.Drop();
+        _questions.DropClosing("Stopped");
         EndFollowUp();
         _speaker.StopAll();
         _sendTimer.Stop(); // words that are on screen for a moment before they count
@@ -261,7 +263,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _skillRun?.Stop.Cancel(); // also one that runs by itself
         _websites.Stop();
         _claudeCts?.Cancel(); // an answer that's still coming, and what it would do
-        CancelApproval("Stopped");
+        _questions.CancelClick("Stopped");
         if (!_muted) ToggleMute();
         Reply("Stopped. The microphone is off. Press Resume or the mic button to turn it back on.", speak: false);
     }
@@ -277,7 +279,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         MicState.Listening => Rules.WakeWord ? $"Listening for “{Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
         MicState.PushToTalk => "Listening… say a command",
         MicState.AskingClaude => _windowPrefix.StartsWith("Hey Claude") ? "Listening for your question" : "Go ahead, I'm listening",
-        MicState.FollowUp => _question is null ? $"Anything else? {FollowUpSeconds}" : $"I'm listening for your answer. {FollowUpSeconds}",
+        MicState.FollowUp => _questions.Open is null ? $"Anything else? {FollowUpSeconds}" : $"I'm listening for your answer. {FollowUpSeconds}",
         MicState.Heard => $"Heard: “{_heardText}”",
         MicState.Thinking => _askingLocal ? "Thinking…" : "Asking Claude…",
         MicState.Speaking => "Speaking",
@@ -290,7 +292,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         MicState.Listening => HotkeyAvailable ? "Or press Ctrl + Alt + Space and talk" : "Say the wake word, or type",
         MicState.PushToTalk => "No wake word needed for the next few seconds",
         MicState.AskingClaude => "Say it, then pause",
-        MicState.FollowUp => _question is null ? "Ask a follow-up without the wake word, or say “stop”" : "No wake word needed",
+        MicState.FollowUp => _questions.Open is null ? "Ask a follow-up without the wake word, or say “stop”" : "No wake word needed",
         MicState.Speaking => "Mic paused so it doesn’t hear itself",
         MicState.Thinking => "The reply will be spoken as it arrives",
         MicState.NotAccepted => "Press the mic button to turn it on",
@@ -313,9 +315,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _policy = Policies.Fingerprint();
         Policies.Refresh(_settings);
         _parser = new CommandParser(_settings.WakeWord);
-        _speaker.Enabled = _settings.SpeakReplies;
-        _speaker.SetPronunciations(ClearSpeech.ReadPronunciations(_settings.Pronunciations));
-        _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
+        _speaking.ApplySettings();
         var key = KeyStore.Load();
         Privacy.KnowOwnKey(key);
         TidyLogs();
@@ -358,7 +358,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         AppPaths.LogError("The database", ex);
         if (ex is DatabaseLockedException)
-            _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash, DatabaseLockedText + " You can start a new one in Settings, under Privacy.", spoken: false)));
+            _ui.BeginInvoke(() => Show(DatabaseLockedText + " You can start a new one in Settings, under Privacy."));
     }
 
     public const string DatabaseLockedText =
@@ -470,11 +470,11 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private bool InWindow => _windowPrefix.Length > 0;
     private bool _pushToTalk;
     private bool _previewing;
-    private bool Expecting => _pushToTalk || InWindow || _gate.Pending is not null || FollowUpOpen;
+    private bool Expecting => _pushToTalk || InWindow || _questions.AwaitingYesNo || FollowUpOpen;
     private string WakeDisplay => Hearing.WakePrefix(_settings.WakeWord);
 
     private Heard Route(string raw) =>
-        Hearing.Route(raw, new HearingState(_settings.WakeWord, Rules.WakeWord, _gate.Pending is not null, _pushToTalk, _windowPrefix, FollowUpOpen, FollowUpOpen && _question is not null), _parser);
+        Hearing.Route(raw, new HearingState(_settings.WakeWord, Rules.WakeWord, _questions.AwaitingYesNo, _pushToTalk, _windowPrefix, FollowUpOpen, FollowUpOpen && _questions.Open is not null), _parser);
 
     private bool Wanted => Listening.ShouldTranscribe(NoticeAccepted, _muted, Rules.WakeWord, Expecting);
 
@@ -494,9 +494,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var before = _mic;
         SetMic(name);
         if (name is null)
-            Log.Add(new LogEntry(Who.VoiceDash, (before is "" ? "I can't find a microphone. " : "The microphone stopped working. ") +
-                "Check that it's plugged in. I'll notice when it works, and you can type meanwhile.", spoken: false));
-        else if (before is not "" && before != name) Log.Add(new LogEntry(Who.VoiceDash, $"The microphone is “{name}” now.", spoken: false));
+            Show((before is "" ? "I can't find a microphone. " : "The microphone stopped working. ") +
+                "Check that it's plugged in. I'll notice when it works, and you can type meanwhile.");
+        else if (before is not "" && before != name) Show($"The microphone is “{name}” now.");
         if (name is not null) CheckMicLevel(null);
     }
 
@@ -514,7 +514,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     {
         EndQuestion(clearDraft: true);
         EndPushToTalk();
-        EndFollowUpQuietly(); // a question can still be answered by typing
+        EndFollowUp(keepQuestion: true); // it can still be answered by typing
         _previewTimer.Stop();
         ClearDraft();
         Level = 0; // the wave goes flat
@@ -534,7 +534,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     }
 
     // Without hints while waiting for yes or no: a list of answers in the hint makes Whisper "hear" them in silence.
-    private string PromptNow() => _gate.Pending is not null ? "" : WhisperPrompt();
+    private string PromptNow() => _questions.AwaitingYesNo ? "" : WhisperPrompt();
 
     private string WhisperPrompt() =>
         $"{WakeDisplay}open Notepad. {WakeDisplay}what's the weather in Toronto? Hey Claude, what time is it? " +
@@ -560,7 +560,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
         if (raw is null || _muted || _pendingSend is not null || !_listener.InSpeech) return;
         var routed = Route(raw);
-        if (routed.FollowUp && _question is not null && AnswerTo(raw) is null) return;
+        if (routed.FollowUp && _questions.Open is not null && _questions.AnswerTo(_parser.WithoutWakeWord(raw)) is null) return;
         if ((routed.Send ?? routed.Window) is { } shown) Draft = shown.TrimEnd('.', ' ') + "…";
     }
 
@@ -577,7 +577,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         finally { _deciding--; }
         var routed = raw is null ? default : Route(raw);
         // Words that aren't an answer to the question asked are nobody's business.
-        if (routed.FollowUp && _question is not null && AnswerTo(raw!) is null)
+        if (routed.FollowUp && _questions.Open is not null && _questions.AnswerTo(_parser.WithoutWakeWord(raw!)) is null)
             routed = new Heard(null, null, Judged: FollowUp.Judge(raw!, _parser) == FollowUpKind.Close ? FollowUpKind.Close : FollowUpKind.Ignore);
 
         // Speech that wasn't for VoiceDash isn't written down anywhere.
@@ -638,10 +638,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
         try
         {
             bool downloaded = await Task.Run(() => _whisper.InitializeAsync(
-                () => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash,
-                    "Downloading the speech model (about 150 MB, one time). Voice commands start when it's ready; typing works now.", spoken: false))),
+                () => _ui.BeginInvoke(() => Show("Downloading the speech model (about 150 MB, one time). Voice commands start when it's ready; typing works now.")),
                 CancellationToken.None));
-            if (downloaded) { _history.Job(JobKind.Download, ok: true); Log.Add(new LogEntry(Who.VoiceDash, "Speech model ready.", spoken: false)); }
+            if (downloaded) { _history.Job(JobKind.Download, ok: true); Show("Speech model ready."); }
             await _listener!.StartAsync();
             _ = Task.Run(() => _whisper.PreviewAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
         }
@@ -649,7 +648,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         {
             AppPaths.LogError("Starting voice", ex);
             SetMic(null);
-            Log.Add(new LogEntry(Who.VoiceDash, "I couldn't start listening. Check your internet connection (the speech models download once), then restart VoiceDash. Typing still works.", spoken: false));
+            Show("I couldn't start listening. Check your internet connection (the speech models download once), then restart VoiceDash. Typing still works.");
             return;
         }
         if (Rules.LocalModel) _speechMadeRoom = true; // loaded if the local model is turned off later
@@ -677,18 +676,17 @@ public sealed partial class CommandCenter : Observable, IDisposable
         try
         {
             bool downloaded = await Task.Run(() => _whisper.LoadAccurateAsync(
-                () => _ui.BeginInvoke(() => Log.Add(new LogEntry(Who.VoiceDash,
-                    "Downloading the more accurate speech model (about 515 MB, one time). Voice works meanwhile with the quicker one.", spoken: false))),
+                () => _ui.BeginInvoke(() => Show("Downloading the more accurate speech model (about 515 MB, one time). Voice works meanwhile with the quicker one.")),
                 CancellationToken.None));
             if (Rules.LocalModel) { await Task.Run(_whisper.UnloadAccurateAsync); return; } // turned on while this was loading
             if (_whisper.AccurateReady)
                 await Task.Run(() => _whisper.TranscribeAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
-            if (downloaded) { _history.Job(JobKind.Download, ok: true); Log.Add(new LogEntry(Who.VoiceDash, "The more accurate speech model is ready.", spoken: false)); }
+            if (downloaded) { _history.Job(JobKind.Download, ok: true); Show("The more accurate speech model is ready."); }
         }
         catch (Exception ex)
         {
             AppPaths.LogError("Loading the accurate speech model", ex);
-            Log.Add(new LogEntry(Who.VoiceDash, "I couldn't load the more accurate speech model, so I'm using the quicker one. Restart VoiceDash to try again.", spoken: false));
+            Show("I couldn't load the more accurate speech model, so I'm using the quicker one. Restart VoiceDash to try again.");
         }
     }
 
@@ -696,11 +694,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     private void SendHeard(string text, bool followUp)
     {
-        // The window closes, but a question it was opened for still waits for these words.
-        var question = _question;
-        _question = null;
-        EndFollowUp();
-        _question = question;
+        EndFollowUp(keepQuestion: true); // it was opened for these words
         _heardText = text;
         if (State != MicState.Speaking) State = MicState.Heard;
 
@@ -760,7 +754,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (_muted)
         {
             StopExpecting();
-            DropQuestion(_question);
+            _questions.Drop();
         }
         State = Resting;
         Raise(nameof(Muted));
@@ -777,15 +771,16 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     private void HandleNow(string text, bool fromVoice, bool followUp)
     {
-        if (!fromVoice) EndFollowUpQuietly();
+        if (!fromVoice) EndFollowUp(keepQuestion: true); // the words may be the answer to it
         if (SkipBrief(text)) return;
-        if (_gate.Pending is null && TryAnswer(text, fromVoice)) { _answering = fromVoice; return; }
+        if (!_questions.AwaitingYesNo && _questions.TryAnswer(text, _parser.WithoutWakeWord(text), fromVoice)) { _answering = fromVoice; return; }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var commands = _parser.ParseAll(text); // "open Edge and search for..." is several, run in order
-        if (_gate.Pending is null && !Desktop.Gate.Pending && SkillCommand(text) is { } trigger) commands = [trigger];
+        bool asked = _questions.AwaitingYesNo || _questions.AwaitingClick;
+        if (!asked && SkillCommand(text) is { } trigger) commands = [trigger];
         var command = commands[0];
         // Only when nothing else is waiting for a "no".
-        if (_websites.Making && _skillRun is null && _gate.Pending is null && !Desktop.Gate.Pending && TextNormalizer.Normalize(text).Contains("stop", StringComparison.Ordinal)
+        if (_websites.Making && _skillRun is null && !asked && TextNormalizer.Normalize(text).Contains("stop", StringComparison.Ordinal)
             && (command.Kind == CommandKind.Deny || FollowUp.IsDone(_parser.WithoutWakeWord(text))) && _websites.Stop())
         {
             Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
@@ -808,34 +803,22 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var said = new LogEntry(Who.You, text.Trim(), spoken: fromVoice);
         Log.Add(said);
         var source = fromVoice ? CommandSource.Voice : CommandSource.Typed;
-        _event = _history.Event(source, "command");
+        _history.Event(source, "command");
 
-        if (_gate.Pending is not null)
+        if (_questions.AnswerClosing(command) is var (yes, app))
         {
-            var result = _gate.Resolve(command, Now);
-            switch (result.Outcome)
-            {
-                case GateOutcome.Approved:
-                    FinishConfirmation("Yes");
-                    LogRoute("parser", clock.Elapsed, "Confirm");
-                    DoClose(_confirmCard?.ConfirmFor);
-                    return;
-                case GateOutcome.Cancelled:
-                    FinishConfirmation("No");
-                    LogRoute("parser", clock.Elapsed, "Deny");
-                    Reply("Okay, leaving it open.");
-                    return;
-                case GateOutcome.Expired: FinishConfirmation("Timed out"); break;
-                case GateOutcome.Superseded: FinishConfirmation("Skipped"); break;
-            }
+            LogRoute("parser", clock.Elapsed, command.Kind.ToString());
+            if (yes) DoClose(app);
+            else Reply("Okay, leaving it open.");
+            return;
         }
 
         // Nothing said can approve what needs a click; "no" may drop it.
-        if (Desktop.Gate.Pending && command.Kind is CommandKind.Confirm or CommandKind.Deny)
+        if (_questions.AwaitingClick && command.Kind is CommandKind.Confirm or CommandKind.Deny)
         {
             LogRoute("parser", clock.Elapsed, command.Kind.ToString());
             if (command.Kind == CommandKind.Confirm) Reply("I need a click for this one. Press Approve on the card in VoiceDash.");
-            else CancelApproval("Cancelled"); // whoever asked says so
+            else _questions.CancelClick("Cancelled"); // whoever asked says so
             return;
         }
 
@@ -872,15 +855,6 @@ public sealed partial class CommandCenter : Observable, IDisposable
         Reply("That didn't work.");
     }
 
-    /// <summary>Typing something ends the time for a follow-up, but the words may be the answer to a question.</summary>
-    private void EndFollowUpQuietly()
-    {
-        var question = _question;
-        _question = null;
-        EndFollowUp();
-        _question = question;
-    }
-
     private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
 
     /// <summary>The owner, or a model that was asked for them, in the phrase that's being carried out.</summary>
@@ -894,7 +868,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         InVoice.Value = source == CommandSource.Voice;
         InFollowUp.Value = followUp; // for this phrase only: it goes away when this method returns
         var stop = _stop.Token;
-        long started = _event;
+        long started = _history.Current;
         // After opening or switching to a page, later steps wait for it to load ("go to wikipedia and summarize the page").
         bool pageChanging = false;
         _routedOn = false;
@@ -921,72 +895,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (!_routedOn) LogRoute("parser", clock.Elapsed, string.Join('+', commands.Select(c => c.Kind)) + outcome, started);
     }
 
-    // ---------- approvals that need a click ----------
-
-    private LogEntry? _approvalCard;
-    private TaskCompletionSource<bool>? _approval;
-    private bool _checkingHello;
-    private (PolicyAction Action, long Event, DateTimeOffset Asked) _approvalFor;
-
-    /// <summary>Shows a card saying exactly what will happen and waits for a click on it. False when it's cancelled or nobody clicks.</summary>
-    private async Task<bool> ApproveAsync(PolicyAction action, string what, string? noReply = "Okay, I won't.")
-    {
-        // A whole skill takes a while to read.
-        TimeSpan longest = action is PolicyAction.RunSkill or PolicyAction.MakeSkill or PolicyAction.ChangeMemory ? TimeSpan.FromMinutes(3) : Desktop.Gate.Timeout;
-        if (Desktop.Gate.Begin(Now, longest) is not { } ticket)
-        {
-            Reply("I'm still waiting for your click on the last question.");
-            return false;
-        }
-        _approvalFor = (action, _event, Now);
-        var answer = _approval = new TaskCompletionSource<bool>();
-        var card = _approvalCard = new LogEntry(Who.VoiceDash, what, _settings.SpeakReplies) { Ticket = ticket, AwaitingClick = true };
-        Log.Add(card);
-        ShowRequested?.Invoke(); // the card has to be on screen
-        _speaker.Say("That needs a click. Press Approve in VoiceDash if you want it.");
-
-        while (await Task.WhenAny(answer.Task, Task.Delay(longest)) != answer.Task)
-            if (!_checkingHello) { CancelApproval("Timed out"); break; }
-        bool approved = await answer.Task;
-        if (!approved && card.Answer == "Cancelled" && noReply is not null) Reply(noReply);
-        return approved;
-    }
-
     /// <summary>The Approve and Cancel buttons. Only MainWindow's click handlers call this.</summary>
-    public async Task AnswerApprovalAsync(LogEntry card, bool approve, IntPtr window)
-    {
-        if (card.Ticket is not { } ticket || !ReferenceEquals(card, _approvalCard) || _checkingHello) return;
-        if (approve && Rules.ApproveWithHello)
-        {
-            if (Now - ticket.AskedAt < InputGate.MinimumShown) return;
-            _checkingHello = true;
-            string? problem;
-            try { problem = await _services.Hello(window, card.Text); }
-            finally { _checkingHello = false; }
-            if (problem is not null) { CancelApproval("Not approved"); Reply(problem); return; }
-        }
-        switch (Desktop.Gate.Click(ticket, approve, Now))
-        {
-            case ApprovalOutcome.Approved: FinishApproval("Approved", true); break;
-            case ApprovalOutcome.Cancelled: FinishApproval("Cancelled", false); break;
-            case ApprovalOutcome.Expired: FinishApproval("Timed out", false); break;
-        }
-    }
-
-    private void CancelApproval(string why)
-    {
-        if (_approvalCard?.Ticket is { } ticket && Desktop.Gate.Cancel(ticket)) FinishApproval(why, false);
-    }
-
-    private void FinishApproval(string answer, bool approved)
-    {
-        if (_approvalCard is not { } card) return;
-        _approvalCard = null;
-        card.AwaitingClick = false;
-        card.Answer = answer;
-        _history.Approval(_approvalFor.Event, _approvalFor.Action, Rules.ApproveWithHello ? "click and Windows Hello" : "click", answer, Now - _approvalFor.Asked);
-        _approval?.TrySetResult(approved);
-    }
+    public Task AnswerApprovalAsync(LogEntry card, bool approve, IntPtr window) => _questions.ClickAsync(card, approve, window);
 
     // ---------- the local model ----------
 
@@ -998,7 +908,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private async Task RouteAsync(string phrase, bool forClaude, Func<Task<string>> askClaude, bool again = false)
     {
         _routedOn = true;
-        long started = _event;
+        long started = _history.Current;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (!again && await FromEarlierAsync(phrase, forClaude, askClaude, clock, started)) return;
         _askedLast = (phrase, forClaude);
@@ -1058,7 +968,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 break;
             case RouteKind.Answer:
                 Reply(decision.Text!);
-                if (decision.LookedUp) Log.Add(new LogEntry(Who.VoiceDash, "From the copy of Wikipedia on this PC.", spoken: false));
+                if (decision.LookedUp) Show("From the copy of Wikipedia on this PC.");
                 _answeredHere = (phrase, decision.Text!, Now);
                 LogRoute("local", clock.Elapsed, decision.LookedUp ? "looked up" : "answered", started);
                 await KeepAsync(phrase, decision.Text!, "the local model", lasting: true);
@@ -1077,7 +987,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         }
     }
 
-    private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null) { _history.Route(handled ?? _event, route, outcome, took); HandledBy(route, outcome); }
+    private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null) { _history.Route(handled ?? _history.Current, route, outcome, took); HandledBy(route, outcome); }
 
     /// <summary>Carries out one command. False when it was refused, so the steps after it must not run.</summary>
     private async Task<bool> ExecuteAsync(VoiceCommand command, string text, LogEntry said, CommandSource source, bool afterPageChange, CancellationToken stop)
@@ -1129,7 +1039,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (result.Status == StepStatus.NeedsClick)
         {
             stop.ThrowIfCancellationRequested();
-            if (!await ApproveAsync(result.Action, result.Message)) return false;
+            if (!await _questions.ApproveAsync(result.Action, result.Message)) return false;
             result = await RunStepAsync(step, result.Window);
         }
         if (result.Secret)
@@ -1173,7 +1083,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 "option" => $"Choose option {words} in the Claude Code window.",
                 _ => $"Send Claude Code this message: “{words}”",
             };
-            if (!await ApproveAsync(PolicyAction.CodeApprove, doing)) return false;
+            if (!await _questions.ApproveAsync(PolicyAction.CodeApprove, doing)) return false;
             approved = true;
         }
         InBrowser(() => _features.Drive(what, words, By(source), approved));
@@ -1346,46 +1256,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
             Reply(no.Reason);
             return;
         }
-        _gate.Request(new VoiceCommand(CommandKind.Close, app.Name), Now);
-        _confirmCard = new LogEntry(Who.VoiceDash, $"Close {app.Name}? Say “yes” or “no”, or click below.", _settings.SpeakReplies)
-        {
-            ConfirmFor = app,
-            AwaitingAnswer = true,
-        };
-        Log.Add(_confirmCard);
-        _speaker.Say($"Close {app.Name}? Say yes or no.");
-        _confirmTimer.Stop();
-        _confirmTimer.Start();
-        _closeAsked = (_event, Now);
-        UpdateMic();
+        _questions.AskToClose(app);
     }
 
     /// <summary>The Yes/No buttons on the card.</summary>
     public void AnswerConfirmation(bool yes) => Handle(yes ? "yes" : "no", fromVoice: false);
 
-    private (long Event, DateTimeOffset At) _closeAsked;
-
-    private void DropConfirmation(string why)
+    private void DoClose(AppEntry app)
     {
-        _confirmTimer.Stop();
-        if (_gate.Pending is null) return;
-        _gate.Resolve(new VoiceCommand(CommandKind.Deny), Now); // past the timeout this reports Expired
-        FinishConfirmation(why);
-    }
-
-    private void FinishConfirmation(string answer)
-    {
-        _confirmTimer.Stop();
-        if (_confirmCard is null) return;
-        _confirmCard.AwaitingAnswer = false;
-        _confirmCard.Answer = answer;
-        _history.Approval(_closeAsked.Event, PolicyAction.CloseApp, "yes or no", answer, Now - _closeAsked.At);
-        UpdateMic();
-    }
-
-    private void DoClose(AppEntry? app)
-    {
-        if (app is null) return;
         Reply(_programs.Close(app) switch
         {
             CloseOutcome.Closed => $"Closing {app.Name}.",
@@ -1682,7 +1560,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private async Task AskAboutPageAsync(string question, string? browser, bool waitForLoad)
     {
         _routedOn = true;
-        long started = _event;
+        long started = _history.Current;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, By(CommandSource.Voice)));
         if (allowed.Decision != PolicyDecision.Allow) { Reply(allowed.Reason); return; }
@@ -1709,7 +1587,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             return "held back (no page)";
         }
 
-        Log.Add(new LogEntry(Who.VoiceDash, $"Reading {PageRules.SiteName(address)}…", spoken: false));
+        Show($"Reading {PageRules.SiteName(address)}…");
         FetchedPage read;
         try { read = await _pages.ReadAsync(address, Rules.BlockedSites, stop); }
         catch (Exception) when (stop.IsCancellationRequested) { return PageNotSent; }
@@ -1729,8 +1607,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var (prompt, removed) = await Task.Run(() => (PagePrompt.Build(question, browserName, windowTitle, read, Privacy.Filter, out var kinds), kinds));
         if (stop.IsCancellationRequested) return PageNotSent;
         if (removed.Contains(SecretFilter.Unchecked)) { Reply("I couldn't check that page for passwords and codes, so I didn't send it to Claude."); return PageNotSent; }
-        Log.Add(new LogEntry(Who.VoiceDash, $"Sending the text of {PageRules.SiteName(read.Address)} to Claude" +
-            (removed.Count > 0 ? $", without what looked like a {string.Join(" or ", removed)}." : "."), spoken: false));
+        Show($"Sending the text of {PageRules.SiteName(read.Address)} to Claude" +
+            (removed.Count > 0 ? $", without what looked like a {string.Join(" or ", removed)}." : "."));
         await AskClaudeAsync(prompt, allowActions: false, said: question);
         return "page question";
     }
@@ -1749,7 +1627,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         var source = modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel;
         var allowed = ActionPolicy.Decide(new PolicyRequest(kind, By(source) with { FollowUp = followUp }, Text: action.Action == "find_in_page" ? action.Target : null,
             Harmless: ActionPolicy.HarmlessChange(action)));
-        long started = _event;
+        long started = _history.Current;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool ok = false;
         try
@@ -1849,15 +1727,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     // ---------- replies & state ----------
 
-    private void Reply(string text, bool speak = true)
-    {
-        Log.Add(new LogEntry(Who.VoiceDash, text, speak && _settings.SpeakReplies));
-        if (speak) _speaker.Say(text);
-        ResetStateSoon();
-    }
-
-    /// <summary>For how something ended that takes a moment. What was done just before Stop is only shown.</summary>
-    private void Reply(string text, CancellationToken stop) => Reply(text, speak: !stop.IsCancellationRequested);
+    private void Reply(string text, bool speak = true) => _speaking.Reply(text, speak);
+    private void Reply(string text, CancellationToken stop) => _speaking.Reply(text, stop);
+    private void Show(string text) => _speaking.Show(text);
 
     private void ResetStateSoon()
     {
@@ -1883,16 +1755,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         OpenFollowUp();
     }
 
-    public async void TestVoice()
-    {
-        _answering = false;
-        if (_speaker.NaturalVoiceLoading)
-        {
-            Log.Add(new LogEntry(Who.VoiceDash, "Getting that voice ready. The sample plays as soon as it's downloaded.", spoken: false));
-            await _speaker.WaitUntilReadyAsync();
-        }
-        _speaker.Say("Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?");
-    }
+    public async void TestVoice() => await _speaking.TryAsync();
 
     /// <summary>For the page that compares voices.</summary>
     public ISpeaker Speaker => _speaker;
@@ -1900,18 +1763,12 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>The voice the user picked there.</summary>
     public void ChooseVoice(string voice)
     {
-        _settings.Voice = voice;
-        _settings.Save();
+        _speaking.Choose(voice);
         RefreshReadouts();
     }
 
     /// <summary>Applies only the voice settings (used by Test voice before saving).</summary>
-    public void ApplyVoice()
-    {
-        _speaker.Enabled = _settings.SpeakReplies;
-        _speaker.SetPronunciations(ClearSpeech.ReadPronunciations(_settings.Pronunciations));
-        _speaker.Configure(_settings.Voice, _settings.Rate, _settings.Volume);
-    }
+    public void ApplyVoice() => _speaking.ApplySettings();
 
     private void OnUi(Action action)
     {

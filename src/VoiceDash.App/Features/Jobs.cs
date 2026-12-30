@@ -5,7 +5,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Work on my sales spreadsheet": Claude Code does it on a copy, and VoiceDash says when it's done.</summary>
-internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop desktop) : ICommandHandler
+internal sealed class Jobs(IFeatureHost host, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler
 {
     private CancellationTokenSource? _watching;
 
@@ -19,9 +19,9 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
     /// <param name="offered">Claude described the job, from the conversation.</param>
     private async Task<bool> StartAsync(string wish, bool offered = false)
     {
-        if (Privacy.Filter.Clean(wish).Found) { host.Reply(Privacy.SecretInQuestion); return false; }
-        if (!host.ClaudeCodeAllowed) { host.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
-        if (features.Window() is not null) { host.Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
+        if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
+        if (!host.ClaudeCodeAllowed) { speaking.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
+        if (features.Window() is not null) { speaking.Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
 
         var stop = host.Stop;
         string? file = null;
@@ -32,12 +32,12 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
             if (stop.IsCancellationRequested) return false;
             if (file is null)
             {
-                host.Reply("I couldn't tell which file you mean. I look on your desktop, in Documents, in Downloads and at the top of your D drive. Say part of its name, or open it and say “work on this spreadsheet”.");
+                speaking.Reply("I couldn't tell which file you mean. I look on your desktop, in Documents, in Downloads and at the top of your D drive. Say part of its name, or open it and say “work on this spreadsheet”.");
                 return false;
             }
         }
 
-        if (!await host.ApproveAsync(PolicyAction.StartWork,
+        if (!await questions.ApproveAsync(PolicyAction.StartWork,
             $"Start this job with Claude Code?\n\n{(offered ? "The job" : "You said")}: “{wish}”\n\n" +
             (file is null ? "" : $"File: {file}\nClaude Code works on a copy, so this one stays as it is. If it's the wrong file, press Cancel and say more of its name. What's in the file goes to Claude.\n\n") +
             $"This makes a new folder {OwnersFolders.Work.Place} and opens Claude Code there. It shows you a plan first, and asks before it runs things."))
@@ -53,13 +53,13 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
                 _watching?.Cancel();
                 _ = WatchAsync(folder, (_watching = new CancellationTokenSource()).Token);
             }
-            host.Reply(message);
+            speaking.Reply(message);
             return ok;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppPaths.LogError("Starting a job", ex);
-            host.Reply(file is null ? "I couldn't make the folder for it. The details are in errors.log." : "I couldn't copy that file. If it's open, close it and try again. The details are in errors.log.");
+            speaking.Reply(file is null ? "I couldn't make the folder for it. The details are in errors.log." : "I couldn't copy that file. If it's open, close it and try again. The details are in errors.log.");
             return false;
         }
     }
@@ -67,7 +67,7 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
     /// <summary>Claude wants to start a job that was talked about. The owner sees it, and clicks.</summary>
     public (bool Ok, string Message) Offer(string description)
     {
-        if (Services.Desktop.Gate.Pending) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
+        if (questions.AwaitingClick) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
         if (Privacy.Filter.Clean(description).Found) return (false, Privacy.SecretInQuestion);
         _ = StartAsync(description, offered: true);
         return (true, "VoiceDash is looking for the file, if there is one, and asks the user to click Approve. Don't ask again.");
@@ -105,7 +105,7 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
         summary = Privacy.Clean(summary);
         if (name is null || new FileInfo(Path.Combine(folder, name)) is not { Exists: true } file || file.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            host.Reply($"Your job is done. {summary} {place}".Replace("  ", " "));
+            speaking.Reply($"Your job is done. {summary} {place}".Replace("  ", " "));
             return;
         }
         var (opened, problem) = (false, "");
@@ -122,6 +122,6 @@ internal sealed class Jobs(IFeatureHost host, IFeatures features, IDesktop deskt
             else (opened, problem) = desktop.OpenFile(file.FullName);
         }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException) { AppPaths.LogError("Opening a result", ex); problem = "I couldn't open it."; }
-        host.Reply($"Your job is done. {summary} {(opened ? "" : problem + " " + place)}".Replace("  ", " ").TrimEnd());
+        speaking.Reply($"Your job is done. {summary} {(opened ? "" : problem + " " + place)}".Replace("  ", " ").TrimEnd());
     }
 }

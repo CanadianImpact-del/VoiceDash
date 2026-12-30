@@ -94,7 +94,7 @@ public sealed partial class CommandCenter
         }
         LogRoute("history", clock.Elapsed, "offered", started);
         bool voice = InVoice.Value;
-        Ask($"I answered something similar {SayWhen(e.At)}: “{e.Question.TrimEnd('?', '.')}”. Want that one?", said => _parser.Parse(said).Kind switch
+        _questions.Ask($"I answered something similar {SayWhen(e.At)}: “{e.Question.TrimEnd('?', '.')}”. Want that one?", said => _parser.Parse(said).Kind switch
         {
             CommandKind.Confirm => () => Give("", "reused"),
             CommandKind.Deny => () => { InVoice.Value = voice; Unwaited(RouteAsync(phrase, forClaude, askClaude, again: true)); }
@@ -109,7 +109,7 @@ public sealed partial class CommandCenter
             _reused = e.Question;
             _keptLast = e.Id;
             Reply(lead + e.Answer);
-            Log.Add(new LogEntry(Who.VoiceDash, $"From your history, {(e.Model == "Claude" ? "worded by Claude" : "worded on this PC")}. Say “{WakeDisplay}ask again” for a new answer.", spoken: false));
+            Show($"From your history, {(e.Model == "Claude" ? "worded by Claude" : "worded on this PC")}. Say “{WakeDisplay}ask again” for a new answer.");
             LogRoute("history", clock.Elapsed, how, started);
         }
     }
@@ -197,7 +197,7 @@ public sealed partial class CommandCenter
 
     public async Task<bool> ClearConversationsAsync()
     {
-        if (!await ApproveAsync(PolicyAction.ChangeMemory, "Delete every question and answer VoiceDash has kept? This can't be undone.", "Okay, I kept them.")) return false;
+        if (!await _questions.ApproveAsync(PolicyAction.ChangeMemory, "Delete every question and answer VoiceDash has kept? This can't be undone.", "Okay, I kept them.")) return false;
         var stop = _stop.Token;
         bool done = await _conversations.ClearAsync();
         _keptLast = null;

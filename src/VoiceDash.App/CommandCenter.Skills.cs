@@ -133,7 +133,7 @@ public sealed partial class CommandCenter
         if (allowed.Decision != PolicyDecision.Allow)
         {
             if (planned) return false; // nobody is there to look at it
-            if (!await ApproveAsync(PolicyAction.RunSkill, $"Let the skill “{skill.SpokenName}” run? {allowed.Reason}\n\n{skill.ForApproval()}")) return false;
+            if (!await _questions.ApproveAsync(PolicyAction.RunSkill, $"Let the skill “{skill.SpokenName}” run? {allowed.Reason}\n\n{skill.ForApproval()}")) return false;
             ApproveSkill(skill);
         }
 
@@ -170,16 +170,16 @@ public sealed partial class CommandCenter
         if (run.Planned) _ = KeepOutputAsync(run.Skill, result);
         else Reply(result.Text, quiet);
         if (result.Model is not null)
-            Log.Add(new LogEntry(Who.VoiceDash, $"{Capitalize(run.Skill.SpokenName)}, worded by {result.Model}" +
-                (run.Used.Count > 0 ? $", with {string.Join(", ", run.Used.Distinct())}." : ".") + (result.Model == "Claude" ? " What it found went to Claude." : " Nothing went to Claude."), spoken: false));
+            Show($"{Capitalize(run.Skill.SpokenName)}, worded by {result.Model}" +
+                (run.Used.Count > 0 ? $", with {string.Join(", ", run.Used.Distinct())}." : ".") + (result.Model == "Claude" ? " What it found went to Claude." : " Nothing went to Claude."));
     }
 
     /// <summary>What a skill found while nobody was there: shown and saved, not spoken.</summary>
     private async Task KeepOutputAsync(Skill skill, SkillResult result)
     {
-        Log.Add(new LogEntry(Who.VoiceDash, $"{Capitalize(skill.SpokenName)}: {result.Text}", spoken: false));
+        Show($"{Capitalize(skill.SpokenName)}: {result.Text}");
         if (result.Outcome != SkillOutcome.Done) return;
-        NotificationRequested?.Invoke(Capitalize(skill.SpokenName), "It ran as scheduled. The result is in VoiceDash.");
+        _speaking.Notify(Capitalize(skill.SpokenName), "It ran as scheduled. The result is in VoiceDash.");
         var (folder, name) = (_memory.Folder, $"{Today:yyyy-MM-dd} {skill.SpokenName}");
         try { await Task.Run(() => folder.SaveOutput(name, $"# {Capitalize(skill.SpokenName)}\n\n{WikiTidy.Escape(result.Text)}")); }
         catch (MemoryException ex) { AppPaths.LogError("Saving a result", ex); }
@@ -232,7 +232,7 @@ public sealed partial class CommandCenter
         }
         catch (InputRefusedException ex) { return result = new(ex.Message, Ok: false); }
         catch (Exception ex) when (ex is not OperationCanceledException) { AppPaths.LogError($"Tool {action.Action}", ex); return result; }
-        finally { _history.ToolCall(_event, CommandSource.Skill, action.Action, decision.Decision, result.Ok, clock.Elapsed); }
+        finally { _history.ToolCall(_history.Current, CommandSource.Skill, action.Action, decision.Decision, result.Ok, clock.Elapsed); }
 
         async Task<SkillToolResult> Do()
         {
@@ -245,7 +245,7 @@ public sealed partial class CommandCenter
             TimeSpan waited = default;
             if (decision.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_skill" or "offer_feature" or "offer_website" or "offer_work" or "offer_note")) // these show a card of their own
             {
-                bool yes = await ApproveAsync(kind, $"The skill “{run.Skill.SpokenName}” wants to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. {decision.Reason}", noReply: null).WaitAsync(ct);
+                bool yes = await _questions.ApproveAsync(kind, $"The skill “{run.Skill.SpokenName}” wants to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. {decision.Reason}", noReply: null).WaitAsync(ct);
                 waited = clock.Elapsed;
                 if (!yes) return new("The owner said no.", Ok: false, Waited: waited);
                 State = MicState.Thinking;
@@ -327,8 +327,7 @@ public sealed partial class CommandCenter
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var answer = new TaskCompletionSource<string?>();
         State = Resting; // or the time to answer wouldn't begin
-        Ask(question, said => FollowUp.IsDone(said) || TextNormalizer.Normalize(said).Length == 0 ? null : () => answer.TrySetResult(said.Trim()), givenUp: () => answer.TrySetResult(null));
-        var mine = _question;
+        var asked = _questions.Ask(question, said => FollowUp.IsDone(said) || TextNormalizer.Normalize(said).Length == 0 ? null : () => answer.TrySetResult(said.Trim()), givenUp: () => answer.TrySetResult(null));
         try
         {
             var said = await answer.Task.WaitAsync(ct);
@@ -337,7 +336,7 @@ public sealed partial class CommandCenter
             run.Answers.Add((question, said));
             return new(said, Waited: clock.Elapsed);
         }
-        finally { DropQuestion(mine); }
+        finally { _questions.Drop(asked); }
     }
 
     private async Task<SkillToolResult> OfferSkillAsync(string wish, CancellationToken ct)
@@ -394,7 +393,7 @@ public sealed partial class CommandCenter
         catch (ClaudeCodeException ex) { Reply(ex.Message); return false; }
         catch (Exception ex) when (ex is not OperationCanceledException) { AppPaths.LogError("Writing a skill", ex); Reply("I couldn't write that skill."); return false; }
 
-        if (!await ApproveAsync(PolicyAction.MakeSkill, $"Save this new skill, “{draft.Skill.SpokenName}”?\n\n{draft.Skill.ForApproval()}", noReply).WaitAsync(ct)) return false;
+        if (!await _questions.ApproveAsync(PolicyAction.MakeSkill, $"Save this new skill, “{draft.Skill.SpokenName}”?\n\n{draft.Skill.ForApproval()}", noReply).WaitAsync(ct)) return false;
         try { SkillLibrary.Save(SkillsFolder, draft.Skill, draft.File); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SkillException)
         {
@@ -410,13 +409,13 @@ public sealed partial class CommandCenter
 
     /// <summary>A skill that ran by itself wanted more than it may: that's for the owner to do.</summary>
     private void Suggest(Skill skill, ActionTag action) =>
-        Log.Add(new LogEntry(Who.VoiceDash, $"The skill “{skill.SpokenName}” wanted to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. It may not when it runs by itself, so that's up to you.", spoken: false));
+        Show($"The skill “{skill.SpokenName}” wanted to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. It may not when it runs by itself, so that's up to you.");
 
     /// <summary>Stops the skill under way. False when there is none.</summary>
     private bool StopSkill()
     {
         if (_skillRun is not { Planned: false } run) return false;
-        CancelApproval("Stopped");
+        _questions.CancelClick("Stopped");
         run.Stop.Cancel();
         return true;
     }

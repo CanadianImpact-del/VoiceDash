@@ -53,6 +53,15 @@ The tests use a stand-in for Claude. A few minutes with the real one show what t
 - [ ] Without a usable graphics card: it still understands, more slowly.
 - [ ] With the local model on: both fit into memory, and it stops after the idle time.
 
+### Speed
+
+CI measures the rest. These depend on the PC, so try the version before as well, in turns. In brackets: December 2026.
+
+- [ ] From starting it until the window is there: under 3 seconds (1.8).
+- [ ] From the end of a phrase until its words: under a second in `voice.log`, with a graphics card (0.33).
+- [ ] After five minutes without a word: under 15% of one core (6 to 8). In Task Manager that's 15% divided by the number of cores.
+- [ ] Memory after a day: under 250 MB (140 at the start, 199 after 2,000 commands, 158 after 6,000).
+
 ### Windows
 
 - [ ] Tray: closing the window keeps it running, double-click shows it, Exit ends it and no `piper` or `llama-server` stays.

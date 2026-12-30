@@ -19,7 +19,7 @@ jobs:
   build-test:
     name: Build and test
     runs-on: windows-latest   # the app is Windows-only, so test where it runs
-    timeout-minutes: 20
+    timeout-minutes: 30       # it takes about 15
     permissions:
       contents: read
     steps:
@@ -44,6 +44,17 @@ jobs:
           --logger "trx"
           --results-directory TestResults
           --collect:"XPlat Code Coverage"
+
+      # Without coverage, which slows it down, and one project after the other.
+      - name: Speed
+        env:
+          VOICEDASH_SPEED: 1
+        run: >
+          dotnet test --no-build -c Release -m:1
+          --filter "FullyQualifiedName~SpeedTests"
+          --logger "trx"
+          --logger "console;verbosity=detailed"
+          --results-directory TestResults
 
       - name: Name the failing tests
         if: failure()

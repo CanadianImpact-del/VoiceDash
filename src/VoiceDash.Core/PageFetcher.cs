@@ -20,6 +20,7 @@ public sealed record FetchedPage(Uri Address, string Title, string Text);
 public sealed class PageFetcher : IDisposable
 {
     private const int MaxBytes = 4_000_000, MaxRedirects = 10;
+    private static readonly HttpRequestOptionsKey<CancellationToken> Until = new("until");
     private readonly HttpClient _http;
 
     /// <summary>Also read pages on this PC and the local network.</summary>
@@ -38,15 +39,24 @@ public sealed class PageFetcher : IDisposable
             UseProxy = false, // through a proxy, the address behind it couldn't be checked
             UseCookies = false,
             PooledConnectionLifetime = TimeSpan.Zero, // so a change of the setting counts at once
-            ConnectCallback = async (context, ct) =>
+            ConnectCallback = async (context, giveUp) =>
             {
+                // A connection is made apart from its request. By itself it would still be made after a stop, and then stay open.
+                context.InitialRequestMessage.Options.TryGetValue(Until, out var until);
+                using var either = CancellationTokenSource.CreateLinkedTokenSource(giveUp, until);
+                var ct = either.Token;
                 var found = await resolve(context.DnsEndPoint.Host, ct);
                 var allowed = AllowPrivate ? found : found.Where(PageRules.IsPublic).ToArray();
                 if (found.Length > 0 && allowed.Length == 0)
                     throw new PageRefusedException("That page is on this PC or your own network, so I didn't read it. You can allow that in Settings.");
                 Exception? last = null;
                 foreach (var address in allowed)
-                    try { return await connect(new IPEndPoint(address, context.DnsEndPoint.Port), ct); }
+                    try
+                    {
+                        var connection = await connect(new IPEndPoint(address, context.DnsEndPoint.Port), ct);
+                        until.Register(connection.Dispose);
+                        return connection;
+                    }
                     catch (SocketException ex) { last = ex; }
                 throw last ?? new SocketException((int)SocketError.HostNotFound);
             },
@@ -66,6 +76,9 @@ public sealed class PageFetcher : IDisposable
     /// <summary>For one page, from the first request to the last byte. Without it, a server that sends a little now and then never lets go.</summary>
     public TimeSpan Longest { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Until a site begins to answer.</summary>
+    public TimeSpan LongestWait { init => _http.Timeout = value; }
+
     /// <param name="blocked">Sites that must not be read, also not after a redirect.</param>
     public Task<FetchedPage> ReadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct) => Task.Run(async () =>
     {
@@ -83,13 +96,22 @@ public sealed class PageFetcher : IDisposable
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(Longest);
-        var ct = limit.Token;
+        try { return await FollowAsync(address, blocked, limit.Token); }
+        // A stop closes the connection. The request may notice that before it hears of the stop.
+        catch (Exception ex) when (limit.IsCancellationRequested && ex is not OperationCanceledException) { throw new OperationCanceledException(ex.Message, ex, limit.Token); }
+        finally { limit.Cancel(); } // whatever is still going on for it, such as a site that only now lets itself be reached
+    }
+
+    private async Task<(Uri Address, string Body, string Type)> FollowAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct)
+    {
         for (int i = 0; i <= MaxRedirects; i++)
         {
             if (address.Scheme is not ("http" or "https")) throw new PageRefusedException("That page sent me to an address I can't read.");
             if (PageRules.IsBlocked(address, blocked)) throw new PageRefusedException($"{PageRules.SiteName(address)} is on your list of sites I don't read.");
+            using var request = new HttpRequestMessage(HttpMethod.Get, address);
+            request.Options.Set(Until, ct);
             HttpResponseMessage response;
-            try { response = await _http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, ct); }
+            try { response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct); }
             catch (HttpRequestException ex) when (ex.InnerException is PageRefusedException refused) { throw refused; }
             using (response)
             {

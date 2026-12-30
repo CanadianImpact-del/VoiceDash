@@ -68,8 +68,8 @@ public class PageFetcherTests
         public int Requests;
         public readonly TaskCompletionSource HungUp = new();
         public int Port => ((IPEndPoint)_tcp.LocalEndpoint).Port;
-        /// <param name="drip">Sent after the answer, again and again, until the other side hangs up.</param>
-        public Server(Func<string, string> answer, string? drip = null)
+        /// <param name="drip">What is sent after the answer, again and again, until the other side hangs up.</param>
+        public Server(Func<string, string> answer, Func<string>? drip = null)
         {
             _tcp.Start();
             _ = Task.Run(async () =>
@@ -78,12 +78,16 @@ public class PageFetcherTests
                 {
                     using var client = await _tcp.AcceptTcpClientAsync();
                     Interlocked.Increment(ref Requests);
-                    var stream = client.GetStream();
-                    var buffer = new byte[8192];
-                    int n = await stream.ReadAsync(buffer);
-                    var request = Encoding.ASCII.GetString(buffer, 0, n);
-                    await stream.WriteAsync(Encoding.UTF8.GetBytes(answer(request)));
-                    try { while (drip is not null) { await stream.WriteAsync(Encoding.UTF8.GetBytes(drip)); await Task.Delay(20); } }
+                    try
+                    {
+                        var stream = client.GetStream();
+                        var buffer = new byte[8192];
+                        int n = await stream.ReadAsync(buffer);
+                        if (n == 0) throw new IOException("It hung up without asking for anything.");
+                        var request = Encoding.ASCII.GetString(buffer, 0, n);
+                        await stream.WriteAsync(Encoding.UTF8.GetBytes(answer(request)));
+                        while (drip is not null) { await stream.WriteAsync(Encoding.UTF8.GetBytes(drip())); await Task.Delay(20); }
+                    }
                     catch (IOException) { HungUp.TrySetResult(); }
                 }
             });
@@ -104,17 +108,78 @@ public class PageFetcherTests
         })
     { Longest = longest ?? TimeSpan.FromSeconds(30) };
 
+    private const string NeverEnds = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<p>Hello";
+
     /// <summary>The server begins to answer, and then sends a little now and then for as long as somebody listens.</summary>
-    [Theory]
-    [InlineData(300, 30_000)] // the limit for a page
-    [InlineData(30_000, 300)] // whoever asked wants it to stop
-    public async Task Gives_up_on_a_page_that_never_ends(int longest, int stopAfter)
+    [Fact]
+    public async Task Gives_up_on_a_page_that_never_ends()
     {
-        using var server = new Server(_ => "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<p>Hello", drip: " there");
-        using var pages = Fetcher(server, TimeSpan.FromMilliseconds(longest));
-        using var stop = new CancellationTokenSource(stopAfter);
+        bool comingIn = false;
+        // On a slow PC the time can be over before the page has begun to come in. Then the next try gets more.
+        for (int longest = 300; !comingIn; longest *= 2)
+        {
+            using var server = new Server(_ => NeverEnds, drip: () => { comingIn = true; return " there"; });
+            using var pages = Fetcher(server, TimeSpan.FromMilliseconds(longest));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pages.ReadAsync(new Uri("http://a.test/"), [], default).WaitAsync(TimeSpan.FromSeconds(20)));
+            if (comingIn) await server.HungUp.Task.WaitAsync(TimeSpan.FromSeconds(20)); // it doesn't go on in the background
+        }
+    }
+
+    /// <summary>A connection that's gone a while before the request hears of the stop.</summary>
+    private sealed class GoneFirst(Socket socket) : NetworkStream(socket, ownsSocket: true)
+    {
+        private int _closed;
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (Interlocked.Increment(ref _closed) == 1) Thread.Sleep(200);
+        }
+    }
+
+    /// <summary>Whoever asked for the page wants it to stop. The connection is made in any case here: it can be there at the very same moment.</summary>
+    [Theory]
+    [InlineData("looks up the name")]
+    [InlineData("connects")]
+    [InlineData("waits for the answer")]
+    [InlineData("reads the page")]
+    public async Task Hangs_up_when_told_to_stop_while_it(string does)
+    {
+        using var stop = new CancellationTokenSource();
+        void Now(string what) { if (what == does) stop.Cancel(); }
+        bool stopped = false;
+        using var server = new Server(_ => { Now("waits for the answer"); return NeverEnds; }, drip: () => { Now("reads the page"); return " there"; });
+        using var pages = new PageFetcher(
+            (_, _) => { Now("looks up the name"); return Task.FromResult<IPAddress[]>([IPAddress.Parse("93.184.216.34")]); },
+            async (_, ct) =>
+            {
+                stopped = ct.IsCancellationRequested;
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+                await socket.ConnectAsync(IPAddress.Loopback, server.Port, CancellationToken.None);
+                Now("connects");
+                return new GoneFirst(socket);
+            });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pages.ReadAsync(new Uri("http://a.test/"), [], stop.Token).WaitAsync(TimeSpan.FromSeconds(20)));
-        await server.HungUp.Task.WaitAsync(TimeSpan.FromSeconds(20)); // it doesn't go on in the background
+        await server.HungUp.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(does == "looks up the name", stopped); // it doesn't even begin to connect after that
+    }
+
+    [Fact]
+    public async Task Hangs_up_on_a_site_that_connects_too_late()
+    {
+        var tooLate = new TaskCompletionSource();
+        using var server = new Server(_ => NeverEnds);
+        using var pages = new PageFetcher((_, _) => Task.FromResult<IPAddress[]>([IPAddress.Parse("93.184.216.34")]), async (_, _) =>
+        {
+            await tooLate.Task;
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(IPAddress.Loopback, server.Port, CancellationToken.None);
+            return new NetworkStream(socket, ownsSocket: true);
+        })
+        { LongestWait = TimeSpan.FromMilliseconds(300) };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pages.ReadAsync(new Uri("http://a.test/"), [], default).WaitAsync(TimeSpan.FromSeconds(20)));
+        tooLate.SetResult();
+        await server.HungUp.Task.WaitAsync(TimeSpan.FromSeconds(20));
     }
 
     [Fact]

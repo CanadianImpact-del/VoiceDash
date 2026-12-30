@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
@@ -24,6 +26,17 @@ internal static class TestData
         Environment.SetEnvironmentVariable("VOICEDASH_TEST_WAV", null);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(Folder, recursive: true); } catch (Exception) { } };
         Processes.Start = _ => throw new InvalidOperationException("A test tried to start a program."); // nothing real opens
+    }
+
+    /// <summary>The folder with the source text.</summary>
+    public static string Repository
+    {
+        get
+        {
+            var folder = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(folder!.FullName, "VoiceDash.sln"))) folder = folder.Parent;
+            return folder.FullName;
+        }
     }
 
     /// <summary>The history as it is on disk, with the key the app made.</summary>
@@ -63,6 +76,13 @@ internal static class TestData
     }
 }
 
+/// <summary>A list that tells when something is added, so that what several fakes were told can be put in order.</summary>
+internal sealed class Notes<T> : Collection<T>
+{
+    public event Action<T>? Added;
+    protected override void InsertItem(int index, T item) { base.InsertItem(index, item); Added?.Invoke(item); }
+}
+
 internal sealed class NoPolicy : IPolicySource
 {
     public Dictionary<string, object> Values { get; } = [];
@@ -72,7 +92,7 @@ internal sealed class NoPolicy : IPolicySource
 
 internal sealed class FakeSpeaker : ISpeaker
 {
-    public List<string> Said { get; } = [];
+    public Notes<string> Said { get; } = [];
 #pragma warning disable CS0067
     public event Action? Started, Finished;
     public event Action<string>? Notice;
@@ -80,10 +100,12 @@ internal sealed class FakeSpeaker : ISpeaker
     public bool Enabled { get; set; }
     public bool IsSpeaking { get; set; }
     public IReadOnlyList<string> Voices => ["Test voice"];
-    public bool NaturalVoiceLoading => false;
+    public TaskCompletionSource? Loading; // while a voice is being downloaded
+    public bool NaturalVoiceLoading => Loading is { Task.IsCompleted: false };
+    public Task WaitUntilReadyAsync() => Loading?.Task ?? Task.CompletedTask;
     public int Stops;
-    public void Configure(string? voice, int rate, int volume) { }
-    public Task WaitUntilReadyAsync() => Task.CompletedTask;
+    public Notes<string> Configured { get; } = [];
+    public void Configure(string? voice, int rate, int volume) => Configured.Add($"{voice ?? "the first one"}, speed {rate}, volume {volume}{(Enabled ? "" : ", off")}{string.Concat(Pronunciations.Select(p => $", “{p.Key}” as “{p.Value}”"))}");
     /// <summary>Speaks from Say until Speak, as the real voice does. Otherwise it's silent until Speak.</summary>
     public bool Lifelike;
     public void Say(string? text)
@@ -94,7 +116,12 @@ internal sealed class FakeSpeaker : ISpeaker
     /// <summary>Everything said so far was spoken out loud, from beginning to end.</summary>
     public void Speak() { if (!IsSpeaking) { IsSpeaking = true; Started?.Invoke(); } IsSpeaking = false; Finished?.Invoke(); }
     public Action Silencing = () => { };
-    public void StopAll() { Stops++; Silencing(); }
+    public void StopAll()
+    {
+        Stops++;
+        Silencing();
+        if (Lifelike && IsSpeaking) { IsSpeaking = false; Finished?.Invoke(); }
+    }
     public IReadOnlyDictionary<string, string> Pronunciations = new Dictionary<string, string>();
     public void SetPronunciations(IReadOnlyDictionary<string, string> list) => Pronunciations = list;
     public Task PrepareToCompareAsync(string voice, CancellationToken ct) => Task.CompletedTask;
@@ -108,7 +135,7 @@ internal sealed class FakeSpeaker : ISpeaker
 /// <summary>The PC's own controls, as numbers.</summary>
 internal sealed class FakeWindows : IWindowsControls
 {
-    public List<string> Did { get; } = [];
+    public Notes<string> Did { get; } = [];
     public (int Percent, bool Muted)? Sound = (50, false), Mic = (80, false);
     public int? Light = 60;
     public BatteryLevel? Charge = new(80, false, 95);
@@ -183,8 +210,8 @@ internal sealed class FakeClaude : IClaude
     public List<ActionTag> Actions { get; } = [];
     public Exception? Fault;
     public TaskCompletionSource? Hold;
-    public List<(string Question, bool OneOff)> Asked { get; } = [];
-    public List<ToolOutcome> Outcomes { get; } = [];
+    public Notes<(string Question, bool OneOff)> Asked { get; } = [];
+    public Notes<ToolOutcome> Outcomes { get; } = [];
     public void Configure(string? apiKey) => Key = apiKey;
     public void Reset() => Resets++;
     /// <summary>What it says while it carries out a skill.</summary>
@@ -215,7 +242,7 @@ internal sealed class FakeLocal : ILocalServer
     public LocalModelState State => Ready ? LocalModelState.Ready : LocalModelState.Loading;
     public Func<IReadOnlyList<LocalRequest>>? WarmUp { get; set; }
     public Func<Task<string>> Reply = () => Task.FromResult("""{"kind":"escalate"}""");
-    public List<string> Asked { get; } = [];
+    public Notes<string> Asked { get; } = [];
     public void Configure(bool enabled, string exe, string model, int idleMinutes) => Enabled = enabled;
     public void BeginLoading() { }
     public Task<string> CompleteAsync(string system, string phrase, JsonObject schema, CancellationToken ct) { Asked.Add(phrase); return Reply(); }
@@ -237,7 +264,7 @@ internal sealed class FakeWikipedia : IWikipedia
 /// <summary>Writes down what would have happened to the windows on screen.</summary>
 internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
 {
-    public List<string> Did { get; } = [];
+    public Notes<string> Did { get; } = [];
     public WindowInfo Front = new(1, "notepad", "Notepad", "Untitled - Notepad");
     public FieldInfo Box = new(FieldKind.Text);
     public (Uri? Address, string Title, string Browser)? Page;
@@ -286,7 +313,7 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
 
 internal sealed class FakePrograms : IPrograms
 {
-    public List<string> Did { get; } = [];
+    public Notes<string> Did { get; } = [];
     public HashSet<string> Running { get; } = [];
     public Exception? Fault;
     public AppEntry? Installed;
@@ -295,12 +322,13 @@ internal sealed class FakePrograms : IPrograms
     public bool CanTellIfRunning(AppEntry app) => true;
     public bool IsRunning(AppEntry app) => Running.Contains(app.Name);
     public void Launch(AppEntry app) { if (Fault is not null) throw Fault; Did.Add("launch " + app.Name); }
-    public CloseOutcome Close(AppEntry app) { Did.Add("close " + app.Name); return CloseOutcome.Closed; }
+    public CloseOutcome Closing = CloseOutcome.Closed;
+    public CloseOutcome Close(AppEntry app) { Did.Add("close " + app.Name); return Closing; }
 }
 
 internal sealed class FakeFeatures : IFeatures
 {
-    public List<string> Did { get; } = [];
+    public Notes<string> Did { get; } = [];
     public string? Source = "source";
     public Desktop.AppWindow? BuildWindow;
     public (bool Ok, string Message) Update = (false, "It didn't build.");
@@ -322,7 +350,7 @@ internal sealed class FakeFeatures : IFeatures
 
 internal sealed class FakeUpdates : IUpdates
 {
-    public List<string> Did { get; } = [];
+    public Notes<string> Did { get; } = [];
     public bool IsInstalled { get; set; }
     public string? Newer, Older;
     public Exception? Fault;
@@ -337,6 +365,34 @@ internal sealed class FakeClock : TimeProvider
     public DateTimeOffset Time = new(2026, 12, 27, 14, 30, 0, TimeSpan.Zero);
     public override DateTimeOffset GetUtcNow() => Time;
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+    private readonly List<Wait> _waits = [];
+
+    /// <summary>What was waiting for this clock, and not for the PC's, goes on when its time has come.</summary>
+    public void Ring() { foreach (var wait in _waits.Where(w => w.Due <= Time).OrderBy(w => w.Due).ToList()) wait.Ring(); }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var wait = new Wait(this, () => callback(state));
+        wait.Change(dueTime, period);
+        return wait;
+    }
+
+    private sealed class Wait(FakeClock clock, Action then) : ITimer
+    {
+        public DateTimeOffset Due { get; private set; }
+        public void Ring() { Dispose(); then(); }
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            Assert.Equal(Timeout.InfiniteTimeSpan, period); // nothing here waits more than once
+            Dispose();
+            Due = clock.Time + dueTime;
+            clock._waits.Add(this);
+            return true;
+        }
+        public void Dispose() => clock._waits.Remove(this);
+        public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+    }
 }
 
 /// <summary>A whole CommandCenter with a made-up world around it, on a UI thread of its own.</summary>
@@ -365,7 +421,9 @@ internal sealed class Rig : IDisposable
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20), SendDelay = TimeSpan.FromMilliseconds(20);
     public string? HelloProblem;
     public int HelloAsked;
-    public PageFetcher Pages { get; init; } = new();
+    public Action<string> HelloComes = _ => { }; // with what it asks about
+    public TaskCompletionSource? HelloOpen; // while Windows Hello waits for the owner
+    public PageFetcher Pages { get; set; } = new();
     public CommandCenter Center { get; private set; } = null!;
 
     private Rig(AppSettings settings) => Settings = settings;
@@ -377,6 +435,7 @@ internal sealed class Rig : IDisposable
         var thread = new Thread(() =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            Dispatcher.CurrentDispatcher.Hooks.OperationPosted += (_, _) => Interlocked.Increment(ref _posted);
             new App { ResourcesOnly = true }.InitializeComponent();
             ready.SetResult(Dispatcher.CurrentDispatcher);
             Dispatcher.Run();
@@ -395,6 +454,7 @@ internal sealed class Rig : IDisposable
             if (!keepFiles) await TestData.ClearAsync();
             VoiceDash.App.Services.Desktop.Gate.Cancel();
             var settings = keepFiles ? AppSettings.Load() : new AppSettings { NoticeAccepted = Privacy.NoticeVersion };
+            Ours.Value = true;
             using var rig = new Rig(settings) { Pages = pages ?? new PageFetcher() };
             Policies.Source = () => rig.Policy;
             prepare?.Invoke(rig);
@@ -428,7 +488,7 @@ internal sealed class Rig : IDisposable
         News = _ => News(),
         Commands = Commands,
         Calendar = (link, _) => Calendar(link),
-        Hello = (_, _) => { HelloAsked++; return Task.FromResult(HelloProblem); },
+        Hello = async (_, what) => { HelloAsked++; HelloComes(what); if (HelloOpen is { } open) await open.Task; return HelloProblem; },
     });
 
     // GitHub's machines are slower, and busy with other tests at the same time.
@@ -446,6 +506,111 @@ internal sealed class Rig : IDisposable
             await Task.Delay(10);
             await Task.Run(() => { }); // what was waiting for a thread has had one
             await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    // Set in everything that a test sets going, on whichever thread it runs.
+    private static readonly AsyncLocal<bool> Ours = new(now => { if (Thread.CurrentThread.IsThreadPoolThread) Interlocked.Add(ref _working, now.CurrentValue ? 1 : -1); });
+    private static int _working; // other threads that are busy with it
+    private static int _posted;  // all that the window's thread was ever given to do
+    private static int _others = int.MaxValue; // threads that are always busy with something else, such as the program that runs the tests
+
+    private static int BusyThreads()
+    {
+        ThreadPool.GetMaxThreads(out int all, out _);
+        ThreadPool.GetAvailableThreads(out int free, out _);
+        return all - free;
+    }
+
+    /// <summary>
+    /// Waits until nothing is under way any more: the database has done what it was given, no other thread works on it, and the
+    /// window's thread has nothing to do. That takes as long as it takes, on any PC. Timers don't count; see <see cref="Later"/>.
+    /// </summary>
+    public async Task Quiet()
+    {
+        Stopwatch limit = Stopwatch.StartNew(), still = Stopwatch.StartNew();
+        // More than once, because what is seen here changes one after the other.
+        for (int quiet = 0; quiet < 3;)
+        {
+            Assert.True(limit.ElapsedMilliseconds < 60_000, "It never came to an end.");
+            HoldTimers(); // before each time: on a busy PC, one that goes off every moment would never let this come to an end
+            var (posted, completed, waiting) = (Volatile.Read(ref _posted), ThreadPool.CompletedWorkItemCount, _waiting.Count);
+            Center._database.FlushAsync().Wait();
+            await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            // A thread that's done isn't in _working any more when it hands over what came of it. Until it has, it's one busy thread too many.
+            int working = Volatile.Read(ref _working), others = BusyThreads() - working;
+            // The line with "await" is two of them: what it waits for, and going on after it. Anything more was VoiceDash's.
+            bool nothing = Volatile.Read(ref _working) == working && working == waiting && ThreadPool.PendingWorkItemCount == 0
+                && ThreadPool.CompletedWorkItemCount == completed && Volatile.Read(ref _posted) == posted + 2;
+            if (!nothing) still.Restart();
+            else if (others < _others || still.ElapsedMilliseconds > 5000) _others = others;
+            nothing &= others == _others;
+            quiet = nothing ? quiet + 1 : 0;
+            if (!nothing) Thread.Sleep(1);
+            else if (quiet == 3 && _waiting.TryDequeue(out var next)) { next.Set(); quiet = 0; }
+        }
+    }
+
+    private readonly ConcurrentQueue<ManualResetEventSlim> _waiting = new();
+
+    /// <summary>
+    /// For what VoiceDash has another thread do while it goes on itself, as with Spotify. Which of the two is done first is chance,
+    /// so here it's always VoiceDash: this holds the other thread until <see cref="Quiet"/> finds nothing else under way.
+    /// </summary>
+    public void LetOthersFinish()
+    {
+        if (!Thread.CurrentThread.IsThreadPoolThread) return;
+        var turn = new ManualResetEventSlim();
+        _waiting.Enqueue(turn);
+        turn.Wait();
+    }
+
+    // WPF's timers only know the PC's own clock.
+    private static readonly System.Reflection.FieldInfo Timers = Hidden(typeof(Dispatcher), "_timers"), DueTime = Hidden(typeof(DispatcherTimer), "_dueTimeInTicks");
+    private static System.Reflection.FieldInfo Hidden(Type type, string name) =>
+        type.GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic) ?? throw new MissingFieldException(type.Name, name);
+
+    private readonly Dictionary<DispatcherTimer, (int Never, DateTimeOffset Due)> _held = [];
+
+    /// <summary>Timers that were started go by the made-up clock from here on, however long the PC takes.</summary>
+    private void HoldTimers()
+    {
+        var timers = (List<DispatcherTimer>)Timers.GetValue(Dispatcher.CurrentDispatcher)!;
+        foreach (var stopped in _held.Keys.Except(timers).ToList()) _held.Remove(stopped);
+        foreach (var timer in timers)
+        {
+            if (_held.TryGetValue(timer, out var held) && DueTime.GetValue(timer) is int due && due == held.Never) continue;
+            int never = Environment.TickCount + 100_000_000; // more than a day
+            DueTime.SetValue(timer, never);
+            _held[timer] = (never, Clock.Time + timer.Interval);
+        }
+    }
+
+    private static async Task RingAsync(DispatcherTimer timer)
+    {
+        var rang = new TaskCompletionSource();
+        void Rang(object? sender, EventArgs e) => rang.TrySetResult();
+        timer.Tick += Rang;
+        DueTime.SetValue(timer, Environment.TickCount);
+        var any = new DispatcherTimer { Interval = TimeSpan.FromDays(1) };
+        any.Start(); // makes WPF look again at which one comes next
+        any.Stop();
+        await rang.Task;
+        timer.Tick -= Rang;
+    }
+
+    /// <summary>Time goes by. After that every timer whose time has come goes off once, in their order, as on a PC that was busy meanwhile.</summary>
+    public async Task Later(TimeSpan time)
+    {
+        await Quiet();
+        Clock.Time += time;
+        Clock.Ring();
+        await Quiet();
+        foreach (var (timer, (never, _)) in _held.Where(h => h.Value.Due <= Clock.Time).OrderBy(h => h.Value.Due).ToList())
+        {
+            if (!_held.TryGetValue(timer, out var now) || now.Never != never) continue; // one before it stopped it, or started it again
+            await RingAsync(timer);
+            await Quiet();
         }
     }
 
@@ -493,7 +658,13 @@ internal sealed class Rig : IDisposable
     /// <summary>Everything that would have changed something outside VoiceDash.</summary>
     public IEnumerable<string> Actions => Desktop.Did.Concat(Programs.Did).Concat(Features.Did).Concat(Windows.Did);
 
-    public void Dispose() { Center?.Dispose(); Policies.Source = () => new NoPolicy(); }
+    public void Dispose()
+    {
+        Center?.Dispose();
+        while (_waiting.TryDequeue(out var turn)) turn.Set();
+        foreach (var timer in _held.Keys) DueTime.SetValue(timer, Environment.TickCount + (int)timer.Interval.TotalMilliseconds); // the next test has a clock of its own
+        Policies.Source = () => new NoPolicy();
+    }
 }
 
 /// <summary>git and gh, which aren't on this PC unless a test says what they answer.</summary>

@@ -1,0 +1,577 @@
+# Not for VoiceDash
+says it's going to rain
+says yes
+says no
+
+# The name on its own
+says Dwayne
+    now: AskingClaude, microphone on: Go ahead, I'm listening (Say it, then pause), in the box: Dwayne, …
+says open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Voice command; parser: Launch
+
+# The name on its own, and then nothing
+says Dwayne
+    now: AskingClaude, microphone on: Go ahead, I'm listening (Say it, then pause), in the box: Dwayne, …
+waits 9
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says open notepad
+
+# Hey Claude on its own
+says Hey Claude
+    now: AskingClaude, microphone on: Listening for your question (Say it, then pause), in the box: Hey Claude, …
+says why is the sky blue
+    on screen, heard: You: Hey Claude, why is the sky blue
+    asks Claude: why is the sky blue
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Voice command; Claude: answered (LocalOff)
+
+# A follow-up
+given the voice = speaks at once
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says what's the weather in Paris
+    on screen, heard: You: what's the weather in Paris
+    answers: It's sunny.
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Weather
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+
+# A follow-up that needs the name
+given the voice = speaks at once
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says open notepad
+    on screen only: Say “Dwayne” first for that.
+says close paint
+says Dwayne, open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Launch
+
+# That's all
+given the voice = speaks at once
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says that's all
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says what's the date
+
+# Nothing follows
+given the voice = speaks at once
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+waits 5
+    now: FollowUp, microphone on: Anything else? 3 (Ask a follow-up without the wake word, or say “stop”)
+waits 10
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says what's the date
+
+# No follow-up while there's a call
+given the voice = speaks at once
+given a call = true
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says what's the date
+
+# Follow-ups are turned off
+given the voice = speaks at once
+given FollowUp = false
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says what's the date
+
+# Typing ends the time for a follow-up
+given the voice = speaks at once
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+types what's the date
+    on screen: You: what's the date
+    answers: Today is Sunday, December 27, 2026.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Date
+says what time is it
+
+# The hotkey
+presses the hotkey
+    now: PushToTalk, microphone on: Listening… say a command (No wake word needed for the next few seconds)
+says open notepad
+    on screen, heard: You: open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Voice command; parser: Launch
+
+# The hotkey, and then nothing
+presses the hotkey
+    now: PushToTalk, microphone on: Listening… say a command (No wake word needed for the next few seconds)
+waits 8
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says open notepad
+
+# The hotkey interrupts the voice
+given the voice = speaks at once
+types what time is it
+    on screen: You: what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Time
+presses the hotkey
+    now: PushToTalk, microphone on: Listening… say a command (No wake word needed for the next few seconds)
+says open notepad
+    on screen, heard: You: open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Launch
+
+# The microphone button
+presses the microphone button
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+says Dwayne, open notepad
+types open paint
+    on screen: You: open paint
+    does: launch Paint
+    answers: Opening Paint.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+presses the microphone button
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says Dwayne, open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: Launch
+
+# The microphone goes off while a question is open
+types start a timer
+    on screen: You: start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+presses the microphone button
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+types ten minutes
+    on screen: You: ten minutes
+    asks Claude: ten minutes
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+
+# Speaking
+given the voice = speaks at once
+types what time is it
+    on screen: You: what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Time
+says Dwayne, open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: Launch
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says Dwayne, open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Launch
+
+# Stop while it speaks
+given the voice = speaks at once
+types what time is it
+    on screen: You: what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Time
+presses Stop
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+presses the microphone button
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+
+# Answers aren't spoken
+given SpeakReplies = false
+types what time is it
+    on screen: You: what time is it
+    on screen only: It's 2:30 PM.
+    not aloud, the voice is off: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Time
+types start a timer
+    on screen: You: start a timer
+    on screen only: For how long?
+    not aloud, the voice is off: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Timer
+types ten minutes
+    on screen: You: ten minutes
+    on screen only: Timer set for 10 minutes.
+    not aloud, the voice is off: Timer set for 10 minutes.
+    history: Typed answer
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen only: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    not aloud, the voice is off: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Approved
+    does: press enter
+    on screen only: Pressed Enter.
+    not aloud, the voice is off: Pressed Enter.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click: Approved; parser: PressKey
+types hey claude, why is the sky blue
+    on screen: You: hey claude, why is the sky blue
+    asks Claude: why is the sky blue
+    not aloud, the voice is off: Sure.
+    on screen only: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+
+# Without the wake word
+given WakeWordEnabled = false
+says Dwayne, open notepad
+presses the hotkey
+    now: PushToTalk, microphone on: Listening… say a command (No wake word needed for the next few seconds)
+says open notepad
+    on screen, heard: You: open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone off: Waiting for the hotkey (Or press Ctrl + Alt + Space and talk)
+    history: Voice command; parser: Launch
+
+# Claude's answer, and a question about it
+given the voice = speaks at once
+says Hey Claude, why is the sky blue
+    on screen, heard: You: Hey Claude, why is the sky blue
+    asks Claude: why is the sky blue
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; Claude: answered (LocalOff)
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says and at night
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+
+# Words while they're being said
+given words show while they're said = true
+begins to say Dwayne, open note
+waits 1
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), in the box: Dwayne, open note…
+says Dwayne, open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Voice command; parser: Launch
+begins to say it is raining
+waits 1
+says it is raining outside
+
+# The name, and then words while they're being said
+given words show while they're said = true
+says Dwayne
+    now: AskingClaude, microphone on: Go ahead, I'm listening (Say it, then pause), in the box: Dwayne, …
+begins to say open note
+waits 1
+    now: AskingClaude, microphone on: Go ahead, I'm listening (Say it, then pause), in the box: Dwayne, open note…
+waits 9
+says open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Voice command; parser: Launch
+
+# An answer while it's being said
+given words show while they're said = true
+given the voice = speaks at once
+says Dwayne, start a timer
+    on screen, heard: You: Dwayne, start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Timer
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+begins to say ten min
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed), in the box: …
+waits 1
+    now: FollowUp, microphone on: I'm listening for your answer. 9 (No wake word needed), in the box: ten min…
+begins to say ten minutes
+    now: FollowUp, microphone on: I'm listening for your answer. 9 (No wake word needed), in the box: …
+waits 1
+    now: FollowUp, microphone on: I'm listening for your answer. 8 (No wake word needed), in the box: ten minutes…
+says ten minutes
+    on screen, heard: You: ten minutes
+    answers: Timer set for 10 minutes.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice answer
+
+# The microphone is unplugged
+given microphone = none
+presses the hotkey
+    now: PushToTalk, microphone on: Listening… say a command (No wake word needed for the next few seconds)
+types open paint
+    on screen: You: open paint
+    does: launch Paint
+    answers: Opening Paint.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+given microphone = Headset
+    on screen only: The microphone is “Headset” now.
+says Dwayne, open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Voice command; parser: Launch
+
+# The microphone is unplugged while a question is open
+given the voice = speaks at once
+says Dwayne, start a timer
+    on screen, heard: You: Dwayne, start a timer
+    answers: For how long?
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Timer
+hears it out
+    now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
+given microphone = none
+    on screen only: The microphone stopped working. Check that it's plugged in. I'll notice when it works, and you can type meanwhile.
+    now: Unavailable, microphone on: Microphone unavailable (Type commands instead)
+types ten minutes
+    on screen: You: ten minutes
+    answers: Timer set for 10 minutes.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed answer
+
+# A sample of the voice
+given the voice = speaks at once
+clicks Test voice
+    aloud: Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says open notepad
+
+# Interrupted by its name
+given the voice = speaks at once
+types what time is it
+    on screen: You: what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Time
+says Dwayne
+    now: AskingClaude, microphone on: Go ahead, I'm listening (Say it, then pause), in the box: Dwayne, …
+says open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Launch
+
+# Stop between hearing and doing
+presses the hotkey
+    now: PushToTalk, microphone on: Listening… say a command (No wake word needed for the next few seconds)
+presses Stop
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+says open notepad
+
+# The microphone button after Stop
+presses Stop
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+presses the microphone button
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says Dwayne, open notepad
+    on screen, heard: You: Dwayne, open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: Launch
+
+# The hotkey while the microphone is off
+presses the microphone button
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+presses the hotkey
+    now: PushToTalk, microphone on: Listening… say a command (No wake word needed for the next few seconds)
+says open notepad
+    on screen, heard: You: open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Voice command; parser: Launch
+
+# Closing an app needs no name for the answer
+given running = Notepad
+given the voice = speaks at once
+says Dwayne, close notepad
+    on screen, heard: You: Dwayne, close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
+    history: Voice command; parser: Close
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+says it's going to rain
+    on screen, heard: You: it's going to rain
+    the card says: Skipped
+    asks Claude: it's going to rain
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; CloseApp by yes or no: Skipped; Claude: answered (LocalOff)
+says no
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+
+# Choosing a voice
+given the voice = speaks at once
+chooses the voice Test voice
+    saves the setting Voice = "Test voice"
+clicks Test voice
+    aloud: Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+given Rate = 2
+    sets the voice: Test voice, speed 2, volume 100
+given Volume = 40
+    sets the voice: Test voice, speed 2, volume 40
+given Pronunciations = Siobhan = Shi vawn
+    sets the voice: Test voice, speed 2, volume 40, “Siobhan” as “Shi vawn”
+given the voice = is being downloaded
+clicks Test voice
+    on screen only: Getting that voice ready. The sample plays as soon as it's downloaded.
+given the voice = is there
+    aloud: Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+
+# Without a voice
+given SpeakReplies = false
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    on screen only: It's 2:30 PM.
+    not aloud, the voice is off: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: Time
+says Dwayne, remind me to call Sam
+    on screen, heard: You: Dwayne, remind me to call Sam
+    on screen only: When should I remind you?
+    not aloud, the voice is off: When should I remind you?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: Reminder
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen only: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    not aloud, the voice is off: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+clicks Test voice
+    not aloud, the voice is off: Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?
+given SpeakReplies = true
+    sets the voice: the first one, speed 0, volume 100
+types what time is it
+    on screen: You: what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Time
+
+# Only its name
+types Dwayne
+    answers: I didn't catch a command there.
+says Dwayne
+    now: AskingClaude, microphone on: Go ahead, I'm listening (Say it, then pause), in the box: Dwayne, …
+waits 20
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+types Dwayne, please
+    answers: I didn't catch a command there.

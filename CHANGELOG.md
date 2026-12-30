@@ -67,6 +67,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
   that are being prepared. Words on screen that haven't been sent yet are dropped too. Much of this used to go on. A headset
   that was unplugged just before no longer gets in its way. Timers, reminders and Claude Code windows that are already open
   stay.
+- After a stop, or when a site takes too long, VoiceDash no longer connects to that site after all. It asked for nothing there,
+  but the connection stayed open for a while.
 - When your headset or speakers go away in the middle of an answer, VoiceDash notices at once. It used to think that it was
   still speaking, and heard nothing until you pressed Emergency stop or the hotkey. With nothing to play sound on it says so
   once, and speaks again when there is.
