@@ -434,9 +434,27 @@ public sealed class Memory(Database db, MemoryFolder folder)
         "i me my mine we us our you your he she it its they them their this that these those what which who whom whose when where why how much many tell know remember say said note notes please there here not no yes " +
         "s t re ve ll d m don doesn didn isn wasn whats wheres whens hows again also just any some get got").Split(' ')];
 
-    /// <summary>The words of a question that say what it's about, without endings.</summary>
+    /// <summary>The words of a question that say what it's about, without accents.</summary>
     public static IReadOnlyList<string> Words(string text) =>
-        [.. TextNormalizer.Normalize(text).Split(' ', StringSplitOptions.RemoveEmptyEntries).SelectMany(w => w.Split('\'', '’', '-')).Where(w => w.Length > 1 && !Small.Contains(w) || w.Length == 1 && char.IsDigit(w[0])).Distinct()];
+        [.. TextNormalizer.Normalize(WithoutAccents(text)).Split(' ', StringSplitOptions.RemoveEmptyEntries).SelectMany(w => w.Split('\'', '’', '-')).Where(w => w.Length > 1 && !Small.Contains(w) || w.Length == 1 && char.IsDigit(w[0])).Distinct()];
+
+    /// <summary>
+    /// "Müller" is "Muller", as in the index. Only Latin letters lose their accents: elsewhere a mark makes another letter,
+    /// and the index keeps it.
+    /// </summary>
+    private static string WithoutAccents(string text)
+    {
+        if (Ascii.IsValid(text)) return text;
+        var plain = new StringBuilder(text.Length);
+        bool latin = false;
+        foreach (var c in string.Concat(text.EnumerateRunes()).Normalize(NormalizationForm.FormD)) // Normalize alone stumbles over half a character
+        {
+            bool mark = CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark;
+            if (!mark) latin = char.IsAsciiLetter(c);
+            if (!mark || !latin) plain.Append(c);
+        }
+        return plain.ToString().Normalize(NormalizationForm.FormC);
+    }
 
     private static string Stem(string w)
     {

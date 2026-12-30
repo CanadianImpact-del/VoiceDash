@@ -237,6 +237,28 @@ public sealed class MemorySearchTests : IDisposable
         Assert.Contains("March 3", await Find("sister"));
     }
 
+    [Theory]
+    [InlineData("I like Dr. Müller", "muller"), InlineData("I like Dr. Muller", "müller"), InlineData("I like Dr. Mu\u0308ller", "muller")]
+    [InlineData("We met Beyoncé", "beyonce"), InlineData("A bowl of phở", "pho")]
+    public async Task Accents_make_no_difference(string note, string about)
+    {
+        Save(note);
+        Assert.Equal(note, await Find(about));
+        Assert.Equal(note, await Used($"what about my {about}"));
+    }
+
+    [Theory]
+    [InlineData("мой", "мои"), InlineData("がく", "かく")] // these are other letters, not accents
+    public async Task Other_scripts_keep_their_marks(string word, string another)
+    {
+        Save(word);
+        Assert.Equal(word, await Find(word));
+        Assert.Equal("", await Find(another));
+    }
+
+    [Fact]
+    public void Half_a_character_is_no_problem() => Assert.Equal(["cafe"], Memory.Words("\ud83d café"));
+
     [Fact]
     public async Task A_question_only_gets_the_owners_words_that_fit_it()
     {
