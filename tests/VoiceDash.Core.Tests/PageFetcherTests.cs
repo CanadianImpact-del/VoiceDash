@@ -125,6 +125,18 @@ public class PageFetcherTests
         }
     }
 
+    /// <summary>A connection that's gone a while before the request hears of the stop.</summary>
+    private sealed class GoneFirst(Socket socket) : NetworkStream(socket, ownsSocket: true)
+    {
+        private int _closed;
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (Interlocked.Increment(ref _closed) == 1) Thread.Sleep(200);
+        }
+    }
+
     /// <summary>Whoever asked for the page wants it to stop. The connection is made in any case here: it can be there at the very same moment.</summary>
     [Theory]
     [InlineData("looks up the name")]
@@ -145,11 +157,29 @@ public class PageFetcherTests
                 var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
                 await socket.ConnectAsync(IPAddress.Loopback, server.Port, CancellationToken.None);
                 Now("connects");
-                return new NetworkStream(socket, ownsSocket: true);
+                return new GoneFirst(socket);
             });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pages.ReadAsync(new Uri("http://a.test/"), [], stop.Token).WaitAsync(TimeSpan.FromSeconds(20)));
         await server.HungUp.Task.WaitAsync(TimeSpan.FromSeconds(20));
         Assert.Equal(does == "looks up the name", stopped); // it doesn't even begin to connect after that
+    }
+
+    [Fact]
+    public async Task Hangs_up_on_a_site_that_connects_too_late()
+    {
+        var tooLate = new TaskCompletionSource();
+        using var server = new Server(_ => NeverEnds);
+        using var pages = new PageFetcher((_, _) => Task.FromResult<IPAddress[]>([IPAddress.Parse("93.184.216.34")]), async (_, _) =>
+        {
+            await tooLate.Task;
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(IPAddress.Loopback, server.Port, CancellationToken.None);
+            return new NetworkStream(socket, ownsSocket: true);
+        })
+        { LongestWait = TimeSpan.FromMilliseconds(300) };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pages.ReadAsync(new Uri("http://a.test/"), [], default).WaitAsync(TimeSpan.FromSeconds(20)));
+        tooLate.SetResult();
+        await server.HungUp.Task.WaitAsync(TimeSpan.FromSeconds(20));
     }
 
     [Fact]

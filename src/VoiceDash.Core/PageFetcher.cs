@@ -76,6 +76,9 @@ public sealed class PageFetcher : IDisposable
     /// <summary>For one page, from the first request to the last byte. Without it, a server that sends a little now and then never lets go.</summary>
     public TimeSpan Longest { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Until a site begins to answer.</summary>
+    public TimeSpan LongestWait { init => _http.Timeout = value; }
+
     /// <param name="blocked">Sites that must not be read, also not after a redirect.</param>
     public Task<FetchedPage> ReadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct) => Task.Run(async () =>
     {
@@ -93,7 +96,14 @@ public sealed class PageFetcher : IDisposable
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(Longest);
-        var ct = limit.Token;
+        try { return await FollowAsync(address, blocked, limit.Token); }
+        // A stop closes the connection. The request may notice that before it hears of the stop.
+        catch (Exception ex) when (limit.IsCancellationRequested && ex is not OperationCanceledException) { throw new OperationCanceledException(ex.Message, ex, limit.Token); }
+        finally { limit.Cancel(); } // whatever is still going on for it, such as a site that only now lets itself be reached
+    }
+
+    private async Task<(Uri Address, string Body, string Type)> FollowAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct)
+    {
         for (int i = 0; i <= MaxRedirects; i++)
         {
             if (address.Scheme is not ("http" or "https")) throw new PageRefusedException("That page sent me to an address I can't read.");
