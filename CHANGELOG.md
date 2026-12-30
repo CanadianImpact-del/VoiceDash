@@ -75,6 +75,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
   The sign used to stay on, and the screen said "Listening" again after the next answer.
 - The screen no longer says "Listening" while an answer from Claude is still being read out, or after a typed question while
   the microphone is muted. The MIC ON sign was right.
+- The microphone button also changes when you mute from the tray menu or unmute with the hotkey. Resume is only there when it
+  can turn the microphone back on.
 - A natural voice no longer stays one sentence behind after it was stopped at an unlucky moment.
 - When something unexpected goes wrong with a phrase, VoiceDash says so instead of staying silent.
 - Text that takes too long to check for passwords and keys isn't sent or written down.

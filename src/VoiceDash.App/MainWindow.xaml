@@ -200,8 +200,8 @@
                                         <TextBlock Text="Emergency stop" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Grid.Column="2" Click="Resume_Click" Content="Resume" AutomationProperties.Name="Resume listening" MinHeight="52" Margin="10,0,0,0" ToolTip="Turn the microphone back on"
-                                        Visibility="{Binding IsMutedState, Converter={StaticResource BoolToVis}}"/>
+                                <Button x:Name="ResumeButton" Grid.Column="2" Click="Resume_Click" Content="Resume" AutomationProperties.Name="Resume listening" MinHeight="52" Margin="10,0,0,0" ToolTip="Turn the microphone back on"
+                                        Visibility="{Binding Muted, Converter={StaticResource BoolToVis}}"/>
                             </Grid>
 
                             <!-- What it's doing -->

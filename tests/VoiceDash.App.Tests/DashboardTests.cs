@@ -91,6 +91,35 @@ public class DashboardTests
         finally { window.Close(); }
     }, rig => rig.Settings.FullScreen = false);
 
+    /// <summary>Also when it was muted from the tray menu, or unmuted with the hotkey. Resume is only there when it can do something.</summary>
+    [Fact]
+    public void The_window_says_whether_the_microphone_is_off() => Rig.Run(async rig =>
+    {
+        var window = new MainWindow(rig.Center, rig.Settings, () => throw new InvalidOperationException()) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -6000, Top = 0 };
+        try
+        {
+            window.Show();
+            async Task Shows(string button, bool resume)
+            {
+                await rig.Idle();
+                Assert.Equal((button, resume, resume), (System.Windows.Automation.AutomationProperties.GetName(window.MuteButton), window.ResumeButton.IsVisible, window.MicIcon.Opacity < 1));
+            }
+            await Shows("Mute microphone", resume: false);
+            rig.Center.ToggleMute();
+            await Shows("Unmute microphone", resume: true);
+            rig.Center.PushToTalk();
+            await Shows("Mute microphone", resume: false);
+            rig.Center.EmergencyStop();
+            await Shows("Unmute microphone", resume: true);
+            window.ResumeButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Shows("Mute microphone", resume: false);
+            rig.Mic.Plug(null); // unplugged: nothing here can turn it on
+            await Shows("Mute microphone", resume: false);
+            Shoot(window, "no-microphone");
+        }
+        finally { window.Close(); }
+    }, rig => rig.Settings.FullScreen = false);
+
     private static IEnumerable<System.Windows.Controls.Button> Buttons(DependencyObject from)
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)
