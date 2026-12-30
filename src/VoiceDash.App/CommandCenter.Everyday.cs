@@ -4,7 +4,7 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
-// Follow-ups without the wake word, questions VoiceDash asks, timers and reminders, and the PC's own controls.
+// Follow-ups without the wake word, timers and reminders, and the PC's own controls.
 public sealed partial class CommandCenter
 {
     // ---------- a follow-up without the wake word ----------
@@ -51,12 +51,12 @@ public sealed partial class CommandCenter
         if (State == MicState.Thinking) return; // more of the answer is coming
         bool answer = _answering && _spoke;
         _answering = _spoke = false;
-        if (!answer && _question is not { Heard: false }) return;
-        if (!NoticeAccepted || !MicWorks || _muted || _gate.Pending is not null || Desktop.Gate.Pending || InWindow || _pushToTalk) return;
-        if (_question is null && !FollowUpOn) return;
+        if (!answer && _questions.Open is not { Heard: false }) return;
+        if (!NoticeAccepted || !MicWorks || _muted || _questions.AwaitingYesNo || _questions.AwaitingClick || InWindow || _pushToTalk) return;
+        if (_questions.Open is null && !FollowUpOn) return;
         if (_services.Windows.MicUsedByOtherApp) return; // a call or a recording: whatever is said is for that
-        if (_question is { } q) q.Heard = true;
-        _followEnds = Now + (_question is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds)));
+        if (_questions.Open is { } question) question.Heard = true;
+        _followEnds = Now + (_questions.Open is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds)));
         _toldName = false;
         FollowUpOpen = true;
         FollowUpTick();
@@ -69,16 +69,17 @@ public sealed partial class CommandCenter
         var left = _followEnds - Now;
         if (left <= TimeSpan.Zero && _listener?.InSpeech != true && _deciding == 0) { EndFollowUp(); return; } // someone still talking may finish
         FollowUpSeconds = (int)Math.Ceiling(Math.Max(0, left.TotalSeconds));
-        FollowUpShare = Math.Clamp(left / (_question is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds))), 0, 1);
+        FollowUpShare = Math.Clamp(left / (_questions.Open is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds))), 0, 1);
     }
 
-    private void EndFollowUp()
+    /// <param name="keepQuestion">What was asked still stands. Otherwise nobody answered it in time.</param>
+    private void EndFollowUp(bool keepQuestion = false)
     {
         _followTimer.Stop();
         if (!FollowUpOpen) return;
         FollowUpOpen = false;
         if (State == MicState.FollowUp) State = Resting;
-        if (_question is { Heard: true } unanswered) DropQuestion(unanswered);
+        if (!keepQuestion && _questions.Open is { Heard: true }) _questions.Drop();
     }
 
     /// <summary>VoiceDash begins to speak. A question that wasn't answered yet gets its time again afterwards.</summary>
@@ -86,80 +87,22 @@ public sealed partial class CommandCenter
     {
         if (_answering) _spoke = true;
         if (!FollowUpOpen) return;
-        if (_question is { } q) q.Heard = false;
+        if (_questions.Open is { } question) question.Heard = false;
         EndFollowUp();
     }
 
     /// <summary>A phrase in the window that isn't carried out. What was said isn't written down.</summary>
     private void NotAFollowUp(FollowUpKind kind)
     {
-        if (kind == FollowUpKind.Close) { DropQuestion(_question); EndFollowUp(); }
+        if (kind == FollowUpKind.Close) { _questions.Drop(); EndFollowUp(); }
         else if (kind == FollowUpKind.NeedsName && !_toldName)
         {
             _toldName = true;
-            Log.Add(new LogEntry(Who.VoiceDash, $"Say “{Capitalize(_settings.WakeWord)}” first for that.", spoken: false));
+            Show($"Say “{Capitalize(_settings.WakeWord)}” first for that.");
         }
     }
 
-    // ---------- questions VoiceDash asks ----------
-
-    /// <summary>A question whose answer is taken without the wake word. An answer means only that: it approves nothing.</summary>
-    /// <param name="Understand">What to do with an answer, or null when the words aren't one.</param>
-    private sealed record OpenQuestion(Func<string, Action?> Understand, LogEntry Card)
-    {
-        /// <summary>The time for a spoken answer has begun.</summary>
-        public bool Heard { get; set; }
-        public Action? GivenUp { get; init; }
-    }
-
-    private OpenQuestion? _question;
-
-    /// <param name="buttons">Shows Yes and No, for a question that needs no more than that.</param>
-    private void Ask(string question, Func<string, Action?> understand, bool speak = true, bool buttons = false, Action? givenUp = null)
-    {
-        DropQuestion(_question);
-        var card = new LogEntry(Who.VoiceDash, question, speak && _settings.SpeakReplies) { AwaitingAnswer = buttons };
-        _question = new OpenQuestion(understand, card) { GivenUp = givenUp };
-        Log.Add(card);
-        if (speak) _speaker.Say(question);
-        ResetStateSoon();
-    }
-
-    private void DropQuestion(OpenQuestion? question)
-    {
-        if (question is null || !ReferenceEquals(_question, question)) return;
-        _question = null;
-        question.Card.AwaitingAnswer = false;
-        question.GivenUp?.Invoke();
-    }
-
-    private Action? AnswerTo(string text) => _question?.Understand(_parser.WithoutWakeWord(text));
-
-    /// <summary>True when the words were the answer to the open question, and are dealt with.</summary>
-    private bool TryAnswer(string text, bool fromVoice)
-    {
-        if (_question is not { } question) return false;
-        if (AnswerTo(text) is not { } act)
-        {
-            if (FollowUp.IsDone(_parser.WithoutWakeWord(text)))
-            {
-                Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
-                // "Stop" ends the whole skill that asked; "that's all" only leaves this question open.
-                if (!TextNormalizer.Normalize(text).Contains("stop") || !StopSkill()) Reply("Okay.");
-                DropQuestion(question);
-                return true;
-            }
-            DropQuestion(question); // something else was said, so the question no longer stands
-            return false;
-        }
-        _question = null;
-        question.Card.AwaitingAnswer = false;
-        Log.Add(new LogEntry(Who.You, text.Trim(), spoken: fromVoice));
-        _event = _history.Event(fromVoice ? CommandSource.Voice : CommandSource.Typed, "answer");
-        act();
-        return true;
-    }
-
+    /// <summary>For a question that's answered with yes or no, in whichever words. Anything else is no answer.</summary>
     private Func<string, Action?> YesNo(Action yes, Action? no = null) => text => _parser.Parse(text).Kind switch
     {
         CommandKind.Confirm => yes,
@@ -175,7 +118,7 @@ public sealed partial class CommandCenter
     public IReadOnlyList<Alarm> PendingAlarms => _alarms.All;
 
     /// <summary>Something to show even when the window is hidden: a title and a text.</summary>
-    public event Action<string, string>? NotificationRequested;
+    public event Action<string, string>? NotificationRequested { add => _speaking.Notified += value; remove => _speaking.Notified -= value; }
 
     private async Task StartClockAsync()
     {
@@ -201,30 +144,12 @@ public sealed partial class CommandCenter
         {
             var done = late ? $"Your {alarm.TimerName} went off at {due}." : $"Your {alarm.TimerName} is done.";
             _services.Windows.Chime();
-            Notify("Timer", done, speak: true);
+            _speaking.Announce("Timer", done, speak: true);
             return;
         }
         var text = late ? $"You had a reminder for {due}: {alarm.Text}." : $"Here's your reminder: {alarm.Text}.";
         // On the lock screen anyone could hear or read it.
-        const string hidden = "You have a reminder.";
-        bool quiet = _services.Windows.DoNotDisturb;
-        Log.Add(new LogEntry(Who.VoiceDash, text, spoken: !quiet && _settings.SpeakReplies));
-        NotificationRequested?.Invoke("Reminder", locked ? hidden : text);
-        if (!quiet) SayUnasked(locked ? hidden : text);
-    }
-
-    /// <summary>Shows, and maybe says, something the user didn't just ask for.</summary>
-    private void Notify(string title, string text, bool speak)
-    {
-        Log.Add(new LogEntry(Who.VoiceDash, text, speak && _settings.SpeakReplies));
-        NotificationRequested?.Invoke(title, text);
-        if (speak) SayUnasked(text);
-    }
-
-    private void SayUnasked(string text)
-    {
-        if (!_speaker.IsSpeaking) _answering = false; // after this, nobody is expected to say anything
-        _speaker.Say(text);
+        _speaking.Announce("Reminder", text, speak: !_services.Windows.DoNotDisturb, forAnyone: locked ? "You have a reminder." : null);
     }
 
     private void TimerCommand(VoiceCommand c)
@@ -232,7 +157,7 @@ public sealed partial class CommandCenter
         switch (c.Target)
         {
             case "start" when c.Text is null:
-                Ask("For how long?", text => SpokenTime.Duration(Spare(text)) is { } length ? () => StartTimer(length, c.Detail) : null);
+                _questions.Ask("For how long?", text => SpokenTime.Duration(Spare(text)) is { } length ? () => StartTimer(length, c.Detail) : null);
                 break;
             case "start": StartTimer(TimeSpan.FromSeconds(long.Parse(c.Text!, System.Globalization.CultureInfo.InvariantCulture)), c.Detail); break;
             case "left": Reply(TimeLeft(c.Text)); break;
@@ -269,7 +194,7 @@ public sealed partial class CommandCenter
         if (found.Count == 0) { Reply(name is null ? $"There's no {word} to cancel." : $"I don't have a {word} like that."); return; }
         if (found.Count > 1 && !all)
         {
-            Ask($"Which one: {JoinOr(found.Select(Describe))}?", text =>
+            _questions.Ask($"Which one: {JoinOr(found.Select(Describe))}?", text =>
             {
                 var said = TextNormalizer.Normalize(text);
                 if (said is "all" or "all of them" or "both" or "every one") return () => { _alarms.Remove(found); Reply($"Cancelled {found.Count} {word}s."); };
@@ -292,7 +217,7 @@ public sealed partial class CommandCenter
                 var all = _alarms.Of(AlarmKind.Reminder);
                 Reply(all.Count == 0 ? "You have no reminders." : (all.Count == 1 ? "You have one reminder: " : $"You have {all.Count} reminders: ") +
                     string.Join("; ", all.Take(5).Select(a => $"{SpokenTime.Say(a.Due, Now, _services.Clock.LocalTimeZone)}, {a.Text}")) + (all.Count > 5 ? "; and more on screen." : "."));
-                foreach (var more in all.Skip(5)) Log.Add(new LogEntry(Who.VoiceDash, $"{SpokenTime.Say(more.Due, Now, _services.Clock.LocalTimeZone)}: {more.Text}", spoken: false));
+                foreach (var more in all.Skip(5)) Show($"{SpokenTime.Say(more.Due, Now, _services.Clock.LocalTimeZone)}: {more.Text}");
                 break;
             case "add": Remind(c.Detail, c.Text); break;
             default: Cancel(AlarmKind.Reminder, c.Target == "cancel all", c.Text); break;
@@ -304,12 +229,12 @@ public sealed partial class CommandCenter
         var zone = _services.Clock.LocalTimeZone;
         if (what is null)
         {
-            Ask("What should I remind you about?", text => text.Trim().Length > 1 ? () => Remind(when, System.Text.RegularExpressions.Regex.Replace(text.Trim().TrimEnd('.'), "^(?:to|about) ", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) : null);
+            _questions.Ask("What should I remind you about?", text => text.Trim().Length > 1 ? () => Remind(when, System.Text.RegularExpressions.Regex.Replace(text.Trim().TrimEnd('.'), "^(?:to|about) ", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) : null);
             return;
         }
         if (when is null)
         {
-            Ask("When should I remind you?", text => Time(text) is null ? null : () => Remind(Time(text), what));
+            _questions.Ask("When should I remind you?", text => Time(text) is null ? null : () => Remind(Time(text), what));
             return;
         }
         if (SpokenTime.Moment(when, Now, zone) is not { } at)
@@ -319,7 +244,7 @@ public sealed partial class CommandCenter
         }
         if (at.Unclear)
         {
-            Ask($"{SpokenTime.Say(at.At, Now, zone)}, or {SpokenTime.Say(at.Other!.Value, Now, zone)}? Morning or evening?", text => TextNormalizer.Normalize(text) switch
+            _questions.Ask($"{SpokenTime.Say(at.At, Now, zone)}, or {SpokenTime.Say(at.Other!.Value, Now, zone)}? Morning or evening?", text => TextNormalizer.Normalize(text) switch
             {
                 var s when System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(?:morning|a ?m)\b") => () => Set(at.At),
                 var s when System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(?:evening|night|tonight|afternoon|p ?m)\b") => () => Set(at.Other!.Value),
@@ -435,11 +360,11 @@ public sealed partial class CommandCenter
         var level = _services.Windows.MicLevel();
         var why = level is { Muted: true } ? "Windows has your microphone muted." : level is { Percent: < QuietMicrophone.LowInput } low
             ? $"Windows has your microphone turned down to {low.Percent} percent." : "Your microphone is very quiet, so I may miss words.";
-        Ask(why + " Open the Windows sound settings?", YesNo(() =>
+        var asked = _questions.Ask(why + " Open the Windows sound settings?", YesNo(() =>
         {
             try { Processes.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })?.Dispose(); }
             catch (Exception ex) { AppPaths.LogError("Opening the sound settings", ex); Reply("I couldn't open them."); }
         }), speak: false, buttons: true);
-        if (_question is { } q) q.Heard = true; // answered with a click or by name; nothing listens for it
+        asked.Heard = true; // answered with a click or by name; nothing listens for it
     }
 }

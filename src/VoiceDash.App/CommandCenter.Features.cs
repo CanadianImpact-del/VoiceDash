@@ -4,7 +4,7 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
-/// <summary>The features that live in classes of their own, and all that they can ask for.</summary>
+/// <summary>The features that live in classes of their own, and what they can ask for besides the parts they get.</summary>
 public sealed partial class CommandCenter
 {
     private readonly Websites _websites;
@@ -22,13 +22,10 @@ public sealed partial class CommandCenter
         public bool ClaudeCodeAllowed => Rules.Claude && center.ViaClaudeCode;
         public Asker By(CommandSource source) => CommandCenter.By(source);
         public CancellationToken Stop => center._stop.Token;
-        public void Reply(string text) => center.Reply(text);
-        public Task<bool> ApproveAsync(PolicyAction action, string what) => center.ApproveAsync(action, what);
         public void Handled(string by, params IEnumerable<string> sent) => center.Handled(by, sent);
         public void RunningChanged() => center.Raise(nameof(RunningNow));
         public ISkillTalk BeginClaude(bool longReply) => center.BeginClaude(longReply);
         public Task AskClaudeAsync(string question, string said) => center.AskClaudeAsync(question, said: said);
-        public History History => center._history;
         public void Quit() => center.ExitRequested?.Invoke();
     }
 }

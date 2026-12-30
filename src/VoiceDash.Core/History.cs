@@ -50,6 +50,9 @@ public sealed class History
 
     private void Write(Action<Microsoft.Data.Sqlite.SqliteConnection> work) => _db.Write(work);
 
+    /// <summary>The number of the last <see cref="Event"/>: what's being dealt with now.</summary>
+    public long Current { get; private set; }
+
     /// <summary>One thing the user said or typed, or VoiceDash started. The number ties the other lines to it.</summary>
     public long Event(CommandSource source, string kind)
     {
@@ -57,7 +60,7 @@ public sealed class History
         var id = Interlocked.Increment(ref _lastId);
         var at = DateTimeOffset.Now;
         Write(db => Insert(db, "event", ("id", id), ("at", Time(at)), ("source", source.ToString()), ("kind", Word(kind))));
-        return id;
+        return Current = id;
     }
 
     private long _lastId = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000; // rises from one run to the next

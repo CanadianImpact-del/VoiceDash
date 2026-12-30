@@ -137,7 +137,7 @@ public sealed partial class CommandCenter
         var card = $"Forget this for good?\n\n{string.Join('\n', plan.Notes.Select(n => $"{n.At.ToLocalTime():d MMM yyyy}  {n.Said}"))}" +
             (plan.Changes.Count > 0 ? "\n\nAnd where it's mentioned:\n" + string.Join("\n", plan.Changes.Select(c => c.Diff)) : "") +
             (plan.AlsoIn.Count > 0 ? $"\n\nWhat you wrote yourself stays: {string.Join(", ", plan.AlsoIn)}" : "");
-        if (!await ApproveAsync(PolicyAction.ChangeMemory, card, "Okay, I kept it.")) return false;
+        if (!await _questions.ApproveAsync(PolicyAction.ChangeMemory, card, "Okay, I kept it.")) return false;
         var problems = await Task.Run(() => folder.Forget(plan));
         if (_lastSaved is { } last && plan.Notes.Any(n => n.Id == last.Id)) _lastSaved = null;
         await _memory.SyncAsync();
@@ -191,7 +191,7 @@ public sealed partial class CommandCenter
             if (State == MicState.Thinking) State = Resting;
         }
         if (changes.Count == 0) { Reply("Your notes are tidy already."); return true; }
-        if (!await ApproveAsync(PolicyAction.ChangeMemory, $"Tidy your notes like this? {(useLocal ? "The local model" : "Claude")} sorted them; the words are yours.\n\n{string.Join("\n\n", changes.Select(c => c.Diff))}", "Okay, I left them as they are.")) return false;
+        if (!await _questions.ApproveAsync(PolicyAction.ChangeMemory, $"Tidy your notes like this? {(useLocal ? "The local model" : "Claude")} sorted them; the words are yours.\n\n{string.Join("\n\n", changes.Select(c => c.Diff))}", "Okay, I left them as they are.")) return false;
         var problems = new List<string>();
         await Task.Run(() => { foreach (var change in changes) try { folder.Apply(change); } catch (MemoryException ex) { problems.Add(ex.Message); } });
         Reply(problems.Count == 0 ? "Done. The earlier versions are kept." : string.Join(" ", problems), quiet);
@@ -209,7 +209,7 @@ public sealed partial class CommandCenter
     }
 
     private void ShowUsed(IReadOnlyList<MemoryNote> notes, string how) =>
-        Log.Add(new LogEntry(Who.VoiceDash, $"{how}: {string.Join("; ", notes.Select(n => $"“{n.Text}” ({n.At.ToLocalTime():d MMM})"))}", spoken: false));
+        Show($"{how}: {string.Join("; ", notes.Select(n => $"“{n.Text}” ({n.At.ToLocalTime():d MMM})"))}");
 
     private static readonly HashSet<string> QuestionWords = ["what", "what's", "when", "when's", "where", "where's", "who", "who's", "which", "how", "is", "are", "am", "do", "does", "did", "can", "should", "was", "were", "have", "has"];
 
@@ -249,7 +249,7 @@ public sealed partial class CommandCenter
         var text = string.Join("\n\n", notes);
         if (Privacy.Filter.Clean(text).Found) { Reply(SecretInNote); return new("It had a secret in it, so it wasn't saved.", Ok: false); }
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        bool yes = await ApproveAsync(PolicyAction.ChangeMemory, $"Remember this?\n\n{text}", noReply: null).WaitAsync(ct);
+        bool yes = await _questions.ApproveAsync(PolicyAction.ChangeMemory, $"Remember this?\n\n{text}", noReply: null).WaitAsync(ct);
         State = MicState.Thinking;
         if (!yes) return new("The owner said no.", Ok: false, Waited: clock.Elapsed);
         try { foreach (var note in notes) _lastSaved = await Task.Run(() => _memory.Folder.Save(note, NoteSource.Owner, "", Now), ct); }
