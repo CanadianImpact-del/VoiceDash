@@ -513,6 +513,7 @@ hears it out
 # Choosing a voice
 given the voice = speaks at once
 chooses the voice Test voice
+    saves the setting Voice = "Test voice"
 clicks Test voice
     aloud: Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?
     now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
@@ -522,6 +523,8 @@ given Rate = 2
     sets the voice: Test voice, speed 2, volume 100
 given Volume = 40
     sets the voice: Test voice, speed 2, volume 40
+given Pronunciations = Siobhan = Shi vawn
+    sets the voice: Test voice, speed 2, volume 40, “Siobhan” as “Shi vawn”
 given the voice = is being downloaded
 clicks Test voice
     on screen only: Getting that voice ready. The sample plays as soon as it's downloaded.

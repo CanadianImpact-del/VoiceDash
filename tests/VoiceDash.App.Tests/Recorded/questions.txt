@@ -592,6 +592,39 @@ clicks Yes
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: Typed answer
 
+# The microphone is turned down while a skill asks something
+given a skill = week | learn about me | ask_owner
+given claude writes = {"kind":"tool","name":"ask_owner","args":{"target":"What matters to you?"}}
+given claude writes = {"kind":"answer","text":"Maybe later."}
+types learn about me
+    on screen: You: learn about me
+    on screen: Let the skill “week” run? This skill is new, or its file has changed. /  / A test. /  / Say: “learn about me” / May use: ask_owner (Asks the owner one short question out loud and gives you the answer) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    answers: What matters to you?
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: RunSkill by click: Approved
+    saves the setting ApprovedSkills = {"week":"56789158ccc114de16eec7eb5f87585e643644804ef663dfd208c118ccf2c239"}
+given microphone level = 10
+given microphone = Headset
+    on screen only: The microphone is “Headset” now.
+    on screen only: Windows has your microphone turned down to 10 percent. Open the Windows sound settings?  [Yes] [No]
+    Last request: week, with Claude. Left this PC: what it found, to Claude.
+    answers: Maybe later.
+    on screen only: Week, worded by Claude. What it found went to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Skill ask_owner Allow failed; parser: Skill; week Done
+clicks Yes
+    on screen: You: yes
+    does: start ms-settings:sound
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed answer
+
 # The microphone is turned down, and that's fine
 given microphone level = 10
 given microphone = Headset
@@ -630,6 +663,7 @@ clicks Approve
     answers: What comes first?
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: RunSkill by click: Approved
+    saves the setting ApprovedSkills = {"ask":"0be9b8344a99d7a8a2e3e78eb5b142e4202775b68f9cc1e65025326f37055163"}
 types bread
     on screen: You: bread
     answers: And after that?
@@ -659,6 +693,7 @@ clicks Approve
     answers: What comes first?
     now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
     history: RunSkill by click: Approved
+    saves the setting ApprovedSkills = {"ask":"0be9b8344a99d7a8a2e3e78eb5b142e4202775b68f9cc1e65025326f37055163"}
 hears it out
     now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
 says bread
@@ -689,6 +724,7 @@ clicks Approve
     answers: What comes first?
     now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
     history: RunSkill by click: Approved
+    saves the setting ApprovedSkills = {"ask":"0be9b8344a99d7a8a2e3e78eb5b142e4202775b68f9cc1e65025326f37055163"}
 hears it out
     now: FollowUp, microphone on: I'm listening for your answer. 10 (No wake word needed)
 waits 11
@@ -715,6 +751,7 @@ clicks Approve
     answers: What comes first?
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: RunSkill by click: Approved
+    saves the setting ApprovedSkills = {"ask":"0be9b8344a99d7a8a2e3e78eb5b142e4202775b68f9cc1e65025326f37055163"}
 types that's all
     on screen: You: that's all
     answers: Okay.
@@ -739,6 +776,7 @@ clicks Approve
     answers: What comes first?
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: RunSkill by click: Approved
+    saves the setting ApprovedSkills = {"ask":"0be9b8344a99d7a8a2e3e78eb5b142e4202775b68f9cc1e65025326f37055163"}
 types stop
     on screen: You: stop
     Last request: ask, with Claude, not finished. Left this PC: what it found, to Claude.
@@ -761,6 +799,7 @@ clicks Approve
     answers: What comes first?
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: RunSkill by click: Approved
+    saves the setting ApprovedSkills = {"ask":"0be9b8344a99d7a8a2e3e78eb5b142e4202775b68f9cc1e65025326f37055163"}
 presses Stop
     on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
     Last request: ask, with Claude, not finished. Left this PC: what it found, to Claude.

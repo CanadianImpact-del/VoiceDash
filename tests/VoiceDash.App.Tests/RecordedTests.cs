@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
@@ -9,7 +11,7 @@ namespace VoiceDash.App.Tests;
 
 /// <summary>
 /// What VoiceDash does, word for word. The files in Recorded hold conversations. A line at the margin is what the owner, the PC
-/// or a model does, and the indented lines under it are all that came of it, in order: what was said, shown, done and written
+/// or a model does, and the indented lines under it are all that came of it, in order: what was said, shown, done, saved and written
 /// in the history. Moving code must not change a letter in them.
 /// When a change is meant, or a conversation is added: set VOICEDASH_RECORD to 1, run these tests, and read what git says is
 /// different before committing it.
@@ -173,18 +175,21 @@ public class RecordedTests
         private readonly Rig _rig;
         private string _status = "";
         private long _errors;
+        private JsonObject _saved;
         private readonly int[] _written = new int[Tables.Length];
         private readonly Microsoft.Data.Sqlite.SqliteConnection _history = TestData.OpenHistory();
 
         public WhatCame(Rig rig)
         {
             _rig = rig;
+            _saved = JsonSerializer.SerializeToNode(rig.Settings)!.AsObject();
             foreach (var did in new[] { rig.Desktop.Did, rig.Programs.Did, rig.Features.Did, rig.Windows.Did, rig.Updates.Did }) did.Added += what => { rig.LetOthersFinish(); Note("does: " + what); };
             rig.Speaker.Said.Added += words => Note((rig.Speaker.Enabled ? "aloud: " : "not aloud, the voice is off: ") + words);
             rig.Speaker.Configured.Added += voice => Note("sets the voice: " + voice);
             rig.Code.Asked.Added += asked => Note($"asks Claude{(asked.OneOff ? ", apart from the conversation" : "")}: {asked.Question}");
             rig.Code.Outcomes.Added += outcome => Note($"tells Claude{(outcome.IsError ? " that it failed" : "")}: {outcome.Result}");
             rig.Local.Asked.Added += asked => Note("asks the local model: " + asked);
+            rig.HelloComes = what => Note("Windows Hello comes up: " + what);
             rig.Center.NotificationRequested += (title, text) => Note($"notifies: {title}: {text}");
             rig.Center.ShowRequested += () => Note("comes to the front");
             rig.Center.HideRequested += () => Note("hides");
@@ -228,6 +233,7 @@ public class RecordedTests
             var status = $"{center.State}, microphone {(_rig.Mic.Paused ? "off" : "on")}: {center.StatusText}{(center.StatusHint is { Length: > 0 } hint ? $" ({hint})" : "")}{(open > 0 ? $", {open} open" : "")}{(center.Draft.Length > 0 ? $", in the box: {center.Draft}" : "")}";
             if (status != _status) lines.Add("now: " + (_status = status));
             if (History() is { Count: > 0 } history) lines.Add("history: " + string.Join("; ", history));
+            lines.AddRange(Saved().Select(s => "saves the setting " + s));
             lines.AddRange(Errors().Select(e => "in the error log: " + e));
             return lines;
         }
@@ -252,6 +258,14 @@ public class RecordedTests
                 _written[i] = n;
             }
             return lines;
+        }
+
+        /// <summary>The settings that have another value now in the file, so that VoiceDash still knows them after a restart.</summary>
+        private List<string> Saved()
+        {
+            if (!File.Exists(AppPaths.Settings)) return [];
+            var (before, now) = (_saved, _saved = JsonNode.Parse(File.ReadAllText(AppPaths.Settings))!.AsObject());
+            return [.. now.Where(s => !JsonNode.DeepEquals(s.Value, before[s.Key])).Select(s => $"{s.Key} = {s.Value?.ToJsonString() ?? "nothing"}")];
         }
 
         /// <summary>What went wrong without anybody being told: where, and what kind of failure.</summary>

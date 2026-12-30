@@ -70,8 +70,9 @@ public sealed class SpeedTests(SpeedTests.Years years, ITestOutputHelper output)
         Assert.NotNull(await again.ReadAsync(c => Database.Scalar(c, "SELECT count(*) FROM exchange"), null));
     });
 
+    /// <summary>This waits until it's really on the disk. GitHub's need ten times as long for that as an SSD in a PC: 40 ms.</summary>
     [Fact]
-    public Task Keeps_a_question_and_its_answer() => Speed.Within(20, output, async () =>
+    public Task Keeps_a_question_and_its_answer() => Speed.Within(200, output, async () =>
         Assert.NotNull(await new Conversations(years.Database).SaveAsync($"what is question {_turn++} about", "An answer of ordinary length, with two sentences. This is the second one.", "Claude", 1, true, Now, Conversations.MostDays, Secrets)));
 
     [Fact]

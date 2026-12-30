@@ -197,6 +197,7 @@ says Dwayne, press enter
     history: Voice command
 waits 1
 clicks Approve
+    Windows Hello comes up: Press Enter in Untitled - Notepad. Enter can run or send things in this app.
     the card says: Approved
     does: press enter
     answers: Pressed Enter.
@@ -216,6 +217,7 @@ says Dwayne, press enter
     history: Voice command
 waits 1
 clicks Approve
+    Windows Hello comes up: Press Enter in Untitled - Notepad. Enter can run or send things in this app.
     the card says: Not approved
     answers: Windows Hello didn't recognize you.
     Last request: a command, without a model. Nothing left this PC.
@@ -481,6 +483,7 @@ clicks Approve
     answers: Saved. Say “time for tea” to run it.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: MakeSkill by click: Approved; parser: Skill
+    saves the setting ApprovedSkills = {"tea":"21111d2d45e529bd2b17c319327322be1650eddcfd761ae2b978d0e52551dd5e"}
 given claude writes = {"kind":"tool","name":"timer","args":{"target":"4 minutes"}}
 given claude writes = {"kind":"answer","text":"Your tea timer runs."}
 types time for tea
@@ -515,6 +518,7 @@ clicks Approve
     answers: All done.
     on screen only: Checkup, worded by Claude, with battery, close_app. What it found went to Claude.
     history: Skill battery Allow ok; Skill close_app AskByVoice ok; RunSkill by click: Approved; parser: Skill; checkup Done
+    saves the setting ApprovedSkills = {"checkup":"f1c6d9d95ddc5a3b0345dfd8a17fc3a915fe922090a42cdc46d303c2edf4186c"}
 types yes
     on screen: You: yes
     the card says: Yes
@@ -565,6 +569,7 @@ clicks Approve
     answers: What matters to you?
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: RunSkill by click: Approved
+    saves the setting ApprovedSkills = {"week":"c22323e5f8b20d4f0c27e80be8e3bd7329a87eac7584127fb980150b7999b3be"}
 types my garden
     on screen: You: my garden
     on screen: Remember this? /  / What matters: my garden  [Approve] [Cancel]
@@ -720,6 +725,7 @@ says Dwayne, press enter
     history: Voice command
 waits 1
 clicks Approve
+    Windows Hello comes up: Press Enter in Untitled - Notepad. Enter can run or send things in this app.
 clicks Cancel
 types yes
     on screen: You: yes
@@ -746,6 +752,7 @@ says Dwayne, press enter
     history: Voice command
 waits 1
 clicks Approve
+    Windows Hello comes up: Press Enter in Untitled - Notepad. Enter can run or send things in this app.
 presses Stop
     the card says: Stopped
     on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
@@ -753,6 +760,26 @@ presses Stop
     now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
     history: PressEnter by click and Windows Hello: Stopped; parser: PressKey (stopped)
 given windows hello = yes
+
+# Windows Hello, and a click that came too soon
+given ApproveWithHello = true
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    history: Voice command
+clicks Approve
+waits 1
+clicks Approve
+    Windows Hello comes up: Press Enter in Untitled - Notepad. Enter can run or send things in this app.
+    the card says: Approved
+    does: press enter
+    answers: Pressed Enter.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: PressEnter by click and Windows Hello: Approved; parser: PressKey
 
 # The careful profile
 given Profile = restricted

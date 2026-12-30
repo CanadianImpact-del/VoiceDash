@@ -70,6 +70,58 @@ waits 601
     on screen only: Here's your reminder: call Sam.
     notifies: Reminder: Here's your reminder: call Sam.
 
+# A timer while an answer is being read out
+given the voice = speaks at once
+types set a timer for one minute
+    on screen: You: set a timer for one minute
+    answers: Timer set for 1 minute.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Timer
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+waits 61
+    does: chime
+    on screen: Your 1 minute timer is done.
+    notifies: Timer: Your 1 minute timer is done.
+    aloud: Your 1 minute timer is done.
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+
+# A timer after a "no" that needed no answer
+given the voice = speaks at once
+types set a timer for one minute
+    on screen: You: set a timer for one minute
+    answers: Timer set for 1 minute.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Timer
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+given microphone level = 10
+given microphone = Headset
+    on screen only: The microphone is “Headset” now.
+    on screen only: Windows has your microphone turned down to 10 percent. Open the Windows sound settings?  [Yes] [No]
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+says Dwayne, no
+    on screen, heard: You: Dwayne, no
+    now: Heard, microphone on: Heard: “Dwayne, no”
+    history: Voice answer
+waits 61
+    does: chime
+    on screen: Your 1 minute timer is done.
+    notifies: Timer: Your 1 minute timer is done.
+    aloud: Your 1 minute timer is done.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+
 # A timer that's done while a question is open
 types set a timer for one minute
     on screen: You: set a timer for one minute
@@ -127,6 +179,8 @@ types turn on the morning brief at 7:30 AM
     on screen: You: turn on the morning brief at 7:30 AM
     answers: Okay, I'll have your brief ready every day at 7:30 AM.
     history: Typed command; parser: Brief
+    saves the setting BriefOn = true
+    saves the setting BriefSchedule = "daily 07:30"
 
 # What VoiceDash remembers
 types remember that I like tomatoes
@@ -199,6 +253,8 @@ types turn on the morning brief at 7:30 AM
     on screen: You: turn on the morning brief at 7:30 AM
     answers: Okay, I'll have your brief ready every day at 7:30 AM.
     history: Typed command; parser: Brief
+    saves the setting BriefOn = true
+    saves the setting BriefSchedule = "daily 07:30"
 waits 61260
     Last request: morning brief, without a model. Nothing left this PC.
     history: morning-brief Done
@@ -230,6 +286,8 @@ types turn on the morning brief at 7:30 AM
     on screen: You: turn on the morning brief at 7:30 AM
     answers: Okay, I'll have your brief ready every day at 7:30 AM.
     history: Typed command; parser: Brief
+    saves the setting BriefOn = true
+    saves the setting BriefSchedule = "daily 07:30"
 given locked = true
 waits 61260
     Last request: morning brief, without a model. Nothing left this PC.
@@ -246,6 +304,70 @@ types not now
     answers: Okay.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: Typed answer
+
+# The morning brief waits until nothing is open any more
+given BriefNews = false
+given running = Notepad
+types turn on the morning brief at 7:30 AM
+    on screen: You: turn on the morning brief at 7:30 AM
+    answers: Okay, I'll have your brief ready every day at 7:30 AM.
+    history: Typed command; parser: Brief
+    saves the setting BriefOn = true
+    saves the setting BriefSchedule = "daily 07:30"
+given locked = true
+waits 61262
+    Last request: morning brief, without a model. Nothing left this PC.
+    history: morning-brief Done
+given locked = false
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+waits 2
+types no
+    on screen: You: no
+    the card says: No
+    Last request: a command, without a model. Nothing left this PC.
+    answers: Okay, leaving it open.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: No; parser: Deny
+types remind me to call Sam
+    on screen: You: remind me to call Sam
+    answers: When should I remind you?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+waits 2
+types in ten minutes
+    on screen: You: in ten minutes
+    answers: Okay, 7:41 AM: call Sam.
+    history: Typed answer
+given the voice = speaks at once
+says Dwayne, press enter
+    on screen, heard: You: Dwayne, press enter
+    on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
+    history: Voice command
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+waits 2
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: PressEnter by click: Cancelled; parser: PressKey (stopped)
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+waits 2
+    notifies: Morning brief: Your morning brief is ready. It's on the dashboard.
+    on screen: Your morning brief is ready. Shall I read it?  [Yes] [No]
+    aloud: Your morning brief is ready. Shall I read it?
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself), 1 open
 
 # The morning brief is cut short
 given BriefNews = false
@@ -308,6 +430,7 @@ clicks Approve
     on screen only: Night check, worded by Claude. What it found went to Claude.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: RunSkill by click: Approved; parser: Skill; night-check Done
+    saves the setting ApprovedSkills = {"night-check":"f0a8950ba364d1ead99a0d60949416552ca788dcbc894792b034669e20aa8d56"}
 given claude writes = {"kind":"tool","name":"open_website","args":{"target":"garden.test"}}
 given claude writes = {"kind":"tool","name":"battery","args":{}}
 given claude writes = {"kind":"answer","text":"All quiet."}
@@ -345,6 +468,7 @@ clicks Approve
     on screen only: Day, worded by Claude, with weather_today, history_summary, memory_search. What it found went to Claude.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: Skill git_activity Allow failed; Skill github_status Allow failed; Skill calendar_today Allow failed; Skill weather_today Allow ok; Skill history_summary Allow ok; Skill memory_search Allow ok; RunSkill by click: Approved; parser: Skill; day Done
+    saves the setting ApprovedSkills = {"day":"75ef24fb33a99f41043dcf7726832d8f4706f4548fcca4c9d8dc090ff4a420c9"}
 
 # A skill that's turned off
 given a skill = tea | time for tea | timer
@@ -352,6 +476,7 @@ types turn off the tea skill
     on screen: You: turn off the tea skill
     answers: The tea skill is off.
     history: Typed command; parser: Skill
+    saves the setting SkillsOff = ["tea"]
 types time for tea
     on screen: You: time for tea
     answers: The tea skill is turned off. Say “turn on the tea skill” first.
@@ -360,6 +485,7 @@ types turn on the tea skill
     on screen: You: turn on the tea skill
     answers: The tea skill is on.
     history: Typed command; parser: Skill
+    saves the setting SkillsOff = []
 types run the nonsense skill
     on screen: You: run the nonsense skill
     answers: I don't have a skill called nonsense.

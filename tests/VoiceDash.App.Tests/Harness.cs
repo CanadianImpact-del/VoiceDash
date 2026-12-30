@@ -105,7 +105,7 @@ internal sealed class FakeSpeaker : ISpeaker
     public Task WaitUntilReadyAsync() => Loading?.Task ?? Task.CompletedTask;
     public int Stops;
     public Notes<string> Configured { get; } = [];
-    public void Configure(string? voice, int rate, int volume) => Configured.Add($"{voice ?? "the first one"}, speed {rate}, volume {volume}{(Enabled ? "" : ", off")}");
+    public void Configure(string? voice, int rate, int volume) => Configured.Add($"{voice ?? "the first one"}, speed {rate}, volume {volume}{(Enabled ? "" : ", off")}{string.Concat(Pronunciations.Select(p => $", “{p.Key}” as “{p.Value}”"))}");
     /// <summary>Speaks from Say until Speak, as the real voice does. Otherwise it's silent until Speak.</summary>
     public bool Lifelike;
     public void Say(string? text)
@@ -421,6 +421,7 @@ internal sealed class Rig : IDisposable
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20), SendDelay = TimeSpan.FromMilliseconds(20);
     public string? HelloProblem;
     public int HelloAsked;
+    public Action<string> HelloComes = _ => { }; // with what it asks about
     public TaskCompletionSource? HelloOpen; // while Windows Hello waits for the owner
     public PageFetcher Pages { get; set; } = new();
     public CommandCenter Center { get; private set; } = null!;
@@ -487,7 +488,7 @@ internal sealed class Rig : IDisposable
         News = _ => News(),
         Commands = Commands,
         Calendar = (link, _) => Calendar(link),
-        Hello = async (_, _) => { HelloAsked++; if (HelloOpen is { } open) await open.Task; return HelloProblem; },
+        Hello = async (_, what) => { HelloAsked++; HelloComes(what); if (HelloOpen is { } open) await open.Task; return HelloProblem; },
     });
 
     // GitHub's machines are slower, and busy with other tests at the same time.
