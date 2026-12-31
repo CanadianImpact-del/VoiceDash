@@ -21,7 +21,11 @@ internal sealed class UnheardByClaude(TimeProvider clock)
     /// <summary>Something else was done after that.</summary>
     public void Over() => _last = null;
 
-    public void Forget() { _last = null; _said.Clear(); }
+    public void Forget()
+    {
+        (_last, _before, Reused) = (null, "", null);
+        _said.Clear();
+    }
 
     /// <summary>The local model says the same thing every time. Short ones ("You're welcome!") may come back.</summary>
     public bool Repeats(string answer) => answer.Length > 60 && !_said.Add(answer);

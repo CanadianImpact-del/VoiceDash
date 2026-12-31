@@ -45,7 +45,7 @@ internal sealed class BriefReader(MorningBrief brief, IWindowsControls windows, 
         {
             thinking.Show();
             try { today = await stop.UnlessPressed(brief.PrepareAsync()); }
-            finally { thinking.Hide(); }
+            finally { if (!thinking.Busy) thinking.Hide(); } // a question may have come meanwhile
         }
         _reading = true;
         speaking.Reply(today.Spoken);

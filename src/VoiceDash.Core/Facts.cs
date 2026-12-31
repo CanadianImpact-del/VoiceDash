@@ -241,7 +241,8 @@ public sealed class GitHubSource(ICommandRunner run, GitSource git)
 
     private Task<CommandOutput?> Gh(CancellationToken ct, params string[] arguments) => run.RunAsync("gh.exe", arguments, Environment, Patience, ct);
 
-    public async Task<Fact<GitHubStatus>> StatusAsync(IReadOnlyList<string> folders, string project, CancellationToken ct)
+    /// <param name="sending">Called before GitHub gets to know which projects it's about.</param>
+    public async Task<Fact<GitHubStatus>> StatusAsync(IReadOnlyList<string> folders, string project, CancellationToken ct, Action? sending = null)
     {
         var user = await Gh(ct, "api", "user", "--jq", ".login");
         if (user is null) return Fact<GitHubStatus>.NotChecked(Missing);
@@ -252,6 +253,7 @@ public sealed class GitHubSource(ICommandRunner run, GitSource git)
 
         var chosen = GitSource.Choose(folders, project).Take(GitSource.MostRepos);
         var names = (await Task.WhenAll(chosen.Select(f => git.GitHubNameAsync(f, ct)))).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (names.Count > 0) sending?.Invoke();
         var problems = new List<string>();
         var runs = new List<WorkflowRun>();
         var pulls = new List<PullRequest>();

@@ -13,7 +13,7 @@ internal sealed class Thinking
 
     public bool Busy => _job is not null;
     /// <summary>It's the model on this PC, and not Claude.</summary>
-    public bool Local { get; set; }
+    public bool Local { get; private set; }
 
     /// <summary>What was going on until now is cancelled.</summary>
     public CancellationTokenSource Begin() => Begin(new CancellationTokenSource());
@@ -26,12 +26,12 @@ internal sealed class Thinking
 
     public void Cancel() => _job?.Cancel();
 
-    /// <summary>False when a newer job has taken its place, which has its own state to show.</summary>
-    public bool End(CancellationTokenSource job)
+    /// <summary>It's over, and the screen says so. Unless a newer job has taken its place: then that's what the screen is about.</summary>
+    public void End(CancellationTokenSource job)
     {
-        if (!ReferenceEquals(_job, job)) return false;
-        _job = null;
-        return true;
+        if (!ReferenceEquals(_job, job)) return;
+        (_job, Local) = (null, false);
+        Hide();
     }
 
     public void Show(bool local) { Local = local; Show(); }

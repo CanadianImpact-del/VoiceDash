@@ -15,6 +15,7 @@ internal sealed class Abilities
     private readonly History _history;
     private readonly Speaking _speaking;
     private readonly Dictionary<CommandKind, Func<VoiceCommand, Phrase, Ruling, Task<bool>>> _commands;
+    private readonly Dictionary<CommandKind, Func<VoiceCommand, VoiceCommand>> _means;
     private readonly Dictionary<string, Func<ToolRequest, Ruling, Task<ToolOutcome>>> _tools;
 
     /// <param name="by">Who asks, for the rules. The token is cancelled when the owner presses Emergency stop.</param>
@@ -24,6 +25,7 @@ internal sealed class Abilities
         (_by, _history, _speaking) = (by, history, speaking);
         var all = features.SelectMany(f => f.Abilities).ToList();
         _commands = all.Where(a => a.Command is not null).ToDictionary(a => a.Command!.Value, a => a.ForOwner!);
+        _means = all.Where(a => a.Means is not null).ToDictionary(a => a.Command!.Value, a => a.Means!);
         _tools = all.Where(a => a.Tool is not null).ToDictionary(a => a.Tool!, a => a.ForModel!, StringComparer.Ordinal);
     }
 
@@ -33,6 +35,7 @@ internal sealed class Abilities
     /// <summary>Carries out one step of a phrase. False when it was refused, so the steps after it must not run.</summary>
     public async Task<bool> RunAsync(VoiceCommand command, Phrase phrase)
     {
+        if (_means.TryGetValue(command.Kind, out var means)) command = means(command);
         var ruling = Ruling.On(ActionPolicy.RequestFor(command, _by(phrase.Source, phrase.Stop)));
         // Typing and keys are decided on where they happen, by the window that's in front by then.
         if (ruling.Refused && ruling.Request.Action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview))

@@ -4,27 +4,39 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>Opening and closing apps, and what their windows look like.</summary>
-/// <param name="openSite">For "open youtube", which is no app.</param>
+/// <param name="openSite">For a name that isn't an app's.</param>
 internal sealed class Apps(IAnswering answering, AppList list, IPrograms programs, IDesktop desktop, Func<Permit, string, (bool Ok, string Message)> openSite,
-    WindowWork windows, Questions questions, Speaking speaking) : IFeature
+    WindowWork windows, LastRequest lastRequest, Questions questions, Speaking speaking) : IFeature
 {
     private string? _lastOpened; // what "it" means in "bring it to the front"
 
     public IReadOnlyList<Ability> Abilities =>
     [
-        new("launch_app", (c, phrase, r) => LaunchAsync(r.Permit, c.Target!, phrase), (a, r) => LaunchForModel(r.Permit, a.Target)),
+        new("launch_app", (c, phrase, r) => LaunchAsync(r.Permit, c.Target!, phrase), (a, r) => LaunchForModel(r.Permit, a.Target)) { Means = AppOrWebsite },
         new("close_app", (c, _, r) => AskToClose(r, c.Target!), (a, r) => CloseForModel(r, a.Target)),
         new("focus_app", (c, phrase, r) => FocusAsync(r.Permit, c.Target, phrase),
             (a, r) => InWindowAsync(() => desktop.Find(a.Target) is { } open ? desktop.BringToFront(r.Permit, open) : (false, $"{a.Target} isn't open."))),
         new(CommandKind.WindowSize, (c, _, r) => windows.SayAsync(() => Resize(r.Permit, c.Target!, c.Text))),
         .. new[] { "fullscreen", "exit_fullscreen", "maximize", "minimize" }.Select(size =>
             new Ability(size, (a, r) => InWindowAsync(() => Resize(r.Permit, size.Replace('_', ' '), a.Target.Length == 0 ? null : a.Target)))),
-        new("store_search", (c, _, r) => speaking.Reply(desktop.StoreSearch(r.Permit, c.Target!).Message), (a, r) => desktop.StoreSearch(r.Permit, a.Target).ForModel()),
+        new("store_search", (c, _, r) => speaking.Reply(SearchStore(r.Permit, c.Target!).Message), (a, r) => SearchStore(r.Permit, a.Target).ForModel()),
     ];
 
     private async Task<ToolOutcome> InWindowAsync(Func<(bool Ok, string Message)> work) => (await windows.RunAsync(work)).ForModel();
 
+    private (bool Ok, string Message) SearchStore(Permit permit, string words)
+    {
+        var result = desktop.StoreSearch(permit, words);
+        if (result.Ok) lastRequest.Sent("what you asked for", "the Microsoft Store");
+        return result;
+    }
+
     // ---------- opening ----------
+
+    /// <summary>"Open youtube" is about a website, unless there's an app that goes by that name.</summary>
+    private VoiceCommand AppOrWebsite(VoiceCommand command) =>
+        WebSites.IsKnown(command.Target!) && list.Match(command.Target!).Status == MatchStatus.NotFound && programs.FindInstalled(command.Target!) is null
+            ? command with { Kind = CommandKind.OpenWebsite } : command;
 
     private Task<bool> LaunchAsync(Permit permit, string target, Phrase phrase)
     {
@@ -32,7 +44,7 @@ internal sealed class Apps(IAnswering answering, AppList list, IPrograms program
         if (match.Status == MatchStatus.Ambiguous) speaking.Reply(WhichOne(match));
         // Not on the dashboard, but installed: anything in the Start menu.
         else if ((match.App ?? programs.FindInstalled(target)) is { } app) speaking.Reply(Launch(permit, app).Message);
-        // "open youtube": not an app, but a well-known website.
+        // "bring youtube to the front": not an app, but a well-known website.
         else if (WebSites.IsKnown(target)) return windows.SayAsync(() => openSite(permit.Also(PolicyAction.OpenWebsite), target));
         // "open whatever I use for music" isn't an app name; Claude may know what was meant.
         else answering.Unknown(target, phrase.Text);
@@ -52,6 +64,7 @@ internal sealed class Apps(IAnswering answering, AppList list, IPrograms program
         try
         {
             programs.Launch(permit, app);
+            if (app.Path.StartsWith("http", StringComparison.OrdinalIgnoreCase)) lastRequest.Sent("what you asked for", LastRequest.Browser); // the dashboard takes addresses too
             _lastOpened = app.Name;
             return (true, $"Opening {app.Name}.");
         }

@@ -6,7 +6,7 @@ namespace VoiceDash.App.Features;
 
 /// <summary>The browser: searching, opening websites, and what's in its tabs. What's said and what a model asks for are done by the same lines.</summary>
 /// <param name="copied">The text the owner copied last.</param>
-internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copied, WindowWork windows, Speaking speaking) : IFeature
+internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copied, WindowWork windows, LastRequest lastRequest, Speaking speaking) : IFeature
 {
     public IReadOnlyList<Ability> Abilities =>
     [
@@ -17,8 +17,8 @@ internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copi
         Both("switch_tab", (c, p) => SwitchTab(p, c.Target!, c.Browser), onPage: true),
         Both("scroll", (c, p) => Scroll(p, c.Target!, c.Text, c.Browser), onPage: true),
         Both("find_in_page", (c, p) => desktop.FindInPage(p, c.Target!, c.Browser), onPage: true),
-        Both("navigate_tab", (c, p) => Opened(Navigate(p, c.Target!, c.Browser)), onPage: true),
-        Both("site_search", (c, p) => Opened(SearchSite(p, c.Target!, c.Text, c.Browser)), onPage: true),
+        Both("navigate_tab", (c, p) => Website(Navigate(p, c.Target!, c.Browser)), onPage: true),
+        Both("site_search", (c, p) => Website(SearchSite(p, c.Target!, c.Text, c.Browser)), onPage: true),
         new(CommandKind.ListTabs, (c, _, _) => windows.SayAsync(() => desktop.ListTabs(c.Browser, countOnly: c.Text == "count"), onPage: true)),
     ];
 
@@ -50,6 +50,13 @@ internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copi
         return result;
     }
 
+    /// <summary>The same for a website, which gets the owner's words.</summary>
+    private (bool Ok, string Message) Website((bool Ok, string Message) result)
+    {
+        if (result.Ok) lastRequest.Sent("what you asked for", LastRequest.Browser);
+        return Opened(result);
+    }
+
     private static Uri SearchFor(string words) => new("https://duckduckgo.com/?q=" + Uri.EscapeDataString(words));
 
     /// <summary>Where a website is. For a name that isn't an address ("my bank"), DuckDuckGo's "\" goes straight to the first result.</summary>
@@ -70,14 +77,14 @@ internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copi
     /// <param name="called">How to say what's searched for, when that isn't by the words themselves.</param>
     public (bool Ok, string Message) Search(Permit permit, string words, string? browser = null, string? called = null)
     {
-        var (ok, used) = Opened(desktop.Open(permit, SearchFor(words), browser));
+        var (ok, used) = Website(desktop.Open(permit, SearchFor(words), browser));
         return ok ? (true, $"Searching for {called ?? words}{(browser is null ? "" : $" in {used}")}.") : (false, used);
     }
 
     public (bool Ok, string Message) Open(Permit permit, string spoken, string? browser)
     {
         var (address, known) = AddressOf(spoken);
-        var (ok, used) = Opened(desktop.Open(permit, address, browser));
+        var (ok, used) = Website(desktop.Open(permit, address, browser));
         if (!ok) return (false, used);
         var where = browser is null ? "" : $" in {used}";
         return (true, known ? $"Opening {address.Host.Replace("www.", "")}{where}." : $"Opening the top result for {spoken}{where}.");
@@ -145,7 +152,7 @@ internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copi
         var target = SiteSearch.ForKnownSite(page, words);
         if (target is null)
         {
-            try { target = SiteSearch.FromPageForm(pages.HtmlAsync(page, permit.By.Stop).GetAwaiter().GetResult(), page, words); }
+            try { target = SiteSearch.FromPageForm(lastRequest.PageAsync(pages.HtmlAsync(page, permit.By.Stop)).GetAwaiter().GetResult(), page, words); }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException) { }
         }
         permit.StillWanted();

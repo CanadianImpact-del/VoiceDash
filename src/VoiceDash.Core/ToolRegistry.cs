@@ -26,7 +26,7 @@ public sealed record ToolTarget(string Hint, string Description, bool Required =
 }
 
 /// <summary>
-/// One thing a model can ask VoiceDash to do, with all that's to know about it: what it's called, what the rules think of it, and what it sends out.
+/// One thing a model can ask VoiceDash to do, with all that's to know about it: what it's called, what it takes, and what the rules think of it.
 /// Only how it's done is elsewhere, in the features of the app.
 /// </summary>
 /// <param name="Tag">How it's written as a tag: "switch tab" for [[switch tab: next]].</param>
@@ -48,9 +48,6 @@ public sealed record ToolDefinition(string Name, string Tag, PolicyAction Rule, 
 
     /// <summary>The targets that are fine right after an answer, without the wake word, although they change something.</summary>
     public IReadOnlyList<string> Harmless { get; init; } = [];
-
-    /// <summary>What it sends out by itself, in words for the owner. Null when that's nothing.</summary>
-    public string? Sends { get; init; }
 
     /// <summary>It shows a card and waits for the click itself, so nobody else asks for one.</summary>
     public bool AsksFirst { get; init; }
@@ -77,9 +74,6 @@ public static class ToolRegistry
     /// <summary>A longer one is cut, up to here: shown as text, it would be an offer that nobody can accept.</summary>
     public const int MaxTagLength = 6000;
 
-    public const string ToWeather = "your city, to the weather service", ToGitHub = "your projects' names, to GitHub", ToCalendar = "your calendar link, to its own server";
-    private const string ToBrowser = "what you asked for, to a website in your browser";
-
     public static IReadOnlyList<ToolDefinition> All { get; } =
     [
         new("launch_app", "open", PolicyAction.Launch, ToolRisk.Act, "Opens any app installed on the PC: the dashboard apps or anything in the Start menu, by its usual name.",
@@ -87,11 +81,11 @@ public static class ToolRegistry
         new("close_app", "close", PolicyAction.CloseApp, ToolRisk.Destructive, "Closes a dashboard app. VoiceDash asks the user to confirm out loud, so don't ask yourself.",
             new("app name", "The app's name, as on the dashboard.")) { Spoken = CommandKind.Close },
         new("search", "search", PolicyAction.OpenWebsite, ToolRisk.Act, "Searches the web in a new tab.",
-            new("words", "The words to search for.")) { Spoken = CommandKind.Search, TakesBrowser = true, Sends = ToBrowser },
+            new("words", "The words to search for.")) { Spoken = CommandKind.Search, TakesBrowser = true },
         new("open_website", "website", PolicyAction.OpenWebsite, ToolRisk.Act, "Opens a website in a new tab.",
-            new("site name or address", "The site's name or address, like youtube or bbc.co.uk.")) { Spoken = CommandKind.OpenWebsite, TakesBrowser = true, TagAliases = ["go to"], Sends = ToBrowser },
+            new("site name or address", "The site's name or address, like youtube or bbc.co.uk.")) { Spoken = CommandKind.OpenWebsite, TakesBrowser = true, TagAliases = ["go to"] },
         new("navigate_tab", "here", PolicyAction.OpenWebsite, ToolRisk.Act, "Loads a website in the current tab instead of a new one.",
-            new("site", "The site's name or address.")) { Spoken = CommandKind.NavigateTab, TakesBrowser = true, Sends = ToBrowser },
+            new("site", "The site's name or address.")) { Spoken = CommandKind.NavigateTab, TakesBrowser = true },
         new("new_tab", "new tab", PolicyAction.BrowserControl, ToolRisk.Act, "Opens an empty browser tab.") { Spoken = CommandKind.NewTab, TakesBrowser = true },
         new("close_tab", "close tab", PolicyAction.BrowserControl, ToolRisk.Act, "Closes the current browser tab.") { Spoken = CommandKind.CloseTab, TakesBrowser = true },
         new("switch_tab", "switch tab", PolicyAction.BrowserControl, ToolRisk.Read, "Switches to another open browser tab.",
@@ -101,7 +95,7 @@ public static class ToolRegistry
         new("find_in_page", "find", PolicyAction.BrowserControl, ToolRisk.Read, "Finds words on the page in the browser.",
             new("words", "The words to find.")) { Spoken = CommandKind.FindInPage, TakesBrowser = true, Types = true },
         new("site_search", "site search", PolicyAction.OpenWebsite, ToolRisk.Act, "Uses the search box of the website in the current tab (Wikipedia, YouTube, a shop...).",
-            new("words", "The words to search that site for.")) { Spoken = CommandKind.SiteSearch, TakesBrowser = true, Sends = ToBrowser },
+            new("words", "The words to search that site for.")) { Spoken = CommandKind.SiteSearch, TakesBrowser = true },
         new("focus_app", "front", PolicyAction.WindowControl, ToolRisk.Read, "Brings an open app's window to the front.",
             new("app name", "The name of an app that's already open.")) { Spoken = CommandKind.FocusApp },
         new("fullscreen", "fullscreen", PolicyAction.WindowControl, ToolRisk.Act, "Makes a window full screen.", Window) { Spoken = CommandKind.WindowSize, TagAliases = ["full screen"] },
@@ -111,7 +105,7 @@ public static class ToolRegistry
         new("open_folder", "folder", PolicyAction.OpenFolder, ToolRisk.Act, "Opens one of the user's folders.",
             new("downloads", "downloads, documents, desktop, pictures, music or videos.")) { Spoken = CommandKind.OpenFolder },
         new("store_search", "store", PolicyAction.Launch, ToolRisk.Act, "Searches the Microsoft Store.",
-            new("words", "The words to search for.")) { Spoken = CommandKind.StoreSearch, Sends = ToBrowser },
+            new("words", "The words to search for.")) { Spoken = CommandKind.StoreSearch },
         new("spotify", "spotify", PolicyAction.Media, ToolRisk.Act, "Controls the Spotify app. It can't find songs or artists by name.",
             new("play", "play, pause, next, previous, latest playlist, or the name of a playlist in the user's library.")) { Spoken = CommandKind.Spotify, Harmless = ["pause"] },
         new("media", "media", PolicyAction.Media, ToolRisk.Act, "Controls whatever is playing in any app or browser, such as a video or podcast.",
@@ -147,11 +141,11 @@ public static class ToolRegistry
         new("git_activity", "git activity", PolicyAction.ReadGit, ToolRisk.Read, "The owner's own commits, the branch and uncommitted files in their projects.",
             new("last working day", "since when (today, yesterday, last working day, this week, the last 14 days), a project's name, or both: voicedash this week. Without a time it's the last working day.", Required: false)),
         new("github_status", "github status", PolicyAction.ReadGitHub, ToolRisk.Read, "Failed workflow runs, open pull requests, and reviews waiting for the owner on GitHub.",
-            new("project", "a project's name, to get only that one and its last runs.", Required: false)) { Sends = ToGitHub },
+            new("project", "a project's name, to get only that one and its last runs.", Required: false)),
         new("calendar_today", "calendar today", PolicyAction.ReadCalendar, ToolRisk.Read, "What's in the owner's calendar.",
-            new("today", "today or tomorrow.", Required: false, Allowed: ["today", "tomorrow"])) { Sends = ToCalendar },
+            new("today", "today or tomorrow.", Required: false, Allowed: ["today", "tomorrow"])),
         new("weather_today", "weather today", PolicyAction.ReadWeather, ToolRisk.Read, "The weather where the owner lives.",
-            new("today", "today, tomorrow, week, weekend or a day's name.", Required: false)) { Sends = ToWeather },
+            new("today", "today, tomorrow, week, weekend or a day's name.", Required: false)),
         new("memory_search", "memory search", PolicyAction.ReadMemory, ToolRisk.Read, "What the owner asked VoiceDash to remember about something.",
             new("the project's next step", "a few words about what to look for.")),
         new("offer_note", "offer note", PolicyAction.ChangeMemory, ToolRisk.Act, "Offers to remember what the owner answered in this run, word for word.",

@@ -6,9 +6,9 @@ namespace VoiceDash.App.Features;
 
 /// <summary>What VoiceDash can say without a model: the time, the date, the weather, and how many tokens Claude has used.</summary>
 /// <param name="report">The weather for a city and a time. Null when there's no such place.</param>
-/// <param name="search">Searches the web in the browser, if that's allowed to whoever asked.</param>
-internal sealed class QuickAnswers(AppSettings settings, Func<string, string?, CancellationToken, Task<string?>> report, Func<Asker, string, Task> search,
-    TokenCounter tokens, StopSwitch stop, Speaking speaking, TimeProvider clock) : IFeature
+/// <param name="search">Searches the web in the browser, if that's allowed to whoever asked. False when nothing was opened.</param>
+internal sealed class QuickAnswers(AppSettings settings, Func<string, string?, CancellationToken, Task<string?>> report, Func<Asker, string, Task<(bool Ok, string Message)>> search,
+    TokenCounter tokens, LastRequest lastRequest, StopSwitch stop, Speaking speaking, TimeProvider clock) : IFeature
 {
     public IReadOnlyList<Ability> Abilities =>
     [
@@ -24,11 +24,13 @@ internal sealed class QuickAnswers(AppSettings settings, Func<string, string?, C
         if (string.IsNullOrWhiteSpace(city))
         {
             const string noCity = "Add your city in Settings and I'll read you the weather.";
-            try { await search(by, when switch { null => "weather", "week" => "weather this week", "weekend" => "weather this weekend", var w => "weather " + w }); }
-            catch (InputRefusedException) { return noCity; } // a question may be asked without my name, and opening a page may not
-            return noCity + " Here's a weather search for now.";
+            bool searched = false;
+            try { (searched, _) = await search(by, when switch { null => "weather", "week" => "weather this week", "weekend" => "weather this weekend", var w => "weather " + w }); }
+            catch (InputRefusedException) { } // a question may be asked without my name, and opening a page may not
+            return noCity + (searched ? " Here's a weather search for now." : "");
         }
 
+        lastRequest.Sent("your city", "the weather service");
         try { return await report(city, when, CancellationToken.None) ?? $"I couldn't find a place called {city}."; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
         {

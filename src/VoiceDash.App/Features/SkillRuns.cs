@@ -21,10 +21,11 @@ internal sealed class SkillRuns(SkillTools tools, SkillList skills, Models model
         var usable = models.For(skill, planned, out var missing);
         if (usable.Count == 0) { if (!planned) speaking.Reply(missing); return false; }
         Current?.Stop.Cancel();
+        lastRequest.Join();
         var pressed = stop.Token;
         using var ending = new CancellationTokenSource();
         var run = Current = new SkillRun(skill, planned, phrase, ending);
-        if (!planned) { thinking.Begin(ending); thinking.Show(local: false); }
+        if (!planned) thinking.Begin(ending);
         Changed?.Invoke();
         SkillResult result;
         try
@@ -36,7 +37,6 @@ internal sealed class SkillRuns(SkillTools tools, SkillList skills, Models model
         {
             if (ReferenceEquals(Current, run)) Current = null;
             thinking.End(ending);
-            if (!planned) thinking.Hide();
             Changed?.Invoke();
         }
         history.SkillRun(skill.Name, planned, result);
@@ -48,7 +48,8 @@ internal sealed class SkillRuns(SkillTools tools, SkillList skills, Models model
     private ISkillTalk With(SkillRun run, ISkillTalk talk)
     {
         run.Model = talk.Model;
-        run.WentToClaude |= talk.Model == "Claude";
+        run.WentToClaude |= talk.Model == LastRequest.Claude;
+        if (!run.Planned) thinking.Show(local: talk.Model != LastRequest.Claude);
         Changed?.Invoke();
         return talk;
     }
@@ -58,7 +59,7 @@ internal sealed class SkillRuns(SkillTools tools, SkillList skills, Models model
     private void Tell(SkillRun run, SkillResult result, CancellationToken pressed)
     {
         lastRequest.Handled($"{run.Skill.SpokenName}{(run.Model is { } m ? $", with {m}" : "")}{(result.Outcome == SkillOutcome.Done ? "" : ", not finished")}",
-            [.. run.Asked.SelectMany(LastRequest.SentBy), .. run.WentToClaude ? ["what it found, to Claude"] : Array.Empty<string>()]);
+            run.WentToClaude ? "what it found" : null);
         if (run.Planned) _ = KeepAsync(run.Skill, result);
         else speaking.Reply(result.Text, pressed);
         if (result.Model is not null)

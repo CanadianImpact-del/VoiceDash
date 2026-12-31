@@ -50,6 +50,7 @@ internal sealed class MorningBrief(AppSettings settings, Facts facts, Notebook n
     public async Task<Brief> PrepareAsync(bool planned = false)
     {
         Preparing = true;
+        lastRequest.Join();
         var took = Stopwatch.StartNew();
         try
         {
@@ -73,18 +74,10 @@ internal sealed class MorningBrief(AppSettings settings, Facts facts, Notebook n
             catch (MemoryException ex) { AppPaths.LogError("Saving the brief", ex); }
             history.SkillRun(Name, planned, new SkillResult(SkillOutcome.Done, "", null, 0, took.Elapsed));
             Raise(nameof(Today));
-            lastRequest.Handled("morning brief, without a model", SentFor(brief));
+            lastRequest.Handled("morning brief, without a model");
             _ = skills.RefreshAsync();
             return brief;
         }
         finally { Preparing = false; }
-    }
-
-    private IEnumerable<string> SentFor(Brief brief)
-    {
-        if (KeyStore.Calendar.Load() is { Length: > 0 } && WhoAsks.May(PolicyAction.ReadCalendar, who.ByItself)) yield return ToolRegistry.ToCalendar;
-        if (!string.IsNullOrWhiteSpace(settings.HomeCity) && WhoAsks.May(PolicyAction.ReadWeather, who.ByItself)) yield return ToolRegistry.ToWeather;
-        if (settings.BriefNews && WhoAsks.May(PolicyAction.ReadNews, who.ByItself)) yield return "a request for the headlines, to CBC";
-        if (settings.ProjectFolders.Count > 0 && WhoAsks.May(PolicyAction.ReadGitHub, who.ByItself) && !brief.NotChecked.Contains(GitHubSource.Missing)) yield return ToolRegistry.ToGitHub;
     }
 }

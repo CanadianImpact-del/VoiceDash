@@ -69,7 +69,7 @@ internal sealed class Dashboard : Observable
         MicState.AskingClaude => _listening.Prefix.StartsWith("Hey Claude") ? "Listening for your question" : "Go ahead, I'm listening",
         MicState.FollowUp => _questions.Open is null ? $"Anything else? {_followUp.Seconds}" : $"I'm listening for your answer. {_followUp.Seconds}",
         MicState.Heard => $"Heard: “{_listening.Heard}”",
-        MicState.Thinking => _thinking.Local ? "Thinking…" : "Asking Claude…",
+        MicState.Thinking => _thinking.Local || !_thinking.Busy ? "Thinking…" : "Asking Claude…", // the brief needs no model
         MicState.Speaking => "Speaking",
         MicState.Muted or MicState.NotAccepted => "Mic off",
         _ => "Microphone unavailable",

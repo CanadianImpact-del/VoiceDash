@@ -4,7 +4,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Approve", "choose option 2": the Claude Code window that builds a feature, answered from here.</summary>
-internal sealed class CodeWindow(IFeatures features, IDesktop desktop, WindowWork windows, Questions questions, Speaking speaking) : IFeature
+internal sealed class CodeWindow(IFeatures features, IDesktop desktop, WindowWork windows, LastRequest lastRequest, Questions questions, Speaking speaking) : IFeature
 {
     public IReadOnlyList<Ability> Abilities => [new(CommandKind.CodeWindow, (c, _, r) => AnswerAsync(c.Target!, c.Text, r))];
 
@@ -25,6 +25,11 @@ internal sealed class CodeWindow(IFeatures features, IDesktop desktop, WindowWor
             if (await questions.ApproveAsync(ruling.Request.Action, doing) is not { } yes) return false;
             permit = ruling.With(yes);
         }
-        return await windows.SayAsync(() => features.Drive(permit, what, words));
+        return await windows.SayAsync(() =>
+        {
+            var result = features.Drive(permit, what, words);
+            if (result.Ok) lastRequest.Sent("your answer", LastRequest.Claude);
+            return result;
+        });
     }
 }

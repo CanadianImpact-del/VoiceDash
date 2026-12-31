@@ -1,69 +1,125 @@
+using System.Diagnostics;
+using System.Windows.Threading;
 using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
-/// <summary>Which model handled the last request, and what left the PC for it: a line on the dashboard and, without the words, in the history.</summary>
-internal sealed class LastRequest(History history)
+/// <summary>
+/// Who handled the last request, and what left the PC for it: a line on the dashboard. Whatever sends something notes it here when it does, so the line never
+/// goes by what was only asked for. How a request went is kept in the history, without the words.
+/// </summary>
+internal sealed class LastRequest(History history, Dispatcher ui)
 {
     // The history only takes short labels.
     public const string PageNotSent = "page not sent";
     public const string InContext = "answered in context"; // Claude was told the last answer
 
+    public const string Claude = "Claude", Browser = "a website in your browser";
+
+    private sealed class Request
+    {
+        public string? By { get; set; }
+        public bool PassedOn { get; set; }
+        public List<(string What, string To)> Sent { get; } = [];
+    }
+
+    private readonly AsyncLocal<Request?> _current = new(); // goes along with everything that's started for it
+    private Request? _shown;
+
     public event Action? Changed;
 
     public string Text { get; private set; } = "";
 
-    /// <summary>The words of the last question for a model, for a feature it offers to build.</summary>
-    public string? Asked { get; set; }
+    /// <summary>A phrase begins.</summary>
+    public void Begin() => _current.Value = new();
+
+    /// <summary>For what may also run by itself: that's a request of its own, unless there is a phrase it belongs to.</summary>
+    public void Join() => _current.Value ??= new();
+
+    // ---------- what goes out ----------
+
+    /// <summary>It goes out now. This may come from any thread, and after the line is there: then the line changes.</summary>
+    public void Sent(string what, string to)
+    {
+        if (_current.Value is not { } request) return; // nobody said anything, as with an update from the tray menu
+        lock (request.Sent) if (!request.Sent.Contains((what, to))) request.Sent.Add((what, to));
+        ui.BeginInvoke(() => { if (ReferenceEquals(request, _shown) && Line(request) != Text) Show(request); });
+    }
+
+    /// <summary>A page that VoiceDash reads itself. When that fails, it may have been refused before anything went out.</summary>
+    public async Task<T> PageAsync<T>(Task<T> read)
+    {
+        var what = "at most a request for the page";
+        try
+        {
+            var page = await read;
+            what = "a request for the page";
+            return page;
+        }
+        finally { Sent(what, "its website"); }
+    }
+
+    // ---------- who handles it ----------
 
     /// <summary>The phrase that's being handled went on to a model.</summary>
-    public bool PassedOn { get; set; }
+    public bool PassedOn => _current.Value is { PassedOn: true };
 
     /// <summary>It goes on to a model, and whoever sees to that calls <see cref="Route"/> when it's over.</summary>
     /// <returns>Its number in the history, since others may come before that.</returns>
     public long? PassOn()
     {
-        PassedOn = true;
+        Join();
+        _current.Value!.PassedOn = true;
         return history.Current;
+    }
+
+    /// <summary>For a question that no other model gets.</summary>
+    /// <param name="ask">Returns how it went.</param>
+    public async Task ToClaudeAsync(Func<Task<string>> ask)
+    {
+        var (phrase, clock) = (PassOn(), Stopwatch.StartNew());
+        var went = await ask();
+        Route(Claude, clock.Elapsed, went, phrase);
     }
 
     /// <param name="phrase">Its number in the history. Left out, it's the one that's being handled.</param>
     public void Route(string route, TimeSpan took, string outcome, long? phrase = null)
     {
         if ((phrase ?? history.Current) is { } asked) history.Route(asked, route, outcome, took);
-        HandledBy(route, outcome);
+        var request = _current.Value ?? new();
+        if (route == "parser" && request.By is not null) return; // whatever did it has said so itself
+        request.By = route switch
+        {
+            "history" => "an earlier answer, without a model",
+            "local" => "the local model",
+            Claude => WentToClaude(request) ? Claude : "no model",
+            _ => "a command, without a model",
+        };
+        Show(request);
     }
 
-    public void Handled(string by, params IEnumerable<string> sent)
+    /// <summary>For what says itself who does it, such as a skill. That may be long after the phrase.</summary>
+    /// <param name="toClaude">What goes to Claude for it.</param>
+    public void Handled(string by, string? toClaude = null)
     {
-        var all = sent.Distinct().ToList();
-        Text = $"Last request: {by}. {(all.Count == 0 ? "Nothing left this PC." : $"Left this PC: {string.Join("; ", all)}.")}";
+        var request = _current.Value ?? new();
+        request.By = by;
+        if (toClaude is not null) lock (request.Sent) request.Sent.Add((toClaude, Claude));
+        Show(request);
+    }
+
+    private static bool WentToClaude(Request request) { lock (request.Sent) return request.Sent.Any(s => s.To == Claude); }
+
+    private void Show(Request request)
+    {
+        (_shown, Text) = (request, Line(request));
         Changed?.Invoke();
     }
 
-    /// <summary>What a command or tool sends out by itself. Both go by their names in the log.</summary>
-    public static IEnumerable<string> SentBy(string name)
+    private static string Line(Request request)
     {
-        var word = name.Split([' ', '+'])[0];
-        var sends = word == nameof(CommandKind.Weather) ? ToolRegistry.ToWeather
-            : (ToolRegistry.Find(word) ?? (Enum.TryParse<CommandKind>(word, out var spoken) ? ToolRegistry.Find(spoken) : null))?.Sends;
-        return sends is null ? [] : [sends];
-    }
-
-    private void HandledBy(string route, string outcome)
-    {
-        var words = outcome.Split(' ')[0];
-        switch (route)
-        {
-            case "history": Handled("an earlier answer, without a model"); break;
-            case "local": Handled("the local model", SentBy(words)); break;
-            case "Claude" when outcome == PageNotSent: Handled("no model", "at most a request for the page, to its website"); break;
-            case "Claude":
-                bool held = outcome.StartsWith("held back", StringComparison.Ordinal) || outcome.StartsWith("turned off", StringComparison.Ordinal) || outcome.StartsWith("not set up", StringComparison.Ordinal);
-                Handled(held ? "no model" : "Claude", held ? [] : [outcome.StartsWith("page question", StringComparison.Ordinal) ? "your question and the page, to Claude" : outcome.StartsWith(InContext, StringComparison.Ordinal) ? "your question and the answer before it, to Claude" : "your question, to Claude"]);
-                break;
-            // Skills and the brief say it themselves.
-            default: if (!words.Contains(nameof(CommandKind.Skill), StringComparison.Ordinal) && !words.Contains(nameof(CommandKind.Brief), StringComparison.Ordinal) && words is not (nameof(CommandKind.MakeWebsite) or nameof(CommandKind.PlanWebsite) or nameof(CommandKind.StartWork))) Handled("a command, without a model", words.Split('+').SelectMany(SentBy)); break;
-        }
+        lock (request.Sent)
+            return $"Last request: {request.By}. " + (request.Sent.Count == 0 ? "Nothing left this PC."
+                : $"Left this PC: {string.Join("; ", request.Sent.GroupBy(s => s.To, s => s.What).Select(to => $"{Wording.JoinAnd(to.Distinct())}, to {to.Key}"))}.");
     }
 }

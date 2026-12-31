@@ -92,7 +92,16 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - A natural voice no longer stays one sentence behind after it was stopped at an unlucky moment.
 - When something unexpected goes wrong with a phrase, VoiceDash says so instead of staying silent.
 - Text that takes too long to check for passwords and keys isn't sent or written down.
-- The line above the dashboard's panels no longer says that a page went to Claude when it couldn't be read.
+- The line above the dashboard's panels goes by what was really sent, and changes when something goes out later. It used to say
+  that nothing left after "open YouTube" or "do you support ...", and that something did after a search that never opened or a
+  page that couldn't be read.
+- In the Restricted profile, "open YouTube" works when that site is approved, just as "go to YouTube" did.
+- After "Delete my data", Claude isn't told any more about an earlier question that the history had answered.
+- A skill file that another program had open is read again at the next request. It used to be left out until a file changed.
+- The screen says "Asking Claude" only when it's Claude, and no longer goes back to "Listening" while a newer question is
+  being answered.
+- When a skill offers to have something built, Claude Code no longer gets an earlier question that has nothing to do with it.
+- Asked for the weather without a city in Settings, VoiceDash only says that it searched the web when your browser opened it.
 - A natural voice isn't given up after one hiccup: it's started again first. Pocket TTS no longer gets marks without words, which made it stall.
 - VoiceDash starts on a PC without a sound device.
 - Closing VoiceDash waits for the last things to be written, also when the PC is busy.

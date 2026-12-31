@@ -48,7 +48,7 @@ internal sealed class Jobs(Models models, LastRequest lastRequest, StopSwitch st
             var (ok, message) = features.StartWork(permit, folder);
             if (ok)
             {
-                lastRequest.Handled("a bigger job, with Claude Code", file is null ? ["what you asked for, to Claude"] : ["what you asked for and the file, to Claude"]);
+                lastRequest.Handled("a bigger job, with Claude Code", file is null ? "what you asked for" : "what you asked for and the file");
                 _watching?.Cancel();
                 _ = WatchAsync(permit, folder, (_watching = new CancellationTokenSource()).Token);
             }

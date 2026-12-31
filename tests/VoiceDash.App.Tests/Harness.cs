@@ -348,7 +348,7 @@ internal sealed class FakeFeatures : IFeatures
     private (bool Ok, string Message) Do(Permit permit, PolicyAction action, string what, string message) { Policies.Check(permit, action); Did.Add(what); return (true, message); }
     public (bool Ok, string Message) Drive(Permit permit, string what, string? text) =>
         Do(permit, what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove, $"drive {what} {text}".TrimEnd(), "Told it.");
-    public (bool Ok, string Message) Start(Permit permit, string feature, string spoken) => Do(permit, PolicyAction.StartFeatureBuild, "build " + feature, "Opening Claude Code.");
+    public (bool Ok, string Message) Start(Permit permit, string feature, string spoken) => Do(permit, PolicyAction.StartFeatureBuild, $"build {feature}{(spoken == feature ? "" : $", for “{spoken}”")}", "Opening Claude Code.");
     public (bool Ok, string Message) PrepareUpdate(Permit permit) { Do(permit, PolicyAction.UpdateSelf, "update", ""); return Update; }
     public Func<Task> Downloading = () => Task.CompletedTask; // the design helper
     public async Task<(bool Ok, string Message)> PlanWebsiteAsync(Permit permit, string wish, string? about, string folder, CancellationToken stop)

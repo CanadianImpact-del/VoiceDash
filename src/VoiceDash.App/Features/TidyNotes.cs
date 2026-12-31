@@ -6,7 +6,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Tidy my notes": a model sorts them. Code copies their words into the topics, and nothing changes before a click.</summary>
-internal sealed class TidyNotes(Notebook notebook, Models models, Thinking thinking, StopSwitch stop, Questions questions, Speaking speaking)
+internal sealed class TidyNotes(Notebook notebook, Models models, LastRequest lastRequest, Thinking thinking, StopSwitch stop, Questions questions, Speaking speaking)
 {
     private static readonly JsonObject Schema = (JsonObject)JsonNode.Parse("""
         {"type":"object","properties":{"topics":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"title":{"type":"string","maxLength":40},"notes":{"type":"array","maxItems":80,"items":{"type":"integer"}}},
@@ -30,11 +30,12 @@ internal sealed class TidyNotes(Notebook notebook, Models models, Thinking think
         if (notes.All(n => sorted.Contains(n.Id))) { speaking.Reply(notes.Count == 0 ? "There are no notes to tidy yet." : "Your notes are tidy already."); return true; }
 
         using var job = thinking.Begin();
-        thinking.Show();
+        thinking.Show(local: useLocal);
         IReadOnlyList<WikiChange> changes;
         try
         {
             using ISkillTalk talk = useLocal ? models.BeginLocal() : models.BeginClaude();
+            lastRequest.Handled($"tidying your notes, with {talk.Model}", useLocal ? null : "some of your notes");
             var reply = await talk.NextAsync(WikiTidy.SystemPrompt, [new SkillLine(false, WikiTidy.Question(notes, sorted, topics))], (JsonObject)Schema.DeepClone(), job.Token);
             changes = await Task.Run(() => WikiTidy.Plan(folder, WikiTidy.Read(reply, notes, sorted, topics)));
             job.Token.ThrowIfCancellationRequested();
@@ -43,11 +44,7 @@ internal sealed class TidyNotes(Notebook notebook, Models models, Thinking think
         catch (FormatException) { speaking.Reply("I couldn't sort them this time. Try again later."); return false; }
         catch (ClaudeCodeException ex) { speaking.Reply(ex.Message); return false; }
         catch (Exception ex) when (ex is not MemoryException) { AppPaths.LogError("Tidying notes", ex); speaking.Reply("I couldn't sort them this time. Try again later."); return false; }
-        finally
-        {
-            thinking.End(job);
-            thinking.Hide();
-        }
+        finally { thinking.End(job); }
         if (changes.Count == 0) { speaking.Reply("Your notes are tidy already."); return true; }
         if (await questions.ApproveAsync(PolicyAction.ChangeMemory, $"Tidy your notes like this? {(useLocal ? "The local model" : "Claude")} sorted them; the words are yours.\n\n{string.Join("\n\n", changes.Select(c => c.Diff))}", "Okay, I left them as they are.") is null) return false;
         var problems = new List<string>();

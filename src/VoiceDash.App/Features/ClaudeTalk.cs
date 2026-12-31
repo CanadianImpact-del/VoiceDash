@@ -22,13 +22,18 @@ internal sealed class ClaudeTalk(Models models, UnheardByClaude unheard, NotesFo
 
     public void StartOver()
     {
+        Forget();
+        kept.NewConversation();
+        speaking.Reply("Started a new conversation.");
+    }
+
+    /// <summary>Nothing that was said until now goes along with the next question.</summary>
+    public void Forget()
+    {
         thinking.Cancel();
         models.EndConversation();
-        kept.NewConversation();
         unheard.Forget();
-        unheard.Reused = null;
         _askedBack = null;
-        speaking.Reply("Started a new conversation.");
     }
 
     /// <param name="allowActions">False while Claude reads a web page, so text written in a page can't make it act.
@@ -44,7 +49,6 @@ internal sealed class ClaudeTalk(Models models, UnheardByClaude unheard, NotesFo
         }
         var before = unheard.TakeBefore();
         bool inConversation = allowActions && said is null; // a question about a page, or a reworded one, stands by itself
-        lastRequest.Asked = said ?? question;
         _askedBack = null;
         var (followUp, pressed) = (who.FollowUp, stop.Token);
         if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, who.Owner)) is { Decision: PolicyDecision.Block } off)
@@ -71,9 +75,13 @@ internal sealed class ClaudeTalk(Models models, UnheardByClaude unheard, NotesFo
             var notes = inConversation ? await notesForModels.ForClaudeAsync(question) : [];
             job.Token.ThrowIfCancellationRequested();
             if (notes.Count > 0) notesForModels.ShowUsed(notes, "Sent to Claude with your question");
+            before = inConversation ? unheard.AfterReuse() + before : "";
             bool acted = false;
-            await models.AskClaudeAsync(
-                (inConversation ? unheard.AfterReuse() + before : "") + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
+            lastRequest.Sent("your question", LastRequest.Claude);
+            if (!allowActions) lastRequest.Sent("the page", LastRequest.Claude);
+            if (before.Length > 0) lastRequest.Sent("what came before it", LastRequest.Claude);
+            if (notes.Count > 0) lastRequest.Sent("some of your notes", LastRequest.Claude);
+            await models.AskClaudeAsync(before + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
                 async action =>
                 {
                     job.Token.ThrowIfCancellationRequested(); // here, where Stop is pressed too, so it can't come in between
@@ -112,7 +120,6 @@ internal sealed class ClaudeTalk(Models models, UnheardByClaude unheard, NotesFo
         {
             entry.IsPending = false;
             thinking.End(job);
-            thinking.Hide();
             Ended?.Invoke();
         }
         return "failed";

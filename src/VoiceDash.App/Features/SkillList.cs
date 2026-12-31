@@ -39,8 +39,9 @@ internal sealed class SkillList(AppSettings settings, AppList apps, Understandin
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return _library; }
         now += "|" + string.Join('|', apps.All.SelectMany(a => a.SpokenNames())); // an app's name can take a trigger
         if (now == _files) return _library;
-        _files = now;
-        return _library = SkillLibrary.Load(Folder, Taken);
+        _library = SkillLibrary.Load(Folder, Taken);
+        _files = _library.Unread ? "?" : now; // a file that was busy is tried again next time
+        return _library;
     }
 
     /// <summary>What these words do already, without skills. Null when they aren't a command.</summary>

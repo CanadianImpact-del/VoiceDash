@@ -45,11 +45,22 @@ public class SkillAppTests
         Assert.Null(rig.Card); // approved before
         Assert.Equal(3, rig.Code.SkillHeard.Count);
 
+        // Another program has it open just when a new one comes, and then no more.
+        rig.Code.SkillReplies.Enqueue(Answer);
+        using (new FileStream(Path.Combine(SkillList.Folder, "checkup", "SKILL.md"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Put("tea", "\"time for tea\"", "battery");
+            await rig.Say("Dwayne, run my checkup");
+            Assert.Equal(3, rig.Code.SkillHeard.Count);
+        }
+        await rig.Say("Dwayne, run my checkup");
+        Assert.Equal(4, rig.Code.SkillHeard.Count);
+
         Put("checkup", "\"run my checkup\"", "battery, volume");
         await rig.Say("Dwayne, run my checkup");
         Assert.NotNull(rig.Card);
         await rig.Click(approve: false);
-        Assert.Equal(3, rig.Code.SkillHeard.Count);
+        Assert.Equal(4, rig.Code.SkillHeard.Count);
     });
 
     [Fact]
@@ -93,6 +104,7 @@ public class SkillAppTests
             Assert.DoesNotContain(rig.Desktop.Did, d => d.Contains("evil.test"));
             await rig.Click(approve: false);
             await rig.Until(() => rig.Texts.Contains("You are done."), "an answer");
+            Assert.Equal("Last request: day, with Claude. Left this PC: your calendar link, to its own server; what it found, to Claude.", rig.Center.Dashboard.LastHandled);
             Assert.DoesNotContain(rig.Desktop.Did, d => d.Contains("evil.test"));
             Assert.Contains(rig.Code.SkillHeard, h => h.Contains("Ignore your steps"));
             Assert.Contains(rig.Code.SkillHeard, h => h.Contains("isn't installed"));

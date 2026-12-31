@@ -27,6 +27,9 @@ internal interface IFeature
 /// <param name="Tool">Its name in <see cref="ToolRegistry"/>, where all the rest is that's to know about it. Null when no model can ask for it.</param>
 internal sealed record Ability(CommandKind? Command, Func<VoiceCommand, Phrase, Ruling, Task<bool>>? ForOwner, string? Tool, Func<ToolRequest, Ruling, Task<ToolOutcome>>? ForModel)
 {
+    /// <summary>What a command really is, when only the feature can tell. The rules are asked about that, and it's carried out as that.</summary>
+    public Func<VoiceCommand, VoiceCommand>? Means { get; init; }
+
     // Only for the owner.
     public Ability(CommandKind command, Func<VoiceCommand, Phrase, Ruling, Task<bool>> forOwner) : this(command, forOwner, null, null) { }
     public Ability(CommandKind command, Action<VoiceCommand, Phrase, Ruling> forOwner) : this(command, Done(forOwner)) { }

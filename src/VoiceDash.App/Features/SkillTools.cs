@@ -16,8 +16,6 @@ internal sealed class SkillRun(Skill skill, bool planned, long? phrase, Cancella
     /// <summary>It has read text that others wrote.</summary>
     public bool Untrusted { get; set; }
     public List<string> Used { get; } = [];
-    /// <summary>Everything it called, also what didn't work: that may have gone out all the same.</summary>
-    public List<string> Asked { get; } = [];
     /// <summary>The one it runs with now.</summary>
     public string? Model { get; set; }
     public bool WentToClaude { get; set; }
@@ -66,12 +64,7 @@ internal sealed class SkillTools(Facts facts, NotesForModels notes, Func<string>
                 ruling = Ruling.On(request, yes);
                 thinking.Show();
             }
-            if (await FactAsync(run, action, ct) is { } fact)
-            {
-                if (action.Action != "github_status" || !fact.Text.Contains(GitHubSource.Missing[..20], StringComparison.Ordinal)) run.Asked.Add(action.Action);
-                return fact;
-            }
-            run.Asked.Add(action.Action);
+            if (await FactAsync(run, action, ct) is { } fact) return fact;
             var outcome = await act(action, ruling);
             return new(outcome.Result, !outcome.IsError, Waited: waited);
         }

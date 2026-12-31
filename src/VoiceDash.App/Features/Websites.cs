@@ -27,7 +27,7 @@ internal sealed class Websites(Models models, LastRequest lastRequest, StopSwitc
         if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
         if (!models.ClaudeReady) { speaking.Reply("I need Claude to make a website, and it isn't set up."); return false; }
         speaking.Reply("Okay, I'm making it. That can take a few minutes, and I'll open it when it's done.");
-        lastRequest.Handled("a website, with Claude", "what you asked for, to Claude");
+        lastRequest.Handled("a website, with Claude", "what you asked for");
         _ = MakeAsync(permit, wish);
         return true;
     }
@@ -46,8 +46,9 @@ internal sealed class Websites(Models models, LastRequest lastRequest, StopSwitc
         try
         {
             speaking.Reply("Okay, I'm getting the folder ready.");
+            lastRequest.Sent("at most a request for the design helper", "GitHub"); // it's kept once it's there
             var (ok, message) = await features.PlanWebsiteAsync(ruling.With(yes), wish, about, OwnersFolders.Websites.Path, stop.Token);
-            if (ok) lastRequest.Handled("a website plan, with Claude Code", "what you asked for, to Claude");
+            if (ok) lastRequest.Handled("a website plan, with Claude Code", "what you asked for");
             speaking.Reply(message);
             return ok;
         }
