@@ -97,6 +97,7 @@ public class TabAndPageTests
     [InlineData("what does this page say", true)]
     [InlineData("Hey Claude, summarize this article", true)]
     [InlineData("close this tab", false)]
+    [InlineData("close this tab in edge", false)]
     [InlineData("tell me a joke", false)]
     public void Spotting_questions_about_the_page(string text, bool about) => Assert.Equal(about, CommandParser.IsAboutPage(text));
 

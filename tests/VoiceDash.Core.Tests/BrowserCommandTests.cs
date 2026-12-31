@@ -26,6 +26,13 @@ public class BrowserCommandTests
     [InlineData("close the current tab")]
     public void Close_tab(string spoken) => Assert.Equal(CommandKind.CloseTab, _parser.Parse(spoken).Kind);
 
+    /// <summary>It was taken for a question about the page, which sent the page to Claude.</summary>
+    [Theory]
+    [InlineData("Dwayne, close this tab in Edge.", "Edge")]
+    [InlineData("close the current tab in Chrome", "Chrome")]
+    public void Close_tab_in_a_browser_that_is_named(string spoken, string browser) =>
+        Assert.Equal(new VoiceCommand(CommandKind.CloseTab, Browser: browser), _parser.Parse(spoken));
+
     [Theory]
     [InlineData("Dwayne, go to YouTube.", "youtube")]
     [InlineData("open reddit.com", "reddit com")]
