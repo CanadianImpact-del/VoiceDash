@@ -20,7 +20,7 @@ public partial class SkillsPage : UserControl
 
     private void Run_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is SkillRow row) _ = Center?.RunSkillAsync(row.Skill, "", CommandSource.Typed);
+        if ((sender as FrameworkElement)?.DataContext is SkillRow row) _ = Center?.Starter.RunAsync(row.Skill, "", CommandSource.Typed);
     }
 
     private void Folder_Click(object sender, RoutedEventArgs e) => Center?.Opener.Folder(SkillList.Folder);

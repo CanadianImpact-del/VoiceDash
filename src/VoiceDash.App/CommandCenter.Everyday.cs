@@ -11,7 +11,6 @@ internal sealed partial class CommandCenter
 
     private readonly DispatcherTimer _followTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private DateTimeOffset _followEnds;
-    private bool _followUpOpen;
     private bool _answering;  // what's being said is an answer the user asked for, so a follow-up may come after it
     private bool _spoke;      // and it has been heard
     private int _deciding;    // phrases being turned into words: the window stays open for them
@@ -22,16 +21,13 @@ internal sealed partial class CommandCenter
     public bool FollowUpOn => Rules.MayWakeWord && (_settings.FollowUp ?? Core.FollowUp.IsOn(null, Rules.Profile) && Rules.WakeWord);
     private TimeSpan FollowUpTime => TimeSpan.FromSeconds(Math.Clamp(_settings.FollowUpSeconds, Core.FollowUp.FewestSeconds, Core.FollowUp.MostSeconds));
 
-    /// <summary>For the countdown on screen: seconds left, and 1 down to 0.</summary>
-    public int FollowUpSeconds { get => _followSeconds; private set { if (Set(ref _followSeconds, value)) Raise(nameof(StatusText)); } }
-    public double FollowUpShare { get => _followShare; private set => Set(ref _followShare, value); }
-    private int _followSeconds;
-    private double _followShare;
+    private bool FollowUpOpen => FollowUp.Open;
 
-    public bool FollowUpOpen
+    private void SetFollowUp(bool open)
     {
-        get => _followUpOpen;
-        private set { if (Set(ref _followUpOpen, value)) UpdateMic(); }
+        if (FollowUp.Open == open) return;
+        FollowUp.Open = open;
+        UpdateMic();
     }
 
     /// <summary>Called when the voice has stopped and the short pause after it is over.</summary>
@@ -41,13 +37,13 @@ internal sealed partial class CommandCenter
         bool answer = _answering && _spoke;
         _answering = _spoke = false;
         if (!answer && _questions.Open is not { Heard: false }) return;
-        if (!NoticeAccepted || !MicWorks || _muted || _questions.AwaitingYesNo || _questions.AwaitingClick || InWindow || _pushToTalk) return;
+        if (!NoticeAccepted || !MicWorks || Muted || _questions.AwaitingYesNo || _questions.AwaitingClick || InWindow || _pushToTalk) return;
         if (_questions.Open is null && !FollowUpOn) return;
         if (_services.Windows.MicUsedByOtherApp) return; // a call or a recording: whatever is said is for that
         if (_questions.Open is { } question) question.Heard = true;
         _followEnds = Now + (_questions.Open is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds)));
         _toldName = false;
-        FollowUpOpen = true;
+        SetFollowUp(open: true);
         FollowUpTick();
         _followTimer.Start();
         State = MicState.FollowUp;
@@ -57,8 +53,8 @@ internal sealed partial class CommandCenter
     {
         var left = _followEnds - Now;
         if (left <= TimeSpan.Zero && _listener?.InSpeech != true && _deciding == 0) { EndFollowUp(); return; } // someone still talking may finish
-        FollowUpSeconds = (int)Math.Ceiling(Math.Max(0, left.TotalSeconds));
-        FollowUpShare = Math.Clamp(left / (_questions.Open is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds))), 0, 1);
+        FollowUp.Seconds = (int)Math.Ceiling(Math.Max(0, left.TotalSeconds));
+        FollowUp.Share = Math.Clamp(left / (_questions.Open is null ? FollowUpTime : TimeSpan.FromSeconds(Math.Max(10, FollowUpTime.TotalSeconds))), 0, 1);
     }
 
     /// <param name="keepQuestion">What was asked still stands. Otherwise nobody answered it in time.</param>
@@ -66,7 +62,7 @@ internal sealed partial class CommandCenter
     {
         _followTimer.Stop();
         if (!FollowUpOpen) return;
-        FollowUpOpen = false;
+        SetFollowUp(open: false);
         if (State == MicState.FollowUp) State = Resting;
         if (!keepQuestion && _questions.Open is { Heard: true }) _questions.Drop();
     }
@@ -96,7 +92,7 @@ internal sealed partial class CommandCenter
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     /// <summary>Something to show even when the window is hidden: a title and a text.</summary>
-    public event Action<string, string>? NotificationRequested { add => _speaking.Notified += value; remove => _speaking.Notified -= value; }
+    public event Action<string, string>? NotificationRequested { add => Speaking.Notified += value; remove => Speaking.Notified -= value; }
 
     private async Task StartClockAsync()
     {

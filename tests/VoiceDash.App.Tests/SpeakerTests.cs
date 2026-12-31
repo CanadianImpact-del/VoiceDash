@@ -160,13 +160,13 @@ public sealed class SpeakerTests : IDisposable
         Rig.Run(async rig =>
         {
             await rig.Type("what time is it?");
-            await rig.Until(() => rig.Center.State == MicState.Speaking, "the answer");
+            await rig.Until(() => rig.Center.Listening.State == MicState.Speaking, "the answer");
             Assert.True(rig.Mic.Paused);
             headset.Unplug();
             output.Tick();
             Assert.Equal(TimeSpan.Zero, output.Waiting); // at once
-            await rig.Until(() => rig.Center.State == MicState.Listening, "listening again");
-            Assert.True(!rig.Mic.Paused && rig.Center.MicLive);
+            await rig.Until(() => rig.Center.Listening.State == MicState.Listening, "listening again");
+            Assert.True(!rig.Mic.Paused && rig.Center.Listening.MicLive);
         }, rig => rig.Voice = new Speaker(_piper, [], output, hasSound: true));
     }
 

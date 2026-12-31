@@ -18,14 +18,14 @@ public class ListeningAndPrivacyTests
         rig.Center.ToggleMute();
         await rig.Say("Dwayne, what time is it");
         Assert.Equal(2, asked);
-        Assert.False(rig.Mic.Started || rig.Center.MicLive);
+        Assert.False(rig.Mic.Started || rig.Center.Listening.MicLive);
         Assert.Empty(rig.Transcriber.Heard);
         await rig.Type("what time is it"); // typing works
         Assert.StartsWith("It's", rig.Last);
 
         rig.Center.AcceptNotice();
         await rig.Idle();
-        Assert.True(rig.Mic.Started && rig.Center.MicLive);
+        Assert.True(rig.Mic.Started && rig.Center.Listening.MicLive);
         await rig.Say("Dwayne, open notepad");
         Assert.Equal(["launch Notepad"], rig.Programs.Did);
         Assert.Equal(Privacy.NoticeVersion, AppSettings.Load().NoticeAccepted);
@@ -41,7 +41,7 @@ public class ListeningAndPrivacyTests
         await rig.Say("Open notepad.");
         Assert.Equal(["launch Notepad"], rig.Programs.Did);
         rig.Center.ToggleMute();
-        Assert.False(rig.Center.MicLive);
+        Assert.False(rig.Center.Listening.MicLive);
         await rig.Say("Dwayne, open paint");
         Assert.Single(rig.Programs.Did);
     });
@@ -50,12 +50,12 @@ public class ListeningAndPrivacyTests
     public void With_the_wake_word_off_nothing_else_becomes_words() => Rig.Run(async rig =>
     {
         Assert.True(rig.Mic.Paused);
-        Assert.False(rig.Center.MicLive);
+        Assert.False(rig.Center.Listening.MicLive);
         await rig.Say("Dwayne, open notepad and here is my private life");
         Assert.Empty(rig.Transcriber.Heard);
 
         rig.Center.PushToTalk();
-        Assert.True(!rig.Mic.Paused && rig.Center.MicLive);
+        Assert.True(!rig.Mic.Paused && rig.Center.Listening.MicLive);
         await rig.Say("open notepad");
         Assert.Equal(["launch Notepad"], rig.Programs.Did);
         Assert.True(rig.Mic.Paused);
@@ -147,7 +147,7 @@ public class ListeningAndPrivacyTests
             runs++;
             rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"git_activity","args":{}}""");
             rig.Code.SkillReplies.Enqueue("""{"kind":"answer","text":"All quiet."}""");
-            if (planned) Assert.True(await rig.Center.RunSkillAsync(standup, "", CommandSource.Skill, planned: true));
+            if (planned) Assert.True(await rig.Center.Starter.RunAsync(standup, "", CommandSource.Skill, planned: true));
             else await rig.Type("run my standup");
             await rig.Until(() => rig.Texts.Count(t => t.StartsWith("Standup, worded by Claude")) == runs, "the skill");
         }
@@ -198,7 +198,7 @@ public class ListeningAndPrivacyTests
         Assert.Contains("address=\"http://garden.test/tomatoes\"", question);
         foreach (var secret in new[] { "session=abc", "pw1234", "hunter22", "#me" }) Assert.DoesNotContain(secret, question);
         Assert.Contains(rig.Texts, t => t.Contains("garden.test to Claude") && t.Contains("password"));
-        await rig.Until(() => rig.Center.LastHandled == "Last request: Claude. Left this PC: your question and the page, to Claude.", "the line about what left the PC");
+        await rig.Until(() => rig.Center.Dashboard.LastHandled == "Last request: Claude. Left this PC: your question and the page, to Claude.", "the line about what left the PC");
     }, pages: Pages(_ => $"<title>T</title><p>{LongText}</p><p>Password: hunter22</p>"));
 
     [Fact]
@@ -238,7 +238,7 @@ public class ListeningAndPrivacyTests
     {
         (rig.Desktop.Front, rig.Desktop.Box) = (new WindowInfo(1, "keepass", "Window", "Sign in"), new FieldInfo(FieldKind.Password));
         string status = "", onScreen = "";
-        rig.Center.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(rig.Center.StatusText)) status = rig.Center.StatusText; }; // as the window does it
+        rig.Center.Dashboard.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Dashboard.StatusText)) status = rig.Center.Dashboard.StatusText; }; // as the window does it
         rig.Speaker.Said.Added += _ => onScreen = status + string.Concat(rig.Texts);
         await rig.Say("Dwayne, type hunter22");
         await rig.Until(() => onScreen.Length > 0, "the answer");

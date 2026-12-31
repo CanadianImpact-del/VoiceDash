@@ -104,12 +104,12 @@ public class RecordedTests
                 rig.Center.HandleTyped("hey claude, do it");
                 break;
             case "clicks" when what is "Yes" or "No": rig.Center.AnswerConfirmation(what == "Yes"); break;
-            case "clicks" when what == "Test voice": rig.Center.TestVoice(); break;
+            case "clicks" when what == "Test voice": _ = rig.Center.Speaking.TryAsync(); break;
             case "clicks":
                 var click = rig.Center.AnswerApprovalAsync(rig.Center.Log.LastOrDefault(e => e.Ticket is not null) ?? throw new ArgumentException("There's nothing to click."), what == "Approve", IntPtr.Zero);
                 if (click.IsCompleted) await click; // otherwise Windows Hello is still asking
                 break;
-            case "chooses": rig.Center.ChooseVoice(what["the voice ".Length..]); break;
+            case "chooses": rig.Center.Speaking.Choose(what["the voice ".Length..]); break;
             case "presses" when what == "Stop": rig.Center.EmergencyStop(); break;
             case "presses" when what == "the microphone button": rig.Center.ToggleMute(); break;
             case "presses" when what == "the hotkey": rig.Center.PushToTalk(); break;
@@ -214,7 +214,7 @@ public class RecordedTests
             rig.Center.ShowRequested += () => Note("comes to the front");
             rig.Center.HideRequested += () => Note("hides");
             rig.Center.ExitRequested += () => Note("quits");
-            rig.Center.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CommandCenter.LastHandled)) Note(rig.Center.LastHandled); };
+            rig.Center.Dashboard.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Dashboard.LastHandled)) Note(rig.Center.Dashboard.LastHandled); };
             foreach (var entry in rig.Center.Log) Follow(entry);
             rig.Center.Log.CollectionChanged += (_, e) =>
             {
@@ -250,7 +250,7 @@ public class RecordedTests
 
             var center = _rig.Center;
             var open = center.Log.Count(e => e.AwaitingAnswer || e.AwaitingClick);
-            var status = $"{center.State}, microphone {(_rig.Mic.Paused ? "off" : "on")}: {center.StatusText}{(center.StatusHint is { Length: > 0 } hint ? $" ({hint})" : "")}{(open > 0 ? $", {open} open" : "")}{(center.Draft.Length > 0 ? $", in the box: {center.Draft}" : "")}";
+            var status = $"{center.Listening.State}, microphone {(_rig.Mic.Paused ? "off" : "on")}: {center.Dashboard.StatusText}{(center.Dashboard.StatusHint is { Length: > 0 } hint ? $" ({hint})" : "")}{(open > 0 ? $", {open} open" : "")}{(center.Listening.Draft.Length > 0 ? $", in the box: {center.Listening.Draft}" : "")}";
             if (status != _status) lines.Add("now: " + (_status = status));
             if (History() is { Count: > 0 } history) lines.Add("history: " + string.Join("; ", history));
             lines.AddRange(Saved().Select(s => "saves the setting " + s));

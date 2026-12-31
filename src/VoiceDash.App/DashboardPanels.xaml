@@ -28,11 +28,11 @@
         <DockPanel Margin="4,0,0,6">
             <Button x:Name="PanelsButton" DockPanel.Dock="Right" Content="Panels" FontSize="12" MinHeight="24" Padding="10,0" Click="Panels_Click" ToolTip="Choose which panels to show"/>
             <TextBlock VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Off">
-                <Run Text="{Binding RunningNow, Mode=OneWay}" Foreground="{StaticResource TextBrush}"/><Run Text="   "/><Run Text="{Binding LastHandled, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}"/>
+                <Run Text="{Binding Dashboard.RunningNow, Mode=OneWay}" Foreground="{StaticResource TextBrush}"/><Run Text="   "/><Run Text="{Binding Dashboard.LastHandled, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}"/>
             </TextBlock>
         </DockPanel>
         <UniformGrid x:Name="Row" Columns="2" Margin="0,0,-10,-10">
-            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowBriefPanel, Converter={StaticResource Shown}}">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowBriefPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Style="{StaticResource Hide}" Tag="brief" Click="Hide_Click" AutomationProperties.Name="Hide today's brief"/>
@@ -71,7 +71,7 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowTimersPanel, Converter={StaticResource Shown}}">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowTimersPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Style="{StaticResource Hide}" Tag="timers" Click="Hide_Click" AutomationProperties.Name="Hide timers and reminders"/>
@@ -92,7 +92,7 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowSkillsPanel, Converter={StaticResource Shown}}">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowSkillsPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Style="{StaticResource Hide}" Tag="skills" Click="Hide_Click" AutomationProperties.Name="Hide skills"/>
@@ -115,7 +115,7 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowMemoryPanel, Converter={StaticResource Shown}}">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowMemoryPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Style="{StaticResource Hide}" Tag="memory" Click="Hide_Click" AutomationProperties.Name="Hide memory"/>

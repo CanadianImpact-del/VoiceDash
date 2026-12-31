@@ -16,7 +16,7 @@ public class StructureTests
 {
     private const int MostLines = 500, MostMembers = 10;
 
-    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandCenter)] = 1020, [nameof(CommandParser)] = 900 };
+    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandCenter)] = 840, [nameof(CommandParser)] = 900 };
     private static readonly Dictionary<string, int> LargeInterfaces = new() { [nameof(IDesktop)] = 23, [nameof(ISpeaker)] = 16, [nameof(IWindowsControls)] = 14 };
 
     private static readonly string[] KnownCircles =
@@ -68,11 +68,11 @@ public class StructureTests
     private static bool IsWindow(Type type) => typeof(FrameworkElement).IsAssignableFrom(type) || typeof(Application).IsAssignableFrom(type);
 
     [Fact]
-    public void Only_windows_use_the_main_class_and_the_windows() => Only(["Program uses App"], "The windows use the rest, and not the other way round",
+    public void Only_windows_use_the_main_class_and_the_windows() => Only(["CommandCenter uses Dashboard", "Program uses App"], "The windows use the rest, and not the other way round",
         from user in TypeUse.Uses
         where !IsWindow(user.Key)
         from used in user.Value
-        where used == typeof(CommandCenter) || IsWindow(used)
+        where used == typeof(CommandCenter) || used == typeof(Dashboard) || IsWindow(used) // the dashboard listens to the rest: nobody tells it what to show
         select $"{user.Key.Name} uses {used.Name}");
 
     [Fact]

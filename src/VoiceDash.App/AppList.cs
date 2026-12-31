@@ -5,12 +5,14 @@ using VoiceDash.Core;
 namespace VoiceDash.App;
 
 /// <summary>The apps on the dashboard, which the owner put there.</summary>
-internal sealed class AppList(IPrograms programs, Speaking speaking)
+internal sealed class AppList(IPrograms programs, Speaking speaking) : Observable
 {
     private readonly AppConfigStore _store = new(AppPaths.Apps);
     private AppMatcher _matcher = new([]);
 
     public ObservableCollection<AppTile> Tiles { get; } = [];
+    /// <summary>How many of them are.</summary>
+    public int Running => Tiles.Count(t => t.IsRunning);
     public List<AppEntry> All { get; private set; } = [];
 
     /// <summary>The app that's meant by a name as spoken.</summary>
@@ -67,5 +69,6 @@ internal sealed class AppList(IPrograms programs, Speaking speaking)
             try { tile.IsRunning = programs.IsRunning(tile.Entry); }
             catch (InvalidOperationException) { tile.IsRunning = false; }
         }
+        Raise(nameof(Running));
     }
 }

@@ -49,7 +49,7 @@ public class DashboardTests
         await rig.Say("Dwayne, suggest a headline for my coffee website");
         await rig.Until(() => rig.Last.EndsWith("ideas?"), "an answer");
         await rig.Say("Dwayne, set a timer for 10 minutes for the pasta");
-        foreach (var name in new[] { "File Explorer", "Paint", "Settings", "Google Chrome", "Microsoft Edge", "Discord", "VS Code" }) rig.Center.AddApp(new AppEntry(name, name + ".exe"));
+        foreach (var name in new[] { "File Explorer", "Paint", "Settings", "Google Chrome", "Microsoft Edge", "Discord", "VS Code" }) rig.Center.Apps.Add(new AppEntry(name, name + ".exe"));
         await rig.Say("Dwayne, plan a website for my bakery");
         await rig.Until(() => rig.Card is not null, "a question with buttons");
 
@@ -69,9 +69,9 @@ public class DashboardTests
             }
             window.CommandTab.IsChecked = true;
             rig.Center.EmergencyStop();
-            rig.Center.ShowPanel("skills", false);
-            rig.Center.ShowPanel("memory", false);
-            rig.Center.ShowPanel("brief", false);
+            rig.Center.Dashboard.ShowPanel("skills", false);
+            rig.Center.Dashboard.ShowPanel("memory", false);
+            rig.Center.Dashboard.ShowPanel("brief", false);
             await Task.Delay(200);
             Shoot(window, $"muted-{width}");
         }

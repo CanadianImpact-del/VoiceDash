@@ -14,6 +14,8 @@ internal sealed class Speaking(LogLines lines, ISpeaker speaker, AppSettings set
     public event Action<string, string>? Notified;
 
     public bool OutLoud => settings.SpeakReplies;
+    /// <summary>For choosing and comparing voices.</summary>
+    public ISpeaker Speaker => speaker;
 
     public void Reply(string text, bool speak = true) => Reply(new LogEntry(Who.VoiceDash, text, speak && OutLoud), speak);
 

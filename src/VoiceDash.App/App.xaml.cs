@@ -62,7 +62,7 @@ public partial class App : Application
         _center.NoticeRequested += ShowNotice;
         _center.ExitRequested += ExitApp;
         _center.NotificationRequested += (title, text) => _tray?.ShowBalloonTip(8000, title, text.Length > 200 ? text[..200] + "…" : text, Forms.ToolTipIcon.Info);
-        _center.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(CommandCenter.MicLive)) ShowMicOnTray(); };
+        _center.Listening.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(Listening.MicLive)) ShowMicOnTray(); };
         _window.HiddenToTray += TellAboutTray;
         if (AppPaths.Override is not null)
         {
@@ -75,7 +75,7 @@ public partial class App : Application
         var handle = new WindowInteropHelper(_window).EnsureHandle();
         _hotkey = new HotkeyManager(handle);
         _hotkey.Pressed += () => _center.PushToTalk();
-        _center.HotkeyAvailable = _hotkey.Registered;
+        _center.Dashboard.HotkeyAvailable = _hotkey.Registered;
         _window.RefreshHints();
 
         CreateTray();
@@ -102,8 +102,8 @@ public partial class App : Application
     private void ShowMicOnTray()
     {
         if (_tray is null || _center is null) return;
-        _tray.Icon = _center.MicLive ? _liveIcon : _icon;
-        _tray.Text = _center.MicLive ? "VoiceDash: microphone on" : "VoiceDash: microphone off";
+        _tray.Icon = _center.Listening.MicLive ? _liveIcon : _icon;
+        _tray.Text = _center.Listening.MicLive ? "VoiceDash: microphone on" : "VoiceDash: microphone off";
     }
 
     private static System.Drawing.Icon WithDot(System.Drawing.Icon icon)

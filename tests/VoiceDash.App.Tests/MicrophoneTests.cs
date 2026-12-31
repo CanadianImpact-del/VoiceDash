@@ -232,7 +232,7 @@ public class LostMicrophoneTests
     private static List<(MicState State, bool Sign)> Watch(Rig rig)
     {
         var shown = new List<(MicState, bool)>();
-        rig.Center.PropertyChanged += (_, _) => shown.Add((rig.Center.State, rig.Center.MicLive));
+        rig.Center.Listening.PropertyChanged += (_, _) => shown.Add((rig.Center.Listening.State, rig.Center.Listening.MicLive));
         return shown;
     }
 
@@ -246,7 +246,7 @@ public class LostMicrophoneTests
     {
         rig.Speaker.Speak();
         await rig.Idle();
-        await rig.Until(() => rig.Center.State == then, $"back to {then}");
+        await rig.Until(() => rig.Center.Listening.State == then, $"back to {then}");
     }
 
     [Fact]
@@ -255,19 +255,19 @@ public class LostMicrophoneTests
         rig.Mic.Plug("Desk microphone"); // opened once more, so quickly that nobody noticed
         await rig.Idle();
         Assert.Empty(rig.Texts);
-        Assert.Equal((MicState.Listening, true), (rig.Center.State, rig.Center.MicLive));
+        Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
 
         rig.Mic.Loud(70);
         await Lose(rig);
         Assert.Equal([Gone], rig.Texts);
-        Assert.Equal((MicState.Unavailable, false, 0), (rig.Center.State, rig.Center.MicLive, rig.Center.Level));
+        Assert.Equal((MicState.Unavailable, false, 0), (rig.Center.Listening.State, rig.Center.Listening.MicLive, rig.Center.Listening.Level));
         await rig.Type("open notepad");
         Assert.Equal(["launch Notepad"], rig.Programs.Did);
 
         rig.Mic.Plug("Webcam");
         await rig.Idle();
         Assert.Equal("The microphone is “Webcam” now.", rig.Last);
-        Assert.Equal((MicState.Listening, true), (rig.Center.State, rig.Center.MicLive));
+        Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
         Assert.DoesNotContain(rig.Speaker.Said, s => s.Contains("microphone")); // only on screen
         await rig.Say("Dwayne, open paint");
         Assert.Equal(["launch Notepad", "launch Paint"], rig.Programs.Did);
@@ -277,10 +277,10 @@ public class LostMicrophoneTests
     public void There_was_none_at_the_start() => Rig.Run(async rig =>
     {
         Assert.Equal(["I can't find a microphone. Check that it's plugged in. I'll notice when it works, and you can type meanwhile."], rig.Texts);
-        Assert.Equal((MicState.Unavailable, false), (rig.Center.State, rig.Center.MicLive));
+        Assert.Equal((MicState.Unavailable, false), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
         rig.Mic.Plug("Desk microphone");
         await rig.Idle();
-        Assert.Equal((MicState.Listening, true), (rig.Center.State, rig.Center.MicLive));
+        Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
     }, rig => rig.Mic.Plugged = null);
 
     /// <summary>Each of these goes back to the resting state in a place of its own.</summary>
@@ -320,17 +320,17 @@ public class LostMicrophoneTests
         rig.Mic.Loud(70);
         await rig.Idle();
         rig.Center.ToggleMute();
-        Assert.Equal(0, rig.Center.Level);
+        Assert.Equal(0, rig.Center.Listening.Level);
         await Lose(rig);
-        Assert.Equal(MicState.Muted, rig.Center.State);
+        Assert.Equal(MicState.Muted, rig.Center.Listening.State);
         rig.Center.ToggleMute();
-        Assert.Equal((MicState.Unavailable, false), (rig.Center.State, rig.Center.MicLive));
+        Assert.Equal((MicState.Unavailable, false), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
         rig.Center.ToggleMute();
         rig.Mic.Plug("Desk microphone");
         await rig.Idle();
-        Assert.Equal((MicState.Muted, false), (rig.Center.State, rig.Center.MicLive));
+        Assert.Equal((MicState.Muted, false), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
         rig.Center.ToggleMute();
-        Assert.Equal((MicState.Listening, true), (rig.Center.State, rig.Center.MicLive));
+        Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
     });
 
     [Fact]
@@ -341,13 +341,13 @@ public class LostMicrophoneTests
         await rig.Type("why is the sky blue");
         await Spoken(rig, MicState.Muted);
         NeverListened(shown);
-        Assert.Equal("Mic off", rig.Center.StatusText);
+        Assert.Equal("Mic off", rig.Center.Dashboard.StatusText);
     }, rig => rig.Speaker.Lifelike = true);
 
     [Fact]
     public void Before_the_notice_is_accepted_it_never_says_it_listens() => Rig.Run(async rig =>
     {
-        Assert.Equal(MicState.NotAccepted, rig.Center.State);
+        Assert.Equal(MicState.NotAccepted, rig.Center.Listening.State);
         var shown = Watch(rig);
         await rig.Type("why is the sky blue");
         await Spoken(rig, MicState.NotAccepted);
@@ -355,6 +355,6 @@ public class LostMicrophoneTests
         Assert.False(rig.Mic.Started);
         rig.Center.AcceptNotice();
         await rig.Idle();
-        Assert.Equal((MicState.Listening, true), (rig.Center.State, rig.Center.MicLive));
+        Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
     }, rig => { rig.Settings.NoticeAccepted = 0; rig.Speaker.Lifelike = true; });
 }

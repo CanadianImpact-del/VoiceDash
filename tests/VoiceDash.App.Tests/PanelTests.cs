@@ -12,23 +12,23 @@ public class PanelTests
     {
         rig.Settings.HomeCity = "Toronto";
         await rig.Say("Dwayne, what time is it?");
-        Assert.Equal("Last request: a command, without a model. Nothing left this PC.", rig.Center.LastHandled);
+        Assert.Equal("Last request: a command, without a model. Nothing left this PC.", rig.Center.Dashboard.LastHandled);
         await rig.Say("Dwayne, what's the weather?");
-        await rig.Until(() => rig.Center.LastHandled.Contains("weather service"), "the weather");
+        await rig.Until(() => rig.Center.Dashboard.LastHandled.Contains("weather service"), "the weather");
         await rig.Say("Dwayne, search for cats");
-        Assert.Contains("a website in your browser", rig.Center.LastHandled);
+        Assert.Contains("a website in your browser", rig.Center.Dashboard.LastHandled);
         await rig.Say("Dwayne, why is the sky blue?");
-        await rig.Until(() => rig.Center.LastHandled == "Last request: Claude. Left this PC: your question, to Claude.", "Claude");
+        await rig.Until(() => rig.Center.Dashboard.LastHandled == "Last request: Claude. Left this PC: your question, to Claude.", "Claude");
         await rig.Say("Dwayne, my password is purple monkey 42, is it good?");
-        await rig.Until(() => rig.Center.LastHandled == "Last request: no model. Nothing left this PC.", "held back");
+        await rig.Until(() => rig.Center.Dashboard.LastHandled == "Last request: no model. Nothing left this PC.", "held back");
 
         rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"git_activity","args":{}}""");
         rig.Code.SkillReplies.Enqueue("""{"kind":"answer","text":"All done."}""");
         await rig.Say("Dwayne, run my standup");
-        await rig.Until(() => rig.Center.LastHandled == "Last request: standup, with Claude. Left this PC: what it found, to Claude.", "a skill");
-        Assert.Equal("Nothing is running", rig.Center.RunningNow);
+        await rig.Until(() => rig.Center.Dashboard.LastHandled == "Last request: standup, with Claude. Left this PC: what it found, to Claude.", "a skill");
+        Assert.Equal("Nothing is running", rig.Center.Dashboard.RunningNow);
         await rig.Say("Dwayne, give me my brief");
-        await rig.Until(() => rig.Center.LastHandled == "Last request: morning brief, without a model. Left this PC: your city, to the weather service; a request for the headlines, to CBC.", "the brief");
+        await rig.Until(() => rig.Center.Dashboard.LastHandled == "Last request: morning brief, without a model. Left this PC: your city, to the weather service; a request for the headlines, to CBC.", "the brief");
     });
 
     [Fact]

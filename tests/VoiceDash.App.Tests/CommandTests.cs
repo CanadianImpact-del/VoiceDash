@@ -62,7 +62,7 @@ public class CommandTests
         await rig.Say("Dwayne, type correct horse battery");
         Assert.Empty(rig.Actions);
         Assert.DoesNotContain(rig.Texts, t => t.Contains("horse"));
-        Assert.DoesNotContain("horse", rig.Center.StatusText);
+        Assert.DoesNotContain("horse", rig.Center.Dashboard.StatusText);
         Assert.Contains(rig.Texts, t => t == "(hidden)");
     });
 

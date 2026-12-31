@@ -13,18 +13,18 @@ public class FollowUpWindowTests
 
         await rig.Say("Dwayne, why is the sky blue?");
         await rig.Until(() => rig.Speaker.IsSpeaking, "the answer");
-        Assert.False(rig.Center.FollowUpOpen); // not before the voice has stopped
+        Assert.False(rig.Center.FollowUp.Open); // not before the voice has stopped
         await rig.Spoken();
-        Assert.True(rig.Center.FollowUpOpen);
-        Assert.Equal(8, rig.Center.FollowUpSeconds);
-        Assert.True(rig.Center.MicLive);
+        Assert.True(rig.Center.FollowUp.Open);
+        Assert.Equal(8, rig.Center.FollowUp.Seconds);
+        Assert.True(rig.Center.Listening.MicLive);
 
         await rig.Say("And what about at sunset?");
         Assert.Equal(2, rig.Code.Asked.Count);
         await rig.Until(() => rig.Speaker.IsSpeaking, "the second answer");
-        Assert.False(rig.Center.FollowUpOpen);
+        Assert.False(rig.Center.FollowUp.Open);
         await rig.Spoken();
-        Assert.True(rig.Center.FollowUpOpen); // the answer opens it again
+        Assert.True(rig.Center.FollowUp.Open); // the answer opens it again
     }, rig => rig.Speaker.Lifelike = true);
 
     [Theory]
@@ -72,7 +72,7 @@ public class FollowUpWindowTests
         foreach (var talk in new[] { "Thank you.", "Yes.", "I saw Maria at the doctor's yesterday.", "So.", "The zebra money is in the drawer." }) await rig.Say(talk);
         Assert.Equal(before, rig.Center.Log.Count);
         Assert.Empty(rig.Code.Asked);
-        Assert.True(rig.Center.FollowUpOpen);
+        Assert.True(rig.Center.FollowUp.Open);
         Assert.DoesNotContain("zebra", File.ReadAllText(Path.Combine(AppPaths.Folder, "voice.log")));
     });
 
@@ -105,7 +105,7 @@ public class FollowUpWindowTests
             rig.Center.ApplySettings();
             await rig.Say("Dwayne, what time is it?");
             await rig.Spoken();
-            Assert.False(rig.Center.FollowUpOpen);
+            Assert.False(rig.Center.FollowUp.Open);
         }
         rig.Settings.FollowUp = false;
         await Never();
@@ -118,7 +118,7 @@ public class FollowUpWindowTests
         rig.Center.PushToTalk();
         await rig.Say("what time is it");
         await rig.Spoken();
-        Assert.False(rig.Center.FollowUpOpen);
+        Assert.False(rig.Center.FollowUp.Open);
     });
 }
 
@@ -153,7 +153,7 @@ public class EverydayTests
         Assert.Equal("Your pasta timer is done.", rig.Speaker.Said[^1]);
         Assert.Contains("chime", rig.Windows.Did);
         await rig.Spoken();
-        Assert.False(rig.Center.FollowUpOpen);
+        Assert.False(rig.Center.FollowUp.Open);
 
         await rig.Type("cancel the timer");
         Assert.Equal("Cancelled the 1 hour timer.", rig.Last);

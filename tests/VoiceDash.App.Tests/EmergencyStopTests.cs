@@ -146,11 +146,11 @@ public class EmergencyStopTests
     public void Words_on_screen_that_havent_been_sent_yet(bool muted) => Rig.Run(async rig =>
     {
         rig.Mic.Say("Dwayne, open notepad");
-        await rig.Until(() => rig.Center.Draft.Contains("notepad"), "the words on screen");
+        await rig.Until(() => rig.Center.Listening.Draft.Contains("notepad"), "the words on screen");
         if (muted) rig.Center.ToggleMute();
         rig.Center.EmergencyStop();
         Assert.False(rig.Center.Handling);
-        Assert.Equal("", rig.Center.Draft);
+        Assert.Equal("", rig.Center.Listening.Draft);
         await rig.Idle();
         Assert.Empty(rig.Actions);
     }, rig => rig.SendDelay = TimeSpan.FromSeconds(5));
@@ -164,7 +164,7 @@ public class EmergencyStopTests
         await rig.Until(() => rig.Transcriber.Heard.Count == 1, "recognizing the words");
         rig.Center.EmergencyStop();
         rig.Center.ToggleMute();
-        Assert.False(rig.Center.Muted);
+        Assert.False(rig.Center.Listening.Muted);
         recognized.SetResult();
         await rig.Idle(200);
         Assert.Empty(rig.Actions);
@@ -214,7 +214,7 @@ public class EmergencyStopTests
         await rig.Until(() => waiting.IsSet, "waiting for the window");
         rig.Center.EmergencyStop();
         there.Set();
-        await rig.Until(() => rig.Center.LastHandled.Length > 0, "the end of it");
+        await rig.Until(() => rig.Center.Dashboard.LastHandled.Length > 0, "the end of it");
         Assert.Equal(["launch Notepad"], rig.Actions);
     });
 
@@ -223,7 +223,7 @@ public class EmergencyStopTests
     {
         rig.Windows.Charge = new(50, PluggedIn: true, null); // on battery none does
         await rig.Center.Skills.RefreshAsync();
-        var run = rig.Center.RunSkillAsync(rig.Center.Skills.Rows.Single(r => r.Skill.Name == "standup").Skill, "", CommandSource.Skill, planned: true);
+        var run = rig.Center.Starter.RunAsync(rig.Center.Skills.Rows.Single(r => r.Skill.Name == "standup").Skill, "", CommandSource.Skill, planned: true);
         await rig.Until(() => rig.Code.SkillHeard.Count == 1, "asking Claude"); // who doesn't answer
         rig.Center.EmergencyStop();
         Assert.False(await run);

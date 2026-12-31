@@ -17,7 +17,7 @@ public class ModelTests
         await rig.Type("hey claude I want to draw");
         Assert.Equal(["launch Paint"], rig.Programs.Did);
         Assert.Contains("Sure.", rig.Speaker.Said);
-        Assert.Equal(10, rig.Center.OwnTokens.Today);
+        Assert.Equal("10", rig.Center.Readouts.Now().Single(r => r.Label == "Tokens today").Value);
         Assert.Empty(rig.Api.Asked);
         await rig.Type("new conversation");
         Assert.Equal(1, rig.Code.Resets);

@@ -21,8 +21,8 @@ public class WebsiteAppTests
         Assert.Contains("Content-Security-Policy", System.IO.File.ReadAllText(File));
         Assert.Contains("page " + File, rig.Desktop.Did);
         Assert.Contains(rig.Code.SkillHeard, t => t.Contains("create a website for Rosa"));
-        Assert.Contains("a website, with Claude", rig.Center.LastHandled);
-        Assert.Equal("Nothing is running", rig.Center.RunningNow);
+        Assert.Contains("a website, with Claude", rig.Center.Dashboard.LastHandled);
+        Assert.Equal("Nothing is running", rig.Center.Dashboard.RunningNow);
     });
 
     [Fact]
@@ -40,14 +40,14 @@ public class WebsiteAppTests
     public void Stop_ends_it_and_questions_work_meanwhile() => Run(async rig =>
     {
         await rig.Say("Dwayne, make a website about tea"); // no reply comes
-        Assert.Equal("Making a website, with Claude", rig.Center.RunningNow);
+        Assert.Equal("Making a website, with Claude", rig.Center.Dashboard.RunningNow);
         await rig.Say("Dwayne, why is the sky blue?");
         await rig.Until(() => rig.Last == "Sure.", "the answer");
         await rig.Say("Dwayne, make a website about coffee");
         Assert.StartsWith("I'm still making the last website.", rig.Last);
         await rig.Say("Dwayne, stop");
         Assert.Equal("Okay, I stopped making the website.", rig.Last);
-        await rig.Until(() => rig.Center.RunningNow == "Nothing is running", "the end");
+        await rig.Until(() => rig.Center.Dashboard.RunningNow == "Nothing is running", "the end");
         Assert.False(Directory.Exists(OwnersFolders.Websites.Path));
     });
 
@@ -79,7 +79,7 @@ public class WebsiteAppTests
         await rig.Click(approve: true);
         await rig.Until(() => rig.Last == "Claude Code is opening.", "Claude Code");
         Assert.StartsWith("plan my bakery: ", Assert.Single(rig.Features.Did));
-        Assert.Contains("with Claude Code", rig.Center.LastHandled);
+        Assert.Contains("with Claude Code", rig.Center.Dashboard.LastHandled);
     });
 
     [Fact]

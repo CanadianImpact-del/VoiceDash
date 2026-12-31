@@ -106,7 +106,7 @@ public class BriefAppTests
         await rig.Until(() => rig.Texts.Contains("First run."), "the first run");
         await rig.Spoken();
         await rig.Say("that's all"); // closes the time for a follow-up
-        Assert.False(rig.Center.FollowUpOpen);
+        Assert.False(rig.Center.FollowUp.Open);
         await Later(rig, 1); // its schedule is noticed
     }
 
