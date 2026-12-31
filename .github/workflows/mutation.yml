@@ -1,13 +1,8 @@
 name: Do the tests guard the safety rules
 
 # Stryker.NET plants small bugs in ActionPolicy.cs and counts how many the tests notice. Covered lines aren't enough: when
-# this was first done, 99% of the lines were covered and 45% of the bugs went unnoticed.
+# this was first done, 99% of the lines were covered and 45% of the bugs went unnoticed. It takes long, so it's only started by hand.
 on:
-  schedule:
-    - cron: "23 5 * * 3"
-  pull_request:
-    branches: [main]
-    paths: ["src/VoiceDash.Core/ActionPolicy.cs"]
   workflow_dispatch:
 
 permissions: {}

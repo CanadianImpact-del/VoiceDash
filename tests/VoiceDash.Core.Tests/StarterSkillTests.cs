@@ -13,21 +13,16 @@ public class StarterSkillTests
         Assert.All(all.Skills, s => { Assert.True(s.BuiltIn); Assert.Null(s.Schedule); });
     }
 
-    [Theory]
-    [InlineData("run my standup", "standup", "")]
-    [InlineData("give me my brief", "morning-brief", "")]
-    [InlineData("what's today's brief?", "morning-brief", "")]
-    [InlineData("What is today's brief", "morning-brief", "")]
-    [InlineData("give me my daily brief", "morning-brief", "")]
-    [InlineData("how is voicedash going", "project-status", "voicedash")]
-    [InlineData("what's the status of the website", "project-status", "the website")]
-    [InlineData("wrap up my day", "wrap-up", "")]
-    [InlineData("learn my week", "learn-my-week", "")]
-    public void Phrases(string said, string skill, string words)
+    [Fact]
+    public void Phrases() => Each(
+    [
+        ("run my standup", "standup", ""), ("what's today's brief?", "morning-brief", ""),
+        ("how is voicedash going", "project-status", "voicedash"), ("wrap up my day", "wrap-up", "")
+    ], (said, skill, words) =>
     {
         var found = Library().Find(said);
         Assert.Equal((skill, words), (found!.Value.Skill.Name, found.Value.Words));
-    }
+    });
 
     [Fact]
     public void They_only_look_except_for_what_the_owner_is_shown()

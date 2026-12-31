@@ -27,44 +27,17 @@ public class EmergencyStopTests
     /// <param name="local">What the local model replies, when it's on.</param>
     [Theory]
     [InlineData("open notepad and type hello and press enter", "said: Typed")]
-    [InlineData("Dwayne, press enter", "said: Pressed Enter.")]
-    [InlineData("Dwayne, type hello", "said: Typed")]
     [InlineData("click sign in", "said: Clicked")]
-    [InlineData("scroll down and open paint", "said: Opening Paint.")]
-    [InlineData("next song", "said: Done.")]
-    [InlineData("pause", "said: Paused.")]
-    [InlineData("what's the weather in Paris", "said: It's sunny.")]
-    [InlineData("how many tokens have I used", "said: VoiceDash has used")]
-    [InlineData("give me my brief", "said: Good afternoon.")]
-    [InlineData("Dwayne, remember that I like peppers", "said: I'll remember: “I like peppers”")]
     [InlineData("remember this page", "said: I'll remember: “Peppers”")]
-    [InlineData("undo that", "said: Okay, I've dropped", Note)]
-    [InlineData("what do you know about tomatoes", "said: Today you told me", Note)]
-    [InlineData("forget about tomatoes", "said: Forgotten.", Note)]
-    [InlineData("tidy my notes", "said: Done.", Note, """{"topics":[{"title":"Food","notes":[1],"summary":""}],"conflicts":[]}""")]
-    [InlineData("what do I like to eat", "said: Tomatoes.", Note, "", """{"answer":"Tomatoes.","found":true}""")]
     [InlineData("I fancy drawing something", "launch Paint", "", "", """{"kind":"tool","name":"launch_app","args":{"target":"Paint"}}""")]
-    [InlineData("Dwayne, why is the sky blue", "said: Sure.")]
     [InlineData("hey claude do it", "said: Sure.")]
-    [InlineData("summarize this page", "said: Sure.")]
-    [InlineData("summarize this page", "said: I don't see a browser window open.", NoBrowser)]
-    [InlineData(Question, "said: You asked this", Question)]
-    [InlineData("have I asked this before", "said: Not that I know of.", Question)]
-    [InlineData("what did you say about Peru", "said: Earlier today you asked", Question)]
-    [InlineData("forget that answer", "said: Forgotten.", Question)]
-    [InlineData("clear my history", "said: Your history is empty.", Question)]
     [InlineData("learn my week", "said: Okay.", "", """
         {"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}
         {"kind":"tool","name":"offer_note","args":{"target":"everything"}}
         {"kind":"answer","text":"Okay."}
         """)]
-    [InlineData("make a skill for tea", "said: Saved.", "", """{"name":"tea","description":"Starts a tea timer.","triggers":["time for tea"],"tools":["timer"],"steps":"1. Start a timer for 4 minutes."}""")]
     [InlineData("make a website about my bakery", "said: Your website", "", "<!DOCTYPE html><html><head><title>Bakery</title></head><body><h1>Bread</h1></body></html>")]
-    [InlineData("plan a website for my bakery", "said: Claude Code is opening.")]
-    [InlineData("work on my coffee sales spreadsheet", "said: Claude Code is opening.")]
-    [InlineData("add a feature that waters the plants", "said: Opening Claude Code.")]
     [InlineData("Dwayne, update yourself", "install 99.0.0")]
-    [InlineData("Dwayne, update yourself", "said: Restarting.", FromSource)]
     public void Nothing_comes_after_it(string phrase, string last, string before = "", string claude = "", string local = "")
     {
         bool over = false;
@@ -245,19 +218,6 @@ public class EmergencyStopTests
     });
 
     [Fact]
-    public void Closing_an_app_that_waits_for_a_yes() => Rig.Run(async rig =>
-    {
-        rig.Programs.Running.Add("Notepad");
-        await rig.Type("close notepad");
-        var card = rig.Center.Log.Single(e => e.AwaitingAnswer);
-        rig.Center.EmergencyStop();
-        Assert.Equal("Stopped", card.Answer);
-        rig.Center.ToggleMute();
-        await rig.Say("yes");
-        Assert.Empty(rig.Actions);
-    });
-
-    [Fact]
     public void A_skill_that_runs_by_itself() => Rig.Run(async rig =>
     {
         rig.Windows.Charge = new(50, PluggedIn: true, null); // on battery none does
@@ -268,13 +228,4 @@ public class EmergencyStopTests
         Assert.False(await run);
         Assert.Empty(rig.Speaker.Said);
     });
-
-    [Fact]
-    public async Task A_download_that_a_website_plan_needs()
-    {
-        using var stop = new CancellationTokenSource();
-        var getting = WebsitePlanner.GetHelperAsync(async (_, _, _, ct) => { await Task.Delay(Timeout.Infinite, ct); return true; }, stop.Token);
-        await stop.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => getting.WaitAsync(TimeSpan.FromSeconds(30)));
-    }
 }

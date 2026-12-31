@@ -83,26 +83,27 @@ public sealed class BrowserPage : IPageTarget
         return items;
     }
 
-    public bool Click(PageView page, PageItem item)
+    public bool Click(Permit permit, PageView page, PageItem item)
     {
+        Policies.Check(permit, PolicyAction.ClickPage, page.Window, item.IsTitle ? "" : item.Name);
         var hwnd = (IntPtr)page.Window.Handle;
-        if (!Desktop.Focus(hwnd)) throw new InputRefusedException($"I couldn't switch to {page.Browser}. Click on it and try again.");
+        if (!Desktop.Focus(permit, hwnd)) throw new InputRefusedException($"I couldn't switch to {page.Browser}. Click on it and try again.");
         bool clicked = false;
-        Desktop.Gate.Send(() =>
+        Desktop.Gate.Send(permit, () =>
         {
             if (Desktop.Foreground() != hwnd) throw new InputRefusedException("Another window came to the front, so I stopped.");
             // Some pages answer a click only after a question of their own is closed. By then it has been clicked.
-            var clicking = Task.Run(() => Press((AutomationElement)item.Handle!, item.Name));
+            var clicking = Task.Run(() => Press(permit, (AutomationElement)item.Handle!, item.Name));
             clicked = !clicking.Wait(ClickTimeout) || clicking.Result;
         });
         return clicked;
     }
 
-    private static bool Press(AutomationElement e, string name)
+    private static bool Press(Permit permit, AutomationElement e, string name)
     {
         try
         {
-            if (e.Current.Name.Trim() != name) return false; // it became something else
+            if (e.Current.Name.Trim() != name || permit.By.Stop.IsCancellationRequested) return false; // it became something else, or Stop was pressed meanwhile
             if (e.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke)) ((InvokePattern)invoke).Invoke();
             else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out var toggle)) ((TogglePattern)toggle).Toggle();
             else if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var select)) ((SelectionItemPattern)select).Select();

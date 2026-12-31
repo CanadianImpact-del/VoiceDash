@@ -22,44 +22,28 @@ public class ActionPolicyTests
         Assert.Null(ActionPolicy.Of(new ActionTag("format_disk", "c")));
     }
 
-    [Theory]
-    [InlineData("Dwayne, approve", PolicyDecision.AskPhysically)]
-    [InlineData("Dwayne, choose option 2", PolicyDecision.AskPhysically)]
-    [InlineData("Dwayne, tell Claude Code to delete the tests", PolicyDecision.AskPhysically)]
-    [InlineData("Dwayne, update yourself", PolicyDecision.AskPhysically)]
-    [InlineData("Dwayne, add a feature to set timers", PolicyDecision.AskPhysically)]
-    [InlineData("Dwayne, reject", PolicyDecision.Allow)]
-    [InlineData("Dwayne, show me the changes", PolicyDecision.Allow)]
-    [InlineData("Dwayne, close Notepad", PolicyDecision.AskByVoice)]
-    [InlineData("Dwayne, open Spotify", PolicyDecision.Allow)]
-    public void Spoken_commands(string phrase, PolicyDecision expected) =>
-        Assert.Equal(expected, Decide(ActionPolicy.Of(new CommandParser("dwayne").Parse(phrase)), Build));
+    [Fact]
+    public void Spoken_commands() => Each(
+    [
+        ("Dwayne, approve", PolicyDecision.AskPhysically), ("Dwayne, choose option 2", PolicyDecision.AskPhysically),
+        ("Dwayne, tell Claude Code to delete the tests", PolicyDecision.AskPhysically),
+        ("Dwayne, update yourself", PolicyDecision.AskPhysically), ("Dwayne, add a feature to set timers", PolicyDecision.AskPhysically),
+        ("Dwayne, reject", PolicyDecision.Allow), ("Dwayne, show me the changes", PolicyDecision.Allow),
+        ("Dwayne, close Notepad", PolicyDecision.AskByVoice), ("Dwayne, open Spotify", PolicyDecision.Allow)
+    ], (phrase, expected) => Assert.Equal(expected, Decide(ActionPolicy.Of(new CommandParser("dwayne").Parse(phrase)), Build)));
 
-    [Theory]
-    [InlineData("windowsterminal", "x")]
-    [InlineData("WindowsTerminal", "CASCADIA_HOSTING_WINDOW_CLASS")]
-    [InlineData("powershell", "ConsoleWindowClass")]
-    [InlineData("pwsh", "x")]
-    [InlineData("powershell_ise", "x")]
-    [InlineData("cmd", "ConsoleWindowClass")]
-    [InlineData("conhost", "x")]
-    [InlineData("OpenConsole", "x")]
-    [InlineData("wsl", "x")]
-    [InlineData("ubuntu", "x")]
-    [InlineData("mintty", "mintty")]
-    [InlineData("git-bash", "x")]
-    [InlineData("bash", "x")]
-    [InlineData("putty", "PuTTY")]
-    [InlineData("renamed-tool", "ConsoleWindowClass")] // a console program of any name
-    [InlineData("explorer", "#32770")] // the Run box
-    [InlineData("regedit", "RegEdit_RegEdit")]
-    [InlineData("Taskmgr", "TaskManagerWindow")]
-    [InlineData("CredentialUIBroker", "Credential Dialog Xaml Host")]
-    [InlineData("consent", "x")]
-    [InlineData("LogonUI", "x")]
-    [InlineData("VoiceDash", "x")]
-    [InlineData("", "x")] // no name: not identified
-    public void Never_typed_into(string process, string windowClass)
+    [Fact]
+    public void Never_typed_into() => Each(
+    [
+        ("windowsterminal", "x"), ("WindowsTerminal", "CASCADIA_HOSTING_WINDOW_CLASS"), ("powershell", "ConsoleWindowClass"),
+        ("pwsh", "x"), ("powershell_ise", "x"), ("cmd", "ConsoleWindowClass"), ("conhost", "x"), ("OpenConsole", "x"), ("wsl", "x"),
+        ("ubuntu", "x"), ("mintty", "mintty"), ("git-bash", "x"), ("bash", "x"), ("putty", "PuTTY"),
+        ("renamed-tool", "ConsoleWindowClass"), // a console program of any name
+        ("explorer", "#32770"), // the Run box
+        ("regedit", "RegEdit_RegEdit"), ("Taskmgr", "TaskManagerWindow"), ("CredentialUIBroker", "Credential Dialog Xaml Host"),
+        ("consent", "x"), ("LogonUI", "x"), ("VoiceDash", "x"),
+        ("", "x") // no name: not identified
+    ], (process, windowClass) =>
     {
         var w = new WindowInfo(9, process, windowClass, "Some title");
         foreach (var source in Enum.GetValues<CommandSource>())
@@ -68,7 +52,7 @@ public class ActionPolicyTests
             Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.PressEnter, w, Box, source: source));
             Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.PressKey, w, Box, key: "tab", source: source));
         }
-    }
+    });
 
     [Fact]
     public void Unknown_elevated_and_own_windows_are_blocked()
@@ -80,12 +64,9 @@ public class ActionPolicyTests
         Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.PressEnter, Chrome with { Title = "DevTools - example.com" }, Box));
     }
 
-    [Theory]
-    [InlineData("Terminal 1, powershell")]
-    [InlineData("Terminal input")]
-    [InlineData("Console prompt")]
-    public void A_terminal_inside_another_app_is_blocked(string label) =>
-        Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.TypeText, new WindowInfo(5, "Code", "Chrome_WidgetWin_1", "x.cs - Visual Studio Code"), new(FieldKind.Text, label), "whoami"));
+    [Fact]
+    public void A_terminal_inside_another_app_is_blocked() => Each(["Terminal 1, powershell", "Terminal input", "Console prompt"], label =>
+        Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.TypeText, new WindowInfo(5, "Code", "Chrome_WidgetWin_1", "x.cs - Visual Studio Code"), new(FieldKind.Text, label), "whoami")));
 
     [Fact]
     public void Enter_needs_a_click_except_in_a_browser()
@@ -97,20 +78,17 @@ public class ActionPolicyTests
         Assert.Equal(PolicyDecision.Allow, Decide(PolicyAction.PressEnter, Notepad, Box, source: CommandSource.Typed)); // typing is a physical act
     }
 
-    [Theory]
-    [InlineData("javascript:alert(1)")]
-    [InlineData("  JavaScript : alert(1)")]
-    [InlineData("java script:alert(1)")]
-    [InlineData("data:text/html,x")]
-    [InlineData("file:///c:/x")]
-    [InlineData("VBScript:x")]
-    [InlineData("java\u200Bscript:x")]
-    public void Addresses_that_run_code_are_blocked_in_browsers(string text)
+    [Fact]
+    public void Addresses_that_run_code_are_blocked_in_browsers() => Each(
+    [
+        "javascript:alert(1)", "  JavaScript : alert(1)", "java script:alert(1)", "data:text/html,x", "file:///c:/x", "VBScript:x",
+        "java\u200Bscript:x"
+    ], text =>
     {
         Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.TypeText, Chrome, Box, text));
         Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.TypeText, Chrome, Box, text, source: CommandSource.Typed));
         Assert.Equal(PolicyDecision.Block, Decide(PolicyAction.PressEnter, Chrome, new(FieldKind.Text, "Address and search bar", text)));
-    }
+    });
 
     [Fact]
     public void An_address_that_runs_code_cannot_be_typed_in_two_parts()
@@ -120,33 +98,24 @@ public class ActionPolicyTests
         Assert.Equal(PolicyDecision.Allow, Decide(PolicyAction.TypeText, Chrome, Box, "what is javascript"));
     }
 
-    [Theory]
-    [InlineData("Password")]
-    [InlineData("Enter your passcode")]
-    [InlineData("PIN")]
-    [InlineData("One-time code")]
-    [InlineData("Verification code")]
-    [InlineData("CVV")]
-    [InlineData("Card number")]
-    [InlineData("cardNumber")]
-    [InlineData("user_pin")]
-    [InlineData("cc-csc")]
-    public void Secret_boxes_are_refused_by_label(string label)
+    [Fact]
+    public void Secret_boxes_are_refused_by_label() => Each(
+    [
+        "Password", "Enter your passcode", "PIN", "One-time code", "Verification code", "CVV", "Card number", "cardNumber", "user_pin",
+        "cc-csc"
+    ], label =>
     {
         var result = ActionPolicy.Decide(new PolicyRequest(PolicyAction.TypeText, Asking.By(CommandSource.Typed), Chrome, new(FieldKind.Text, label), "hunter2"));
         Assert.Equal(PolicyDecision.Block, result.Decision);
         Assert.True(result.Secret);
         Assert.DoesNotContain("hunter2", result.Reason);
-    }
+    });
 
-    [Theory]
-    [InlineData("Search Pinterest")]
-    [InlineData("Shipping address")]
-    [InlineData("Address and search bar")]
-    [InlineData("Discard changes note")]
-    [InlineData("Message")]
-    [InlineData("Postal code")]
-    public void Ordinary_boxes_are_not_taken_for_secret_ones(string label) => Assert.False(ActionPolicy.IsSecretLabel(label));
+    [Fact]
+    public void Ordinary_boxes_are_not_taken_for_secret_ones() => Each(
+    [
+        "Search Pinterest", "Shipping address", "Address and search bar", "Discard changes note", "Message", "Postal code"
+    ], label => Assert.False(ActionPolicy.IsSecretLabel(label)));
 
     [Fact]
     public void Password_boxes_are_refused_and_unreadable_ones_need_a_click()

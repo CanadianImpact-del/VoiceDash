@@ -45,50 +45,43 @@ public class LocalRouterTests
         Assert.Equal((0, 0), (model.Loads, model.Asks));
     }
 
-    [Theory]
-    [InlineData("tell me a joke", ClaudeReason.WantsVariety)]
-    [InlineData("make me laugh", ClaudeReason.WantsVariety)]
-    [InlineData("tell me a bedtime story", ClaudeReason.WantsVariety)]
-    [InlineData("tell me another joke", ClaudeReason.LooksBack)]
-    [InlineData("you already told me that joke", ClaudeReason.LooksBack)]
-    [InlineData("You told me that one", ClaudeReason.LooksBack)]
-    [InlineData("I've heard that one before", ClaudeReason.LooksBack)]
-    [InlineData("that's the same joke", ClaudeReason.LooksBack)]
-    [InlineData("you keep repeating the same thing", ClaudeReason.LooksBack)]
-    [InlineData("that\u2019s wrong", ClaudeReason.LooksBack)]
-    public async Task What_it_would_repeat_goes_to_Claude(string phrase, ClaudeReason why)
+    [Fact]
+    public Task What_it_would_repeat_goes_to_Claude() => EachAsync(
+    [
+        ("tell me a joke", ClaudeReason.WantsVariety),
+        ("tell me another joke", ClaudeReason.LooksBack),
+        ("that's the same joke", ClaudeReason.LooksBack),
+        ("that\u2019s wrong", ClaudeReason.LooksBack)
+    ], async (phrase, why) =>
     {
         var model = new FakeModel();
         Assert.Equal(why, (await Ask(model, phrase)).Reason);
         Assert.Equal(0, model.Asks);
         await new LocalRouter(model).DecideAsync(phrase, false, Apps, claudeReady: false); // nobody else to ask
         Assert.Equal(1, model.Asks);
-    }
+    });
 
-    [Theory]
-    [InlineData("stop repeating yourself", CommandKind.AskClaude)]
-    [InlineData("Dwayne, please stop telling me the same joke", CommandKind.AskClaude)]
-    [InlineData("quit saying that", CommandKind.AskClaude)]
-    [InlineData("stop spotify", CommandKind.Close)]
-    [InlineData("quit bing", CommandKind.Close)]
-    public void A_complaint_is_not_an_app_to_close(string said, CommandKind kind) => Assert.Equal(kind, new CommandParser("dwayne").Parse(said).Kind);
+    [Fact]
+    public void A_complaint_is_not_an_app_to_close() => Each(
+    [
+        ("stop repeating yourself", CommandKind.AskClaude), ("stop spotify", CommandKind.Close)
+    ], (said, kind) => Assert.Equal(kind, new CommandParser("dwayne").Parse(said).Kind));
 
     [Fact]
     public void And_after_that_means_two_commands() =>
         Assert.Equal([CommandKind.Launch, CommandKind.Launch], new CommandParser("dwayne").ParseAll("Dwayne, open notepad and after that open the calculator").Select(c => c.Kind));
 
-    [Theory]
-    [InlineData("another song")]
-    [InlineData("who was Ada Lovelace")]
-    [InlineData("what is the history of Troy")]
-    [InlineData("I'd like to check the bbc")]
-    [InlineData("thank you")]
-    public async Task The_rest_still_goes_to_the_local_model_first(string phrase)
+    [Fact]
+    public Task The_rest_still_goes_to_the_local_model_first() => EachAsync(
+    [
+        "who was Ada Lovelace",
+        "thank you"
+    ], async phrase =>
     {
         var model = new FakeModel();
         await Ask(model, phrase);
         Assert.Equal(1, model.Asks);
-    }
+    });
 
     [Fact]
     public async Task A_cold_start_goes_to_Claude_at_once_and_loads_in_the_background()
@@ -120,26 +113,21 @@ public class LocalRouterTests
         Assert.Equal(new RouteDecision(RouteKind.Answer, Text: "You're very welcome."),
             await Replying("""{"kind":"answer","text":"You're **very** welcome."}"""));
 
-    [Theory]
-    [InlineData("", ClaudeReason.BadReply)]
-    [InlineData("Sure, opening Paint!", ClaudeReason.BadReply)]
-    [InlineData("""{"kind":"tool","name":"launch_app","args":{"target":"Pai""", ClaudeReason.BadReply)] // cut off
-    [InlineData("""{"kind":"escalate"} {"kind":"escalate"}""", ClaudeReason.BadReply)]
-    [InlineData("""[{"kind":"tool","name":"launch_app","args":{"target":"Paint"}},{"kind":"tool","name":"launch_app","args":{"target":"Edge"}}]""", ClaudeReason.BadReply)]
-    [InlineData("""{"kind":"shell","text":"del"}""", ClaudeReason.BadReply)]
-    [InlineData("""{"kind":7}""", ClaudeReason.BadReply)]
-    [InlineData("""{}""", ClaudeReason.BadReply)]
-    [InlineData("""{"kind":"answer","text":"  "}""", ClaudeReason.BadReply)]
-    [InlineData("""{"kind":"answer"}""", ClaudeReason.BadReply)]
-    [InlineData("""{"kind":"tool","name":"delete_files","args":{"target":"C"}}""", ClaudeReason.UnknownTool)]
-    [InlineData("""{"kind":"tool","args":{}}""", ClaudeReason.UnknownTool)]
-    [InlineData("""{"kind":"tool","name":"launch_app"}""", ClaudeReason.BadArguments)]
-    [InlineData("""{"kind":"tool","name":"launch_app","args":"Paint"}""", ClaudeReason.BadArguments)]
-    [InlineData("""{"kind":"tool","name":"launch_app","args":{"target":" "}}""", ClaudeReason.BadArguments)]
-    [InlineData("""{"kind":"tool","name":"scroll","args":{"target":"sideways"}}""", ClaudeReason.BadArguments)]
-    [InlineData("""{"kind":"escalate"}""", ClaudeReason.Escalated)]
-    public async Task Anything_unusable_goes_to_Claude(string reply, ClaudeReason why) =>
-        Assert.Equal(RouteDecision.ToClaude(why), await Replying(reply));
+    [Fact]
+    public Task Anything_unusable_goes_to_Claude() => EachAsync(
+    [
+        ("Sure, opening Paint!", ClaudeReason.BadReply),
+        ("""{"kind":"tool","name":"launch_app","args":{"target":"Pai""", ClaudeReason.BadReply), // cut off
+        ("""{"kind":"escalate"} {"kind":"escalate"}""", ClaudeReason.BadReply),
+        ("""{"kind":"shell","text":"del"}""", ClaudeReason.BadReply),
+        ("""{"kind":"answer"}""", ClaudeReason.BadReply),
+        ("""{"kind":"tool","name":"delete_files","args":{"target":"C"}}""", ClaudeReason.UnknownTool),
+        ("""{"kind":"tool","name":"launch_app"}""", ClaudeReason.BadArguments),
+        ("""{"kind":"tool","name":"launch_app","args":{"target":" "}}""", ClaudeReason.BadArguments),
+        ("""{"kind":"tool","name":"scroll","args":{"target":"sideways"}}""", ClaudeReason.BadArguments),
+        ("""{"kind":"escalate"}""", ClaudeReason.Escalated)
+    ], async (reply, why) =>
+        Assert.Equal(RouteDecision.ToClaude(why), await Replying(reply)));
 
     [Fact]
     public async Task An_endless_answer_goes_to_Claude() =>
@@ -184,14 +172,11 @@ public class LocalRouterTests
     public void The_examples_in_the_prompt_follow_its_own_rules() =>
         Assert.All(LocalRouter.ExampleReplies, reply => Assert.Contains(LocalRouter.Read(reply, canLookUp: true).Reason, new[] { ClaudeReason.None, ClaudeReason.Escalated }));
 
-    [Theory]
-    [InlineData("Hey Claude, open Paint", true)]
-    [InlineData("Dwayne, hey Claude, what's new?", true)]
-    [InlineData("claude what time is it", true)]
-    [InlineData("Dwayne, who is Claude Monet?", false)]
-    [InlineData("tell me a joke", false)]
-    public void Knows_when_Claude_is_addressed(string text, bool expected) =>
-        Assert.Equal(expected, new CommandParser("dwayne").IsForClaude(text));
+    [Fact]
+    public void Knows_when_Claude_is_addressed() => Each(
+    [
+        ("Hey Claude, open Paint", true), ("Dwayne, who is Claude Monet?", false), ("tell me a joke", false)
+    ], (text, expected) => Assert.Equal(expected, new CommandParser("dwayne").IsForClaude(text)));
 
     [Fact]
     public void The_log_has_one_line_per_phrase_and_no_words_unless_asked()

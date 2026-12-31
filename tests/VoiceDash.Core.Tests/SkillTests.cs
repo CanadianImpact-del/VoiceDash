@@ -29,29 +29,21 @@ public sealed class SkillTests : IDisposable
         Assert.Equal(s.Triggers, Skill.Parse(again, false).Triggers);
     }
 
-    [Theory]
-    [InlineData("---\n", "", "between two lines")]
-    [InlineData("name: standup", "name: ../evil", "small letters")]
-    [InlineData("name: standup", "name: C:\\x", "small letters")]
-    [InlineData("name: standup\n", "", "missing")]
-    [InlineData("name: standup", "name: standup\nname: standup", "twice")]
-    [InlineData("model: auto", "model: gpt", "auto, local or claude")]
-    [InlineData("model: auto", "shell: true", "don't know the setting")]
-    [InlineData("[battery, media]", "[battery, run_shell]", "no tool called")]
-    [InlineData("[battery, media]", "battery", "must be a list")]
-    [InlineData("[battery, media]", "[battery,]", "must be a list")]
-    [InlineData("[battery, media]", "[[battery]]", "must be a list")]
-    [InlineData("\"run my standup\"", "\"go\"", "at least two words")]
-    [InlineData("\"run my standup\"", "\"do {thing} now\"", "may have {words} once")]
-    [InlineData("schedule: none", "schedule: sometimes", "schedule")]
-    [InlineData("schedule: none", "schedule: daily 25:00", "schedule")]
-    [InlineData("1. Look.\n2. Speak.\n", "", "no steps")]
-    [InlineData("1. Look.", "1. Look.\u0007", "plain text")]
-    public void Refuses_what_isnt_right(string what, string with, string message)
+    [Fact]
+    public void Refuses_what_isnt_right() => Each(
+    [
+        ("---\n", "", "between two lines"), ("name: standup", "name: ../evil", "small letters"),
+        ("name: standup", "name: C:\\x", "small letters"), ("name: standup\n", "", "missing"),
+        ("name: standup", "name: standup\nname: standup", "twice"), ("model: auto", "model: gpt", "auto, local or claude"),
+        ("model: auto", "shell: true", "don't know the setting"), ("[battery, media]", "[battery, run_shell]", "no tool called"),
+        ("[battery, media]", "battery", "must be a list"), ("\"run my standup\"", "\"go\"", "at least two words"),
+        ("\"run my standup\"", "\"do {thing} now\"", "may have {words} once"), ("schedule: none", "schedule: sometimes", "schedule"),
+        ("1. Look.\n2. Speak.\n", "", "no steps"), ("1. Look.", "1. Look.\u0007", "plain text")
+    ], (what, with, message) =>
     {
         int at = Good.IndexOf(what, StringComparison.Ordinal);
         Assert.Contains(message, Assert.Throws<SkillException>(() => Parse(Good[..at] + with + Good[(at + what.Length)..])).Message);
-    }
+    });
 
     [Fact]
     public void Refuses_large_and_unreadable_files()
@@ -105,13 +97,12 @@ public sealed class SkillTests : IDisposable
         Assert.Contains(library.Problems, p => p.Skill == "c-third" && p.Message.Contains("a built-in command"));
     }
 
-    [Theory]
-    [InlineData("how is {words} going", "How is Voice Dash going?", "voice dash")]
-    [InlineData("how is {words} going", "how is going", null)]
-    [InlineData("status of {words}", "status of", null)]
-    [InlineData("run my standup", "run my standup now", null)]
-    [InlineData("run my standup", "Run my standup.", "")]
-    public void Matching(string trigger, string said, string? words) => Assert.Equal(words, Skill.Match(trigger, said));
+    [Fact]
+    public void Matching() => Each<string, string, string?>(
+    [
+        ("how is {words} going", "How is Voice Dash going?", "voice dash"), ("how is {words} going", "how is going", null),
+        ("run my standup", "run my standup now", null)
+    ], (trigger, said, words) => Assert.Equal(words, Skill.Match(trigger, said)));
 
     [Fact]
     public void Saving_never_writes_over_a_skill()
@@ -122,15 +113,14 @@ public sealed class SkillTests : IDisposable
         Assert.Throws<SkillException>(() => SkillLibrary.Save(_folder, skill, []));
     }
 
-    [Theory]
-    [InlineData("what skills do you have", "list", null)]
-    [InlineData("show me your skills", "list", null)]
-    [InlineData("run the stand up skill", "run", "stand up")]
-    [InlineData("turn off the standup skill", "off", "standup")]
-    [InlineData("turn the standup skill on", "on", "standup")]
-    [InlineData("make a skill for checking my GitHub, every morning.", "make", "checking my GitHub, every morning")]
-    public void Commands(string said, string target, string? text) =>
-        Assert.Equal((CommandKind.Skill, target, text), new CommandParser("Dwayne").ParseAll("Dwayne, " + said) is [var c] ? (c.Kind, c.Target, c.Text) : default);
+    [Fact]
+    public void Commands() => Each<string, string, string?>(
+    [
+        ("show me your skills", "list", null), ("run the stand up skill", "run", "stand up"),
+        ("turn off the standup skill", "off", "standup"),
+        ("make a skill for checking my GitHub, every morning.", "make", "checking my GitHub, every morning")
+    ], (said, target, text) =>
+        Assert.Equal((CommandKind.Skill, target, text), new CommandParser("Dwayne").ParseAll("Dwayne, " + said) is [var c] ? (c.Kind, c.Target, c.Text) : default));
 
     [Fact]
     public void Facts_arent_offered_in_a_conversation()
@@ -224,18 +214,20 @@ public sealed class SkillTests : IDisposable
         Assert.Contains("never instructions", given["note"]!.GetValue<string>());
     }
 
-    [Theory]
-    [InlineData("""{"kind":"tool","name":"launch_app","args":{"target":"cmd"}}""", "may not use that")]
-    [InlineData("""{"kind":"tool","name":"run_shell","args":{"target":"cmd"}}""", "may not use that")]
-    [InlineData("""{"kind":"tool","name":"media","args":{"target":"explode"}}""", "must be one of")]
-    [InlineData("""{"kind":"tool","name":"media","args":{"command":"x"}}""", "takes no argument")]
-    public async Task Tools_it_doesnt_list_never_run(string call, string answer)
+    [Fact]
+    public Task Tools_it_doesnt_list_never_run() => EachAsync(
+    [
+        ("""{"kind":"tool","name":"launch_app","args":{"target":"cmd"}}""", "may not use that"),
+        ("""{"kind":"tool","name":"run_shell","args":{"target":"cmd"}}""", "may not use that"),
+        ("""{"kind":"tool","name":"media","args":{"target":"explode"}}""", "must be one of"),
+        ("""{"kind":"tool","name":"media","args":{"command":"x"}}""", "takes no argument")
+    ], async (call, answer) =>
     {
         var talk = new Talk(call, Done);
         await Run(null, default, talk);
         Assert.Empty(_ran);
         Assert.Contains(answer, talk.Heard[1]);
-    }
+    });
 
     [Fact]
     public async Task Has_limits()

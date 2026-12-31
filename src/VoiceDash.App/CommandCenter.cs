@@ -29,7 +29,9 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private readonly IFeatures _features;
     private readonly ISpeaker _speaker;
     private readonly Speaking _speaking;
+    private readonly StopSwitch _stop;
     private readonly Questions _questions;
+    private readonly AppList _appList;
     private readonly IMicrophone? _listener;
     private readonly IClaude _claude, _claudeCode;
     private readonly TokenCounter _tokens = new();
@@ -41,17 +43,14 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private readonly ITranscriber _whisper;
     private readonly ILocalServer _local;
     private readonly IWikipedia _wikipedia;
-    private readonly GuardedKeyboard _keyboard;
     private readonly LocalRouter _router;
     private bool _askingLocal, _speechMadeRoom;
-    private readonly AppConfigStore _store = new(AppPaths.Apps);
     private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _pttTimer, _runningTimer, _resumeTimer, _sendTimer, _questionTimer;
     private string? _pendingSend;
     private string _draft = "";
 
     private CommandParser _parser;
-    private AppMatcher _matcher = new([]);
     private CancellationTokenSource? _claudeCts;
     private MicState _state = MicState.Listening;
     private string _heardText = "";
@@ -81,17 +80,17 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _git = new GitSource(_services.Commands);
         _gitHub = new GitHubSource(_services.Commands, _git);
         _calendar = new CalendarSource(_services.Calendar);
-        _keyboard = new GuardedKeyboard(_desktop.Keyboard);
         _speaker = _services.Speaker();
         _speaking = new Speaking(Log, _speaker, settings);
         _speaking.Replied += ResetStateSoon;
         _speaking.Unasked += () => _answering = false;
+        _stop = new StopSwitch(_speaking);
+        _appList = new AppList(_programs, _speaking);
         _questions = new Questions(_speaking, _history, Desktop.Gate, _services.Clock, () => Rules, _services.Hello) { StopSkill = StopSkill };
         _questions.YesNoChanged += UpdateMic;
         _questions.ClickNeeded += () => ShowRequested?.Invoke();
-        var host = new FeatureHost(this);
-        _handlers = ByKind(_websites = new Websites(host, _speaking, _questions, _features, _desktop),
-            _jobs = new Jobs(host, _speaking, _questions, _features, _desktop), _builds = new Builds(host, _speaking, _questions, _history, _features, _services.Updates));
+        _windows = new WindowWork(_stop, _speaking, _services.Clock);
+        (_abilities, _apps, _pc, _websites, _jobs, _builds) = MakeFeatures();
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);
         _wikipedia.Problem += msg => _ui.BeginInvoke(() => Show(msg));
@@ -121,7 +120,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _pttTimer = new DispatcherTimer { Interval = PushToTalkWindow };
         _pttTimer.Tick += (_, _) => PushToTalkTimeUp();
         _runningTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _runningTimer.Tick += (_, _) => { RefreshRunning(); if (_policy != Policies.Fingerprint()) ApplySettings(); };
+        _runningTimer.Tick += (_, _) => { _appList.RefreshRunning(); if (_policy != Policies.Fingerprint()) ApplySettings(); };
         _resumeTimer = new DispatcherTimer { Interval = _services.AfterSpeaking };
         _resumeTimer.Tick += (_, _) => { _resumeTimer.Stop(); ResumeListening(); };
         // What it starts keeps this priority, which is above that of clicks: a click on Stop comes through only when the phrase
@@ -164,8 +163,10 @@ public sealed partial class CommandCenter : Observable, IDisposable
     }
 
     public LogLines Log { get; } = [];
-    public ObservableCollection<AppTile> Tiles { get; } = [];
-    public List<AppEntry> Apps { get; private set; } = [];
+    public ObservableCollection<AppTile> Tiles => _appList.Tiles;
+    public List<AppEntry> Apps => _appList.All;
+    public void AddApp(AppEntry app) => _appList.Add(app);
+    public void RemoveApp(AppEntry app) => _appList.Remove(app);
 
     public event Action? ShowRequested;
     public event Action? HideRequested;
@@ -208,7 +209,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     };
     public string SpeechText => !_whisper.Ready ? "Loading" : _whisper.AccurateReady ? (_whisper.OnGpu ? "Whisper · GPU" : "Whisper · CPU") : "Whisper · fast";
     public string VoiceText => !_settings.SpeakReplies ? "Muted" : _settings.Voice is { } v ? (v.IndexOf(" (") is > 0 and var cut ? v[..cut] : v) : "Default";
-    public string WakeWordText => Rules.WakeWord ? Capitalize(_settings.WakeWord) : "Off";
+    public string WakeWordText => Rules.WakeWord ? Wording.Capitalize(_settings.WakeWord) : "Off";
     public int AppCount => Apps.Count;
     public int RunningCount => Tiles.Count(t => t.IsRunning);
     public string RunningFor
@@ -250,8 +251,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>Emergency stop: stops talking at once and turns the microphone off. Unmute to resume.</summary>
     public void EmergencyStop()
     {
-        _stop.Cancel(); // first, so that it counts whatever goes wrong below
-        _stop = new CancellationTokenSource();
+        _stop.Press(); // first, so that it counts whatever goes wrong below
         _answering = false;
         _questions.Drop();
         _questions.DropClosing("Stopped");
@@ -276,7 +276,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
 
     public string StatusText => State switch
     {
-        MicState.Listening => Rules.WakeWord ? $"Listening for “{Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
+        MicState.Listening => Rules.WakeWord ? $"Listening for “{Wording.Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
         MicState.PushToTalk => "Listening… say a command",
         MicState.AskingClaude => _windowPrefix.StartsWith("Hey Claude") ? "Listening for your question" : "Go ahead, I'm listening",
         MicState.FollowUp => _questions.Open is null ? $"Anything else? {FollowUpSeconds}" : $"I'm listening for your answer. {FollowUpSeconds}",
@@ -329,7 +329,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _wikipedia.Configure(Rules.LocalModel && _settings.LookUpEnabled, _settings.KiwixServePath, _settings.WikipediaPath, _settings.LocalModelIdleMinutes);
         _local.Configure(Rules.LocalModel, _settings.LlamaServerPath, _settings.LocalModelPath, _settings.LocalModelIdleMinutes);
         _ = ShareGraphicsMemoryAsync();
-        LoadApps();
+        _appList.Load();
+        _runningTimer.Start();
         UpdateMic();
         Raise(nameof(StatusText));
         Raise(nameof(StatusHint));
@@ -406,60 +407,6 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _heardText = "";
         bool history = _database.Locked ? await _database.StartFreshAsync() && Privacy.DeleteSetAside() : await _history.ClearAsync();
         return files && history;
-    }
-
-    private void LoadApps()
-    {
-        var result = _store.Load();
-        var apps = result.Apps.ToList();
-        if (result.Status == LoadStatus.Missing)
-        {
-            apps = DefaultApps.Create();
-            _store.Save(apps);
-        }
-        else if (result.Status == LoadStatus.Corrupt)
-        {
-            Reply($"Your app list was damaged, so I started a fresh one. The old file is saved as {Path.GetFileName(result.BackupPath)}.", speak: false);
-            apps = DefaultApps.Create();
-            _store.Save(apps);
-        }
-        SetApps(apps);
-    }
-
-    private void SetApps(List<AppEntry> apps)
-    {
-        Apps = apps;
-        _matcher = new AppMatcher(apps);
-        Tiles.Clear();
-        foreach (var app in apps) Tiles.Add(new AppTile(app));
-        RefreshRunning();
-        _runningTimer.Start();
-    }
-
-    public void AddApp(AppEntry app)
-    {
-        var apps = Apps.Append(app).ToList();
-        _store.Save(apps);
-        SetApps(apps);
-        var conflicts = AppConfigStore.FindConflicts(apps).Where(c => c.Apps.Contains(app)).ToList();
-        if (conflicts.Count > 0)
-            Reply($"Added {app.Name}. Heads up: “{conflicts[0].Phrase}” now matches more than one app, so I'll ask which you mean.", speak: false);
-    }
-
-    public void RemoveApp(AppEntry app)
-    {
-        var apps = Apps.Where(a => a != app).ToList();
-        _store.Save(apps);
-        SetApps(apps);
-    }
-
-    private void RefreshRunning()
-    {
-        foreach (var tile in Tiles)
-        {
-            try { tile.IsRunning = _programs.IsRunning(tile.Entry); }
-            catch (InvalidOperationException) { tile.IsRunning = false; }
-        }
     }
 
     // ---------- input ----------
@@ -640,7 +587,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             bool downloaded = await Task.Run(() => _whisper.InitializeAsync(
                 () => _ui.BeginInvoke(() => Show("Downloading the speech model (about 150 MB, one time). Voice commands start when it's ready; typing works now.")),
                 CancellationToken.None));
-            if (downloaded) { _history.Job(JobKind.Download, ok: true); Show("Speech model ready."); }
+            if (downloaded) { _history.Job(null, JobKind.Download, ok: true); Show("Speech model ready."); }
             await _listener!.StartAsync();
             _ = Task.Run(() => _whisper.PreviewAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
         }
@@ -681,7 +628,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
             if (Rules.LocalModel) { await Task.Run(_whisper.UnloadAccurateAsync); return; } // turned on while this was loading
             if (_whisper.AccurateReady)
                 await Task.Run(() => _whisper.TranscribeAsync(SpeechSegmenter.ToWav(new short[24000]), "", CancellationToken.None)); // warm up
-            if (downloaded) { _history.Job(JobKind.Download, ok: true); Show("The more accurate speech model is ready."); }
+            if (downloaded) { _history.Job(null, JobKind.Download, ok: true); Show("The more accurate speech model is ready."); }
         }
         catch (Exception ex)
         {
@@ -766,7 +713,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private void Handle(string text, bool fromVoice, bool followUp = false)
     {
         try { HandleNow(text, fromVoice, followUp); }
-        catch (Exception ex) { DidntWork("Understanding a phrase", ex); }
+        catch (InputRefusedException refused) { Reply(refused.Message); }
+        catch (Exception ex) { _speaking.DidntWork("Understanding a phrase", ex); }
     }
 
     private void HandleNow(string text, bool fromVoice, bool followUp)
@@ -808,7 +756,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (_questions.AnswerClosing(command) is var (yes, app))
         {
             LogRoute("parser", clock.Elapsed, command.Kind.ToString());
-            if (yes) DoClose(app);
+            if (yes is not null) _apps.Close(yes, app);
             else Reply("Okay, leaving it open.");
             return;
         }
@@ -825,42 +773,11 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _ = RunSequenceAsync(commands, text, said, source, clock, followUp);
     }
 
-    /// <summary>
-    /// Waits for something that has to come first. When the owner presses Stop meanwhile this throws, so that nothing after it is done or said.
-    /// (Asking for the token after waiting is too late: then it's the one for the next phrase.)
-    /// </summary>
-    private async Task<T> UnlessStopped<T>(Task<T> first)
-    {
-        var stop = _stop.Token;
-        var result = await first.WaitAsync(stop);
-        stop.ThrowIfCancellationRequested(); // it was there just before
-        return result;
-    }
-
-    /// <summary>For an answer that has to be looked up.</summary>
-    private async Task TellAsync(Task<string> answer) => Reply(await UnlessStopped(answer));
-
-    /// <summary>For work on a phrase that nobody waits for: when it fails the user is told, instead of hearing nothing.</summary>
-    private async void Unwaited(Task work)
-    {
-        var stop = _stop.Token;
-        try { await work; }
-        catch (Exception) when (stop.IsCancellationRequested) { }
-        catch (Exception ex) { DidntWork("Answering", ex); }
-    }
-
-    private void DidntWork(string where, Exception ex)
-    {
-        AppPaths.LogError(where, ex);
-        Reply("That didn't work.");
-    }
-
     private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
 
     /// <summary>The owner, or a model that was asked for them, in the phrase that's being carried out.</summary>
-    private static Asker By(CommandSource source) => new(source, Rules, InFollowUp.Value, Unattended: false, Untrusted: false);
-
-    private CancellationTokenSource _stop = new(); // Emergency stop cancels it, and then nothing that was still to come is done
+    /// <param name="stop">From when they asked: a permit is no good any more once it's cancelled.</param>
+    private static Asker By(CommandSource source, CancellationToken stop) => new(source, Rules, InFollowUp.Value, Unattended: false, Untrusted: false, stop);
 
     /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
     private async Task RunSequenceAsync(IReadOnlyList<VoiceCommand> commands, string text, LogEntry said, CommandSource source, System.Diagnostics.Stopwatch clock, bool followUp)
@@ -868,9 +785,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         InVoice.Value = source == CommandSource.Voice;
         InFollowUp.Value = followUp; // for this phrase only: it goes away when this method returns
         var stop = _stop.Token;
-        long started = _history.Current;
-        // After opening or switching to a page, later steps wait for it to load ("go to wikipedia and summarize the page").
-        bool pageChanging = false;
+        var started = _history.Current;
         _routedOn = false;
         var outcome = "";
         for (int i = 0; i < commands.Count; i++)
@@ -881,16 +796,13 @@ public sealed partial class CommandCenter : Observable, IDisposable
             bool goOn;
             try
             {
-                goOn = await ExecuteAsync(c, text, said, source, pageChanging, stop);
+                goOn = await _abilities.RunAsync(c, new Phrase(text, source, said, stop));
                 // "open Notepad and type hello": Notepad's window takes a moment.
                 if (goOn && typesNext && c.Kind == CommandKind.Launch) await Task.Run(() => _desktop.WaitForNewTop(before, TimeSpan.FromSeconds(5)));
             }
             catch (Exception) when (stop.IsCancellationRequested) { goOn = false; }
-            catch (InputRefusedException ex) { Reply(ex.Message); goOn = false; }
-            catch (Exception ex) { DidntWork($"Command {c.Kind}", ex); goOn = false; }
+            catch (Exception ex) { _speaking.DidntWork($"Command {c.Kind}", ex); goOn = false; }
             if (!goOn || stop.IsCancellationRequested) { outcome = " (stopped)"; break; }
-            pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab
-                or CommandKind.ClickPage;
         }
         if (!_routedOn) LogRoute("parser", clock.Elapsed, string.Join('+', commands.Select(c => c.Kind)) + outcome, started);
     }
@@ -908,7 +820,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private async Task RouteAsync(string phrase, bool forClaude, Func<Task<string>> askClaude, bool again = false)
     {
         _routedOn = true;
-        long started = _history.Current;
+        var (started, stop) = (_history.Current, _stop.Token);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (!again && await FromEarlierAsync(phrase, forClaude, askClaude, clock, started)) return;
         _askedLast = (phrase, forClaude);
@@ -957,13 +869,13 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 _answeredHere = null;
                 _lastAsked = phrase;
                 ToolOutcome outcome;
-                try { outcome = await RunToolAsync(decision.Action!, modelSpeaks: false, followUp: InFollowUp.Value); }
+                try { outcome = await _abilities.RunAsync(decision.Action!, CommandSource.LocalModel, InFollowUp.Value, phrase, stop); }
                 catch (Exception ex)
                 {
                     AppPaths.LogError($"Tool {decision.Action!.Action}", ex);
                     outcome = new ToolOutcome("That didn't work.", IsError: true);
                 }
-                if ((outcome.Spoken ?? outcome.Result) is { Length: > 0 } say) Reply(say);
+                if ((outcome.Spoken ?? outcome.Result) is { Length: > 0 } say) Reply(say, stop);
                 LogRoute("local", clock.Elapsed, $"{decision.Action!.Action}{(outcome.IsError ? " failed" : decision.NeedsConfirmation ? " (asks first)" : "")}", started);
                 break;
             case RouteKind.Answer:
@@ -981,369 +893,47 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 bool told = TellClaude(phrase, decision.Reason);
                 var went = await askClaude();
                 _before = "";
-                if (told && went == "answered") went += ", with the last answer";
+                if (told && went == "answered") went = InContext;
                 LogRoute("Claude", clock.Elapsed, $"{went} ({decision.Reason})", started);
                 break;
         }
     }
 
-    private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null) { _history.Route(handled ?? _history.Current, route, outcome, took); HandledBy(route, outcome); }
+    private const string InContext = "answered in context"; // Claude was told the last answer. The history only takes short labels
 
-    /// <summary>Carries out one command. False when it was refused, so the steps after it must not run.</summary>
-    private async Task<bool> ExecuteAsync(VoiceCommand command, string text, LogEntry said, CommandSource source, bool afterPageChange, CancellationToken stop)
+    private void LogRoute(string route, TimeSpan took, string outcome, long? handled = null)
     {
-        // Without the wake word it's a question like any other: notes aren't read out because somebody nearby said something.
-        if (InFollowUp.Value && command is { Kind: CommandKind.Memory, Target: "recall" }) command = new VoiceCommand(CommandKind.AskClaude, Text: _parser.WithoutWakeWord(text));
-        // Typing and keys are checked where they happen, against the window that's in front by then.
-        var action = ActionPolicy.Of(command);
-        if (action is not (PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.CodeReview)
-            && ActionPolicy.Decide(new PolicyRequest(action, By(source), Text: command.Kind == CommandKind.FindInPage ? command.Target : null,
-                Harmless: ActionPolicy.HarmlessChange(command))) is { Decision: PolicyDecision.Block } blocked)
-        {
-            Reply(blocked.Reason);
-            return false;
-        }
-
-        if (InFollowUp.Value && !ActionPolicy.FineWithoutName(command)) { Reply("Say my name first for that."); return false; }
-
-        if (_handlers.TryGetValue(command.Kind, out var feature)) return await feature.RunAsync(command, source, text);
-        switch (command.Kind)
-        {
-            case CommandKind.TypeText:
-                bool enter = command.Text == "enter";
-                if (!await KeyboardStepAsync(w => _keyboard.Type(command.Target!, By(source), w, stop), said, stop, quiet: enter)) return false;
-                return !enter || await KeyboardStepAsync(w => _keyboard.Press("enter", By(source), w, stop), said, stop);
-            case CommandKind.PressKey: return await KeyboardStepAsync(w => _keyboard.Press(command.Target!, By(source), w, stop), said, stop);
-            case CommandKind.ClickPage:
-                if (afterPageChange) await UnlessStopped(Finish(Task.Delay(2500))); // the page loads
-                return await KeyboardStepAsync(new PageClicker(_desktop.Page).Prepare(command, () => By(source), stop), said, stop);
-            case CommandKind.CodeWindow: return await DriveCodeAsync(command.Target!, command.Text, source);
-            case CommandKind.Skill: return await SkillCommandAsync(command, source);
-            case CommandKind.Brief: return await BriefCommandAsync(command, text);
-            case CommandKind.Earlier: return await EarlierAsync(command);
-            case CommandKind.Memory: return await MemoryCommandAsync(command, text);
-            case CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.NavigateTab or CommandKind.FindInPage
-                or CommandKind.WindowSize or CommandKind.SiteSearch or CommandKind.Spotify or CommandKind.NewTab or CommandKind.FocusApp:
-                Execute(command, text, afterPageChange);
-                return await _lastInBrowser; // finish it before the next step; a refusal stops the sentence
-            default:
-                Execute(command, text, afterPageChange);
-                return true;
-        }
-    }
-
-    /// <summary>One typing or key step: asks for a click when the policy wants one, then does it if the same window is still right.</summary>
-    private async Task<bool> KeyboardStepAsync(Func<WindowInfo?, StepResult> step, LogEntry said, CancellationToken stop, bool quiet = false)
-    {
-        var result = await RunStepAsync(step, null);
-        if (result.Status == StepStatus.NeedsClick)
-        {
-            stop.ThrowIfCancellationRequested();
-            if (!await _questions.ApproveAsync(result.Action, result.Message)) return false;
-            result = await RunStepAsync(step, result.Window);
-        }
-        if (result.Secret)
-        {
-            // Never keep on screen what was meant for a password box.
-            said.Text = "(hidden)";
-            _heardText = "";
-            Raise(nameof(StatusText));
-        }
-        if (result.Status != StepStatus.Done || !quiet) Reply(result.Message, stop);
-        return result.Status == StepStatus.Done;
-    }
-
-    private Task<StepResult> RunStepAsync(Func<WindowInfo?, StepResult> step, WindowInfo? approvedFor) => InLineAsync(() =>
-    {
-        try { return step(approvedFor); }
-        catch (OperationCanceledException) { return new StepResult(StepStatus.Refused, "I didn't do that, because you pressed Stop."); }
-        catch (InputRefusedException ex) { return new StepResult(StepStatus.Refused, ex.Message); }
-    });
-
-    /// <summary>In line with the other window work, off the UI thread.</summary>
-    private Task<T> InLineAsync<T>(Func<T> work)
-    {
-        var done = _browserWork.ContinueWith(_ => work(), TaskScheduler.Default);
-        _browserWork = done.ContinueWith(_ => { }, TaskScheduler.Default);
-        return done;
-    }
-
-    private async Task<bool> DriveCodeAsync(string what, string? words, CommandSource source)
-    {
-        if (_features.Window() is not { } window) { Reply("I don't see a Claude Code window that I opened. Ask me to build a feature first."); return false; }
-        var action = what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove;
-        var decision = ActionPolicy.Decide(new PolicyRequest(action, By(source), _desktop.Inspect(window.Hwnd)));
-        if (decision.Decision == PolicyDecision.Block) { Reply(decision.Reason); return false; }
-        bool approved = false;
-        if (decision.Decision != PolicyDecision.Allow)
-        {
-            var doing = what switch
-            {
-                "approve" => "Press Enter in the Claude Code window, which accepts the choice it's showing now.",
-                "option" => $"Choose option {words} in the Claude Code window.",
-                _ => $"Send Claude Code this message: “{words}”",
-            };
-            if (!await _questions.ApproveAsync(PolicyAction.CodeApprove, doing)) return false;
-            approved = true;
-        }
-        InBrowser(() => _features.Drive(what, words, By(source), approved));
-        return await _lastInBrowser;
-    }
-
-    private void Execute(VoiceCommand command, string text, bool afterPageChange = false)
-    {
-        _lastInBrowser = Task.FromResult(true);
-        switch (command.Kind)
-        {
-            case CommandKind.Launch: Launch(command.Target!, text); break;
-            case CommandKind.Close: AskToClose(command.Target!); break;
-            case CommandKind.ShowDashboard: ShowRequested?.Invoke(); Reply("Here's your dashboard."); break;
-            case CommandKind.HideDashboard: HideRequested?.Invoke(); Reply("Hiding the dashboard. I'm still listening."); break;
-            case CommandKind.NewConversation:
-                _claudeCts?.Cancel();
-                _claude.Reset();
-                _claudeCode.Reset();
-                NewConversation();
-                _claudeAsked = null;
-                Reply("Started a new conversation.");
-                break;
-            // "Would you like me to suggest wording?" - "Yes please."
-            case CommandKind.Confirm when _claudeAsked is { } at && Now - at < TimeSpan.FromMinutes(2): Unwaited(AskClaudeAsync(_parser.WithoutWakeWord(text))); break;
-            case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
-            case CommandKind.AskClaude:
-                var question = command.Text ?? text;
-                Unwaited(CommandParser.IsAboutPage(question)
-                    ? AskAboutPageAsync(question, null, waitForLoad: false) // "Hey Claude, summarize this page"
-                    : RouteAsync(question, _parser.IsForClaude(text), () => AskClaudeAsync(question)));
-                break;
-            case CommandKind.AskPage: Unwaited(AskAboutPageAsync(command.Text ?? text, command.Browser, afterPageChange)); break;
-            case CommandKind.SwitchTab:
-                var tab = command.Target!;
-                InBrowser(() =>
-                {
-                    var r = _desktop.SwitchTab(tab, command.Browser);
-                    bool byName = tab is not ("next" or "previous" or "last") && !tab.All(char.IsDigit);
-                    // "switch to Blender": no tab by that name, but an app window.
-                    if (r.Ok || !byName || command.Browser is not null || _desktop.Find(tab) is not { } window) return r;
-                    return _desktop.BringToFront(window);
-                }, afterPageChange);
-                break;
-            case CommandKind.ListTabs: InBrowser(() => _desktop.ListTabs(command.Browser, countOnly: command.Text == "count"), afterPageChange); break;
-            case CommandKind.Scroll: InBrowser(() => ScrollWindow(command.Target!, command.Text, command.Browser), afterPageChange); break;
-            case CommandKind.Time: Reply($"It's {Now:h:mm tt}."); break;
-            case CommandKind.Date: Reply($"Today is {Now:dddd, MMMM d, yyyy}."); break;
-            case CommandKind.Search: Reply(Search(command.Target, command.Browser).Message); break;
-            case CommandKind.NewTab:
-                int count = int.TryParse(command.Text, out var n) ? Math.Clamp(n, 1, 5) : 1;
-                if (count == 1) Reply(_desktop.NewTab(command.Target).Message);
-                else InBrowser(() =>
-                {
-                    for (int i = 0; i < count; i++)
-                    {
-                        var r = _desktop.NewTab(command.Target);
-                        if (!r.Ok) return r;
-                        Thread.Sleep(i == 0 ? 1500 : 300); // the first may have to start the browser
-                    }
-                    return (true, $"Opened {count} new tabs.");
-                });
-                break;
-            case CommandKind.NavigateTab:
-                var known = WebSites.Resolve(command.Target!);
-                var here = known ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + command.Target));
-                InBrowser(() =>
-                {
-                    var r = _desktop.Navigate(here, command.Browser);
-                    return r.Ok && known is null ? (true, $"Going to the top result for {command.Target}.") : r;
-                }, afterPageChange);
-                break;
-            case CommandKind.FindInPage: InBrowser(() => _desktop.FindInPage(command.Target!, command.Browser), afterPageChange); break;
-            case CommandKind.FocusApp: FocusApp(command.Target, text); break;
-            case CommandKind.WindowSize: InBrowser(() => SizeWindow(command.Target!, command.Text)); break;
-            case CommandKind.OpenFolder: Reply(_desktop.OpenFolder(command.Target!).Message); break;
-            case CommandKind.RecentDownloads: Reply(_desktop.RecentDownloads().Message); break;
-            case CommandKind.StoreSearch: Reply(_desktop.StoreSearch(command.Target!).Message); break;
-            case CommandKind.SiteSearch:
-                var stop = _stop.Token;
-                InBrowser(() => SearchSite(command.Target!, command.Text, command.Browser, stop), afterPageChange);
-                break;
-            case CommandKind.CloseTab: Reply(_desktop.CloseTab().Message); break;
-            case CommandKind.OpenWebsite: Reply(OpenWebsite(command.Target!, command.Browser).Message); break;
-            case CommandKind.Weather: Unwaited(TellAsync(WeatherAsync(command.Target, command.Text))); break;
-            case CommandKind.TokenUsage: Unwaited(TellAsync(TokenUsageAsync())); break;
-            case CommandKind.Spotify: _lastInBrowser = Finish(SpotifyOrPlayerAsync(command, text)); break;
-            case CommandKind.Media: Unwaited(TellAsync(MediaAsync(command.Target!))); break;
-            case CommandKind.Volume: Reply(ChangeVolume(command.Target!, command.Text).Message); break;
-            case CommandKind.Brightness: Reply(ChangeBrightness(command.Target!, command.Text).Message); break;
-            case CommandKind.Battery: Reply(BatteryText()); break;
-            case CommandKind.LockPc: LockPc(); break;
-            case CommandKind.Timer: TimerCommand(command); break;
-            case CommandKind.Reminder: ReminderCommand(command); break;
-        }
-    }
-
-    private void Launch(string target, string originalText)
-    {
-        var match = _matcher.Match(target);
-        switch (match.Status)
-        {
-            case MatchStatus.Found:
-                TryLaunch(match.App!, out var reply);
-                Reply(reply);
-                break;
-            case MatchStatus.Ambiguous:
-                Reply($"Did you mean {JoinOr(match.Candidates.Select(a => a.Name))}?");
-                break;
-            default:
-                // Not on the dashboard, but installed: anything in the Start menu.
-                if (_programs.FindInstalled(target) is { } installed)
-                {
-                    TryLaunch(installed, out var installedReply);
-                    Reply(installedReply);
-                    break;
-                }
-                // "open youtube": not an app, but a well-known website.
-                if (WebSites.IsKnown(target)) { Reply(OpenWebsite(target, null).Message); break; }
-                // "open whatever I use for music" isn't an app name; Claude may know what was meant.
-                Task<string> Otherwise()
-                {
-                    if (ClaudeReady) return AskClaudeAsync(originalText);
-                    Reply($"I couldn't find {target} on your dashboard. You can add it with the Add app button.");
-                    return Task.FromResult("not found");
-                }
-                // The local model gets it only as a whole phrase: one part of several would have it redo the others.
-                Unwaited(_parser.ParseAll(originalText).Count > 1 ? Otherwise() : RouteAsync(_parser.WithoutWakeWord(originalText), forClaude: false, Otherwise));
-                break;
-        }
-    }
-
-    private string? _lastOpened; // what "it" means in "bring it to the front"
-
-    private bool TryLaunch(AppEntry app, out string reply)
-    {
-        try
-        {
-            _programs.Launch(app);
-            _lastOpened = app.Name;
-            reply = $"Opening {app.Name}.";
-            return true;
-        }
-        catch (InputRefusedException ex) { reply = ex.Message; return false; }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
-        {
-            AppPaths.LogError($"Launching {app.Name}", ex);
-            reply = $"I couldn't open {app.Name}. It may have been moved or uninstalled.";
-            return false;
-        }
-    }
-
-    private void AskToClose(string target)
-    {
-        var match = _matcher.Match(target);
-        if (match.Status == MatchStatus.Ambiguous) { Reply($"Which one: {JoinOr(match.Candidates.Select(a => a.Name))}?"); return; }
-        if (match.Status == MatchStatus.NotFound) { Reply($"I couldn't find {target} on your dashboard."); return; }
-        RequestClose(match.App!);
-    }
-
-    private void RequestClose(AppEntry app)
-    {
-        if (!_programs.IsRunning(app) && _programs.CanTellIfRunning(app))
-        {
-            Reply($"{app.Name} isn't running.");
-            return;
-        }
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.CloseApp, By(CommandSource.Voice), App: PolicyRules.AppKey(app))) is { Decision: PolicyDecision.Block } no)
-        {
-            Reply(no.Reason);
-            return;
-        }
-        _questions.AskToClose(app);
+        if ((handled ?? _history.Current) is { } phrase) _history.Route(phrase, route, outcome, took);
+        HandledBy(route, outcome);
     }
 
     /// <summary>The Yes/No buttons on the card.</summary>
     public void AnswerConfirmation(bool yes) => Handle(yes ? "yes" : "no", fromVoice: false);
 
-    private void DoClose(AppEntry app)
-    {
-        Reply(_programs.Close(app) switch
-        {
-            CloseOutcome.Closed => $"Closing {app.Name}.",
-            CloseOutcome.NotRunning => $"{app.Name} isn't running.",
-            CloseOutcome.Refused => $"I won't close {app.Name}, because Windows needs it running.",
-            _ => $"I can only close apps added as .exe files, and {app.Name} isn't one.",
-        });
-        RefreshRunning();
-    }
+    /// <summary>A question, for whichever model it's meant for.</summary>
+    /// <param name="said">All that was said.</param>
+    private void Ask(string question, string said) => _stop.Unwaited(CommandParser.IsAboutPage(question)
+        ? AskAboutPageAsync(question, null) // "Hey Claude, summarize this page"
+        : RouteAsync(question, _parser.IsForClaude(said), () => AskClaudeAsync(question)));
 
-    // ---------- built-in skills ----------
-
-    private (bool Ok, string Message) Search(string? query, string? browser)
+    /// <summary>"Open whatever I use for music": no app or website goes by that name, but a model may know what was meant.</summary>
+    private void Unknown(string name, string said)
     {
-        bool fromClipboard = false;
-        if (query is null)
+        // The local model gets it only as a whole phrase: one part of several would have it redo the others.
+        _stop.Unwaited(_parser.ParseAll(said).Count > 1 ? Otherwise() : RouteAsync(_parser.WithoutWakeWord(said), forClaude: false, Otherwise));
+
+        Task<string> Otherwise()
         {
-            // "search this": whatever the user copied.
-            try
-            {
-                if (System.Windows.Clipboard.ContainsText())
-                {
-                    var clip = string.Join(' ', System.Windows.Clipboard.GetText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-                    if (clip.Length > 0) { query = clip.Length > 300 ? clip[..300] : clip; fromClipboard = true; }
-                }
-            }
-            catch (System.Runtime.InteropServices.COMException) { /* clipboard busy */ }
+            if (ClaudeReady) return AskClaudeAsync(said);
+            Reply($"I couldn't find {name} on your dashboard. You can add it with the Add app button.");
+            return Task.FromResult("not found");
         }
-
-        if (query is null)
-            return (false, "What should I search for? Copy some text and say “search this”, or say “search for” and the words.");
-
-        var (ok, used) = _desktop.Open(new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString(query)), browser);
-        if (!ok) return (false, used);
-        var where = browser is null ? "" : $" in {used}";
-        return (true, fromClipboard ? $"Searching for what you copied{where}." : $"Searching for {query}{where}.");
-    }
-
-    private (bool Ok, string Message) OpenWebsite(string spoken, string? browser)
-    {
-        var uri = WebSites.Resolve(spoken);
-        // A name that isn't an address ("my bank"): DuckDuckGo's "\" goes straight to the first result.
-        var address = uri ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + spoken));
-        var (ok, used) = _desktop.Open(address, browser);
-        if (!ok) return (false, used);
-        var where = browser is null ? "" : $" in {used}";
-        return (true, uri is null ? $"Opening the top result for {spoken}{where}." : $"Opening {uri.Host.Replace("www.", "")}{where}.");
-    }
-
-    private async Task<string> WeatherAsync(string? place, string? when)
-    {
-        var city = string.IsNullOrWhiteSpace(place) ? _settings.HomeCity : place;
-        if (string.IsNullOrWhiteSpace(city))
-        {
-            _desktop.Open(new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString(when switch { null => "weather", "week" => "weather this week", "weekend" => "weather this weekend", var w => "weather " + w })), null);
-            return "Add your city in Settings and I'll read you the weather. Here's a weather search for now.";
-        }
-
-        try { return await _services.Weather(city, when, CancellationToken.None) ?? $"I couldn't find a place called {city}."; }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
-        {
-            AppPaths.LogError("Weather", ex);
-            return "I couldn't get the weather right now. Check your internet connection.";
-        }
-    }
-
-    // ---------- token counts ----------
-
-    private async Task<string> TokenUsageAsync()
-    {
-        var own = _tokens.Own;
-        string Pair(TokenTotals t) => $"{TokenText.Spoken(t.Today)} tokens today and {TokenText.Spoken(t.AllTime)} in all";
-        try { await _tokens.ScanAsync(force: true); }
-        catch (Exception ex) { AppPaths.LogError("Counting tokens", ex); }
-        var all = _tokens.AllSessions;
-        return $"VoiceDash has used {Pair(own)}. " +
-            (all is null ? "I couldn't read your Claude Code sessions." : $"All your Claude Code sessions have used {Pair(all)}.");
     }
 
     // ---------- Claude ----------
+
+    private DateTimeOffset? _claudeAsked; // when Claude ended its answer with a question
+    private string? _lastAsked; // the words of the last question to Claude, for a feature it offers to build
 
     /// <param name="allowActions">False while Claude reads a web page, so text written in a page can't make it act.
     /// Such a question is also kept out of the conversation, or the page would still be there for the next one.</param>
@@ -1360,8 +950,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _before = "";
         _lastAsked = said ?? question;
         _claudeAsked = null;
-        bool followUp = InFollowUp.Value;
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, By(CommandSource.Voice))) is { Decision: PolicyDecision.Block } off)
+        var (followUp, stop) = (InFollowUp.Value, _stop.Token);
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, By(CommandSource.Voice, stop))) is { Decision: PolicyDecision.Block } off)
         {
             Reply(off.Reason);
             return "turned off";
@@ -1396,7 +986,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 {
                     cts.Token.ThrowIfCancellationRequested(); // here, where Stop is pressed too, so it can't come in between
                     acted = true;
-                    return allowActions ? await RunToolAsync(action, followUp: followUp) : ActionsOff;
+                    return allowActions ? await _abilities.RunAsync(action, CommandSource.Claude, followUp, _lastAsked, stop) : ActionsOff;
                 }).Task.Unwrap(),
                 text => OnUi(() => entry.Text += text),
                 sentence => OnUi(() => { if (!cts.IsCancellationRequested) _speaker.Say(sentence); }),
@@ -1444,68 +1034,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         Reply(message);
     }
 
-    /// <summary>Brings an app's window forward; opens the app if it isn't running.</summary>
-    private void FocusApp(string? target, string text)
-    {
-        var name = target ?? _lastOpened;
-        if (name is null) { Reply("Which app should I bring to the front?"); return; }
-        if (_desktop.Find(name) is { } window) { InBrowser(() => _desktop.BringToFront(window)); return; }
-        if (target is null) { Reply($"{name} isn't open anymore."); return; }
-        Launch(name, text); // not running: "bring Blender to the front" opens it
-    }
-
-    /// <summary>
-    /// Uses a website's own search: "search YouTube for cats", or the site you're on ("in the search bar type pirates").
-    /// Known sites go straight to their results; any other site gets the address its search form would submit to.
-    /// Runs on a background thread (InBrowser or InLineAsync), so waiting for the page here is fine.
-    /// </summary>
-    private (bool Ok, string Message) SearchSite(string words, string? site, string? browser, CancellationToken stop)
-    {
-        var current = _desktop.CurrentPage(browser);
-        if (site is not null)
-        {
-            if (WebSites.Resolve(site) is not { } home || SiteSearch.ForKnownSite(home, words) is not { } results)
-                return (false, $"I don't know how to search {site}.");
-            var name = results.Host.Replace("www.", "");
-            // Already on that site: search in the same tab. Otherwise open the results in a new one.
-            if (current?.Address is { } now && SameSite(now, results))
-                return _desktop.Navigate(results, browser) is { Ok: false } failed ? failed : (true, $"Searching {name} for {words}.");
-            return _desktop.Open(results, browser) is { Ok: false } error ? error : (true, $"Searching {name} for {words}.");
-        }
-
-        if (current is null) return (false, "I don't see a browser window open.");
-        if (current.Value.Address is not { } page || page.Scheme is not ("http" or "https"))
-            return (false, "That tab isn't a website, so it has no search box. Say “search for …” to search the web instead.");
-
-        var target = SiteSearch.ForKnownSite(page, words);
-        if (target is null)
-        {
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
-                timeout.CancelAfter(TimeSpan.FromSeconds(10));
-                target = SiteSearch.FromPageForm(_pages.HtmlAsync(page, timeout.Token).GetAwaiter().GetResult(), page, words);
-            }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException) { }
-        }
-        if (stop.IsCancellationRequested) return Stopped;
-        if (target is null)
-            return (false, $"I couldn't find a search box I can use on {page.Host.Replace("www.", "")}. Click in it, then say “type {words} and press enter”.");
-        return _desktop.Navigate(target, browser) is { Ok: false } nav ? nav : (true, $"Searching {page.Host.Replace("www.", "")} for {words}.");
-    }
-
-    private static readonly (bool Ok, string Message) Stopped = (false, "");
-
-    private static bool SameSite(Uri a, Uri b)
-    {
-        static string Root(Uri u) => string.Join('.', u.Host.Split('.').TakeLast(2));
-        return Root(a).Equals(Root(b), StringComparison.OrdinalIgnoreCase);
-    }
-
-    // ---------- features and updates, see Builds ----------
-
-    private DateTimeOffset? _claudeAsked; // when Claude ended its answer with a question
-    private string? _lastAsked; // the words of the last question to Claude, for a feature it offers to build
+    // ---------- updates, see Builds ----------
 
     /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
     public bool CanInstallUpdates => _builds.CanInstall;
@@ -1514,70 +1043,32 @@ public sealed partial class CommandCenter : Observable, IDisposable
     public event Action? ExitRequested;
 
     /// <summary>For the tray menu.</summary>
-    public Task<bool> InstallPublishedAsync(bool previous) => _builds.InstallAsync(previous, CommandSource.Typed);
+    public Task<bool> InstallPublishedAsync(bool previous) => _builds.InstallAsync(Ruling.On(new(PolicyAction.UpdateSelf, AtTheScreen)), previous, phrase: null);
 
-    /// <summary>Scrolls the window you were using (or the browser named) like a mouse wheel.</summary>
-    private (bool Ok, string Message) ScrollWindow(string direction, string? amount, string? browser)
-    {
-        var window = browser is null ? _desktop.Top() : _desktop.Find(browser);
-        if (window is null) return (false, browser is null ? "I don't see a window to scroll." : $"I don't see {browser} open.");
-        return _desktop.Scroll(window, direction, amount);
-    }
-
-    /// <summary>Fullscreen, maximize, minimize or restore: the named app's window, or the one in front.</summary>
-    private (bool Ok, string Message) SizeWindow(string action, string? app)
-    {
-        var window = app is null ? _desktop.Top() : _desktop.Find(app);
-        if (window is null) return (false, app is null ? "I don't see a window to change." : $"I don't see {app} open.");
-        return _desktop.Size(window, action);
-    }
-
-    private Task _browserWork = Task.CompletedTask;
-    private Task<bool> _lastInBrowser = Task.FromResult(true); // false when the last action was refused
-
-    /// <summary>
-    /// Runs browser actions one after another, off the UI thread (they wait for windows to come to the front),
-    /// and says the result.
-    /// </summary>
-    private void InBrowser(Func<(bool Ok, string Message)> action, bool waitForLoad = false)
-    {
-        var stop = _stop.Token;
-        _browserWork = _lastInBrowser = _browserWork
-            .ContinueWith(_ => { if (waitForLoad) stop.WaitHandle.WaitOne(2500); return stop.IsCancellationRequested ? Stopped : action(); }, TaskScheduler.Default)
-            .ContinueWith(done =>
-            {
-                if (done.IsCompletedSuccessfully && done.Result == Stopped) return false;
-                if (done.IsCompletedSuccessfully) Reply(done.Result.Message, stop);
-                else if (done.Exception!.InnerException is InputRefusedException refused) { Reply(refused.Message, stop); return false; }
-                else { AppPaths.LogError("Browser action", done.Exception!); Reply("That didn't work in the browser.", stop); }
-                return true;
-            }, TaskScheduler.FromCurrentSynchronizationContext());
-    }
-
-    private static async Task<bool> Finish(Task work) { await work; return true; }
+    // ---------- the page in the browser ----------
 
     /// <summary>Page questions always go to Claude, never to the local model.</summary>
-    private async Task AskAboutPageAsync(string question, string? browser, bool waitForLoad)
+    private async Task AskAboutPageAsync(string question, string? browser)
     {
         _routedOn = true;
-        long started = _history.Current;
+        var started = _history.Current;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, By(CommandSource.Voice)));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, By(CommandSource.Voice, _stop.Token)));
         if (allowed.Decision != PolicyDecision.Allow) { Reply(allowed.Reason); return; }
-        var outcome = await AskPageAsync(question, browser, waitForLoad);
+        var outcome = await AskPageAsync(question, browser);
         LogRoute("Claude", clock.Elapsed, outcome, started);
     }
 
     private const string PageNotSent = "page not sent";
 
     /// <summary>A question about the page in the browser: its text goes to Claude with the question. Returns how it went, for the log.</summary>
-    private async Task<string> AskPageAsync(string question, string? browser, bool waitForLoad)
+    private async Task<string> AskPageAsync(string question, string? browser)
     {
         if (!Rules.Claude || !ClaudeConfigured) return await AskClaudeAsync(question); // explains what's missing
         var stop = _stop.Token;
-        if (waitForLoad) await Task.WhenAny(Task.Delay(3000, stop));
-
-        var page = await Task.Run(() => _desktop.CurrentPage(browser));
+        (Uri?, string, string)? page = null;
+        try { page = await _windows.RunAsync(() => _desktop.CurrentPage(browser), onPage: true); }
+        catch (OperationCanceledException) { } // Stop, while the page was loading
         if (stop.IsCancellationRequested) return "held back (no page)";
         if (page is null) { Reply("I don't see a browser window open."); return "held back (no page)"; }
         var (address, windowTitle, browserName) = page.Value;
@@ -1614,116 +1105,6 @@ public sealed partial class CommandCenter : Observable, IDisposable
     }
 
     private static readonly ToolOutcome ActionsOff = new("Actions are turned off while answering about a web page. Just answer the question.");
-
-    /// <summary>Carries out what a model asked for. The one way in, so every request is checked and every destructive one is confirmed.</summary>
-    /// <param name="modelSpeaks">The model puts the result into words itself, as Claude does. When false, VoiceDash says it.</param>
-    private async Task<ToolOutcome> RunToolAsync(ActionTag requested, bool modelSpeaks = true, bool followUp = false)
-    {
-        var check = ToolRegistry.Check(requested);
-        if (!check.Ok) return new ToolOutcome(check.Error!, IsError: true);
-        var action = check.Action!;
-        if (ToolRegistry.Facts.Contains(check.Tool)) return new ToolOutcome("Only skills can use that.", IsError: true);
-        if (ActionPolicy.Of(action) is not { } kind) return new ToolOutcome($"VoiceDash has no rule for {action.Action}, so it won't do it.", IsError: true);
-        var source = modelSpeaks ? CommandSource.Claude : CommandSource.LocalModel;
-        var allowed = ActionPolicy.Decide(new PolicyRequest(kind, By(source) with { FollowUp = followUp }, Text: action.Action == "find_in_page" ? action.Target : null,
-            Harmless: ActionPolicy.HarmlessChange(action)));
-        long started = _history.Current;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        bool ok = false;
-        try
-        {
-            var outcome = await DecidedAsync(check.Tool!, action, allowed, modelSpeaks);
-            ok = !outcome.IsError;
-            return outcome;
-        }
-        finally { _history.ToolCall(started, source, action.Action, allowed.Decision, ok, clock.Elapsed); }
-    }
-
-    private async Task<ToolOutcome> DecidedAsync(ToolDefinition tool, ActionTag action, PolicyResult allowed, bool modelSpeaks)
-    {
-        if (allowed.Decision == PolicyDecision.Block) return new ToolOutcome(allowed.Reason, IsError: true);
-        if (allowed.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_feature" or "offer_website" or "offer_work")) // those bring their own card
-            return new ToolOutcome($"VoiceDash can't confirm {action.Action}, so it won't do it.", IsError: true);
-        try { return await CarryOutAsync(tool, action, modelSpeaks); }
-        catch (InputRefusedException ex) { return new ToolOutcome(ex.Message, IsError: true); }
-    }
-
-    private async Task<ToolOutcome> CarryOutAsync(ToolDefinition tool, ActionTag action, bool modelSpeaks)
-    {
-        var stop = _stop.Token;
-        if (ConfirmationGate.RequiresConfirmation(tool)) return AskFirst(action);
-
-        if (action.Action == "spotify")
-        {
-            // Opening Spotify can take a while, so it runs in the background and says the result itself.
-            var (does, playlist) = SpotifyLibrary.FromTag(action.Target);
-            InBrowser(() => _desktop.Spotify(does, playlist));
-            return new ToolOutcome("VoiceDash is doing that in Spotify and will say how it went.", Spoken: "");
-        }
-
-        if (RunEveryday(action) is { } everyday) return everyday;
-
-        // Web actions: Claude's own words already say what's happening, so only failures are spoken.
-        (bool Ok, string Message)? web = action.Action switch
-        {
-            "search" => Search(action.Target, action.Browser),
-            "open_website" => OpenWebsite(action.Target, action.Browser),
-            "new_tab" => _desktop.NewTab(action.Browser),
-            "close_tab" => _desktop.CloseTab(action.Browser),
-            "switch_tab" => _desktop.SwitchTab(action.Target, action.Browser),
-            "scroll" => ScrollWindow(action.Target, null, action.Browser),
-            "navigate_tab" => _desktop.Navigate(
-                WebSites.Resolve(action.Target) ?? new Uri("https://duckduckgo.com/?q=" + Uri.EscapeDataString("\\" + action.Target)), action.Browser),
-            "find_in_page" => _desktop.FindInPage(action.Target, action.Browser),
-            "focus_app" => _desktop.Find(action.Target) is { } open ? _desktop.BringToFront(open) : (false, $"{action.Target} isn't open."),
-            "fullscreen" => SizeWindow("fullscreen", action.Target.Length == 0 ? null : action.Target),
-            "exit_fullscreen" => SizeWindow("exit fullscreen", action.Target.Length == 0 ? null : action.Target),
-            "maximize" or "minimize" => SizeWindow(action.Action, action.Target.Length == 0 ? null : action.Target),
-            "open_folder" => _desktop.OpenFolder(action.Target.ToLowerInvariant() switch
-            {
-                "download" => "downloads",
-                "document" or "docs" => "documents",
-                "picture" or "photos" => "pictures",
-                "video" => "videos",
-                var f => f,
-            }),
-            "store_search" => _desktop.StoreSearch(action.Target),
-            "site_search" => await InLineAsync(() => SearchSite(action.Target, null, action.Browser, stop)), // it may have to wait for the page
-            "offer_feature" => _builds.Offer(action.Target, _lastAsked ?? action.Target, alreadyAsked: modelSpeaks),
-            "offer_website" => _websites.Offer(action.Target),
-            "offer_work" => _jobs.Offer(action.Target),
-            _ => ((bool Ok, string Message)?)null,
-        };
-        if (web is { } w) return new ToolOutcome(w.Message, IsError: !w.Ok, Spoken: action.Action is "offer_feature" or "offer_website" or "offer_work" ? "" : null); // it asks out loud itself
-
-        if (action.Action != "launch_app") return new ToolOutcome($"VoiceDash doesn't know how to do {action.Action}.", IsError: true);
-        var name = action.Target;
-        var match = _matcher.Match(name);
-        if (match.Status == MatchStatus.Ambiguous) return SeveralMatch(match);
-        if (match.Status == MatchStatus.NotFound)
-        {
-            if (_programs.FindInstalled(name) is { } installed)
-                return TryLaunch(installed, out var launched) ? new ToolOutcome($"Opened {installed.Name}.") : new ToolOutcome(launched, IsError: true);
-            return new ToolOutcome($"I couldn't find an app called {name} on this PC.", IsError: true);
-        }
-        return TryLaunch(match.App!, out var reply) ? new ToolOutcome($"Opened {match.App!.Name}.") : new ToolOutcome(reply, IsError: true);
-    }
-
-    /// <summary>A destructive request: puts it to the user through the confirmation gate. Anything without a question to ask is refused.</summary>
-    private ToolOutcome AskFirst(ActionTag action)
-    {
-        if (action.Action != "close_app") return new ToolOutcome($"VoiceDash can't confirm {action.Action}, so it won't do it.", IsError: true);
-        var match = _matcher.Match(action.Target);
-        if (match.Status == MatchStatus.Ambiguous) return SeveralMatch(match);
-        if (match.Status == MatchStatus.NotFound)
-            return new ToolOutcome($"I can only close apps on the dashboard, and {action.Target} isn't one.", IsError: true);
-        RequestClose(match.App!);
-        return new ToolOutcome($"VoiceDash is now asking the user out loud whether to close {match.App!.Name}. Don't ask again or add more.", Spoken: "");
-    }
-
-    private static ToolOutcome SeveralMatch(MatchResult match) =>
-        new($"Several apps match: {string.Join(", ", match.Candidates.Select(a => a.Name))}. Ask the user which one.",
-            Spoken: $"Did you mean {JoinOr(match.Candidates.Select(a => a.Name))}?");
 
     // ---------- replies & state ----------
 
@@ -1775,14 +1156,6 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (_ui.CheckAccess()) action();
         else _ui.Invoke(action);
     }
-
-    private static string JoinOr(IEnumerable<string> names)
-    {
-        var list = names.ToList();
-        return list.Count <= 1 ? string.Concat(list) : string.Join(", ", list.Take(list.Count - 1)) + " or " + list[^1];
-    }
-
-    private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     public void Dispose()
     {

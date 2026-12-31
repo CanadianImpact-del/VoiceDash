@@ -28,10 +28,7 @@ public partial class MemoryPage : UserControl
         if ((sender as FrameworkElement)?.DataContext is MemoryRow row) _ = Center?.ForgetAsync([row.Note]);
     }
 
-    private void Folder_Click(object sender, RoutedEventArgs e)
-    {
-        if (Center is { } center) Processes.Start(new ProcessStartInfo(Directory.CreateDirectory(center.MemoryRoot).FullName) { UseShellExecute = true });
-    }
+    private void Folder_Click(object sender, RoutedEventArgs e) { if (Center is { } center) center.OpenFolder(center.MemoryRoot); }
 
     private void Choose_Click(object sender, RoutedEventArgs e)
     {

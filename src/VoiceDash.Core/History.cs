@@ -50,8 +50,8 @@ public sealed class History
 
     private void Write(Action<Microsoft.Data.Sqlite.SqliteConnection> work) => _db.Write(work);
 
-    /// <summary>The number of the last <see cref="Event"/>: what's being dealt with now.</summary>
-    public long Current { get; private set; }
+    /// <summary>The number of the last <see cref="Event"/>: what's being dealt with now. Null before the first one.</summary>
+    public long? Current { get; private set; }
 
     /// <summary>One thing the user said or typed, or VoiceDash started. The number ties the other lines to it.</summary>
     public long Event(CommandSource source, string kind)
@@ -60,7 +60,8 @@ public sealed class History
         var id = Interlocked.Increment(ref _lastId);
         var at = DateTimeOffset.Now;
         Write(db => Insert(db, "event", ("id", id), ("at", Time(at)), ("source", source.ToString()), ("kind", Word(kind))));
-        return Current = id;
+        Current = id;
+        return id;
     }
 
     private long _lastId = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000; // rises from one run to the next
@@ -91,10 +92,11 @@ public sealed class History
             ("ms", (long)took.TotalMilliseconds)));
     }
 
-    public void Job(JobKind kind, bool ok, TimeSpan? took = null)
+    /// <param name="eventId">What started it. Null when nobody asked for it, as for a download at the start.</param>
+    public void Job(long? eventId, JobKind kind, bool ok, TimeSpan? took = null)
     {
         var at = Time(DateTimeOffset.Now);
-        Write(db => Insert(db, "job", ("at", at), ("kind", kind.ToString()), ("outcome", ok ? "ok" : "failed"), ("ms", took is { } t ? (long)t.TotalMilliseconds : null)));
+        Write(db => Insert(db, "job", ("event_id", eventId), ("at", at), ("kind", kind.ToString()), ("outcome", ok ? "ok" : "failed"), ("ms", took is { } t ? (long)t.TotalMilliseconds : null)));
     }
 
     public void SkillRun(string skill, bool planned, SkillResult result)

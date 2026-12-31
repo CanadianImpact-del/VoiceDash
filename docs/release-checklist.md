@@ -11,7 +11,8 @@ account or a virtual machine keeps your own VoiceDash out of it.
    than the last one. The first, `--quick` on 27 December 2026: 91.1% of the words right, 0 of 20 wake words missed, 7 of 12
    false starts from words that sound like it ("Wayne", "Do win"), 0 of 8 from other talk.
 4. `dotnet run --project tools/ModelCheck -c Release -- <llama-server.exe> <model.gguf> <kiwix-serve.exe> <wikipedia.zim>`
-   passes, on a PC with the local model. The weekly mutation run (Actions) is green.
+   passes, on a PC with the local model. So does Actions › Do the tests guard the safety rules,
+   if `ActionPolicy.cs` has changed.
 5. Everything below was tried on a build from `./scripts/build-release.ps1 -Version 1.0.0 -Output C:\temp\release`.
 
 ### Microphone
@@ -34,6 +35,16 @@ account or a virtual machine keeps your own VoiceDash out of it.
 - [ ] The same with Windows Hello turned on: it asks, and cancelling it means no.
 - [ ] In Edge, Chrome and Firefox: "click" with a link's name, and "click the first video" on YouTube. A Submit button shows a card first.
 - [ ] Nothing is typed into PowerShell, a password box, or a program running as administrator.
+
+### The browser
+
+The tests use a made-up browser. In Edge and in Chrome or Firefox, with a few tabs open:
+
+- [ ] "Go to Wikipedia in this tab", "search this site for tomatoes", "find history on this page", "scroll down".
+- [ ] "Go to tab 2", "next tab", "go to the" and a word from a tab's title, "open a new tab", "close this tab in Edge".
+- [ ] "Go to Wikipedia and scroll down": it scrolls the new page, not the one before.
+- [ ] In the Restricted profile, with `wikipedia.org` approved: "go to Wikipedia in this tab" opens a new tab, because it may not
+      type an address. Any other site is refused.
 
 ### Claude, for real
 

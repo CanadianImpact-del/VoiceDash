@@ -475,8 +475,9 @@ public sealed class CommandParser
         }
         if (ScrollEnd.Match(core) is { Success: true } end)
             return new VoiceCommand(CommandKind.Scroll, end.Groups["d"].Value is "top" or "start" ? "top" : "bottom", Browser: inBrowser);
+        if (CloseTab.IsMatch(core)) return new VoiceCommand(CommandKind.CloseTab, Browser: inBrowser);
         // Questions about the page on screen: "summarize this page", "what's the price on this website?"
-        if (AboutPage.IsMatch(text) && !CloseTab.IsMatch(text) && !NewTab.IsMatch(text))
+        if (AboutPage.IsMatch(text) && !NewTab.IsMatch(text))
             return new VoiceCommand(CommandKind.AskPage, Text: original.Trim().TrimEnd('.'));
         if (inBrowser is not null)
         {
@@ -499,7 +500,6 @@ public sealed class CommandParser
             var browser = tab.Groups["b2"].Success ? tab.Groups["b2"].Value : tab.Groups["b"].Success ? tab.Groups["b"].Value : null;
             return new VoiceCommand(CommandKind.NewTab, browser);
         }
-        if (CloseTab.IsMatch(text)) return new VoiceCommand(CommandKind.CloseTab);
 
         if (TryVerb(text, LaunchVerbs, out var launchTarget))
             return launchTarget is null ? VoiceCommand.Nothing : new VoiceCommand(CommandKind.Launch, launchTarget);
@@ -595,7 +595,7 @@ public sealed class CommandParser
     public static bool IsAboutPage(string? text)
     {
         var t = TextNormalizer.Normalize(text);
-        return AboutPage.IsMatch(t) && !CloseTab.IsMatch(t) && !NewTab.IsMatch(t);
+        return AboutPage.IsMatch(t) && !CloseTab.IsMatch(Browsers.SplitTrailing(t).Text) && !NewTab.IsMatch(t);
     }
 
     private static VoiceCommand? TryTab(string text)

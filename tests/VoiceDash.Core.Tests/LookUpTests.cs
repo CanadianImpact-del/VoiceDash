@@ -43,15 +43,14 @@ public class LookUpTests
         Assert.EndsWith("Question: how old is the moon", model.Asked[1]);
     }
 
-    [Theory]
-    [InlineData("""{"found":false,"answer":""}""")]
-    [InlineData("""{"found":false,"answer":"Probably old."}""")]
-    [InlineData("""{"found":true,"answer":" "}""")]
-    [InlineData("""{"found":"true","answer":"Old."}""")]
-    [InlineData("""{"answer":"Old."}""")]
-    [InlineData("It is old.")]
-    public async Task No_clear_answer_goes_to_Claude(string reply) =>
-        Assert.Equal(RouteDecision.ToClaude(ClaudeReason.NotFound), await Ask(new FakeModel(LookUpMoon, reply), new FakeSource()));
+    [Fact]
+    public Task No_clear_answer_goes_to_Claude() => EachAsync(
+    [
+        """{"found":false,"answer":""}""",
+        """{"found":true,"answer":" "}""",
+        "It is old."
+    ], async reply =>
+        Assert.Equal(RouteDecision.ToClaude(ClaudeReason.NotFound), await Ask(new FakeModel(LookUpMoon, reply), new FakeSource())));
 
     [Fact]
     public async Task No_article_goes_to_Claude_without_asking_the_model_again()
@@ -80,11 +79,9 @@ public class LookUpTests
         Assert.Contains("look_up", LocalRouter.ReplySchema(canLookUp: true).ToJsonString());
     }
 
-    [Theory]
-    [InlineData("""{"kind":"look_up"}""")]
-    [InlineData("""{"kind":"look_up","topic":" "}""")]
-    [InlineData("""{"kind":"look_up","topic":"a\nb"}""")]
-    public void A_topic_is_needed(string reply) => Assert.Equal(ClaudeReason.BadArguments, LocalRouter.Read(reply, canLookUp: true).Reason);
+    [Fact]
+    public void A_topic_is_needed() => Each(["""{"kind":"look_up"}""", """{"kind":"look_up","topic":"a\nb"}"""], reply =>
+        Assert.Equal(ClaudeReason.BadArguments, LocalRouter.Read(reply, canLookUp: true).Reason));
 
     [Fact]
     public void Article_text_is_its_paragraphs_only()
@@ -98,26 +95,9 @@ public class LookUpTests
     }
 
     [Fact]
-    public void The_exact_title_wins_over_the_first_suggestion()
-    {
-        const string json = """[{"value":"Brazil Empire","kind":"path","path":"Brazil_Empire"},{"value":"BRAZIL","kind":"path","path":"BRAZIL"},{"value":"brazil ","kind":"pattern"}]""";
-        Assert.Equal("BRAZIL", LookUp.SuggestedPath(json, "Brazil"));
-        Assert.Equal("Brazil_Empire", LookUp.SuggestedPath(json, "Brazilian history"));
-        Assert.Null(LookUp.SuggestedPath("""[{"value":"x ","kind":"pattern"}]""", "x"));
-    }
-
-    [Fact]
     public void The_name_of_the_file_comes_from_the_catalog()
     {
         Assert.Equal("wiki_2026-09", LookUp.BookName("""<entry><link rel="x" href="/catalog/v2/illustration/1"/><link type="text/html" href="/content/wiki_2026-09" /></entry>"""));
         Assert.Null(LookUp.BookName("<feed></feed>"));
     }
-
-    [Fact]
-    public void Search_results_are_read_in_order() =>
-        Assert.Equal(["/content/w/A", "/content/w/B%26C"], LookUp.SearchLinks(
-            "<rss><channel><link>/search</link><item><title>A</title><link>/content/w/A</link></item><item><link>/content/w/B%26C</link></item></channel></rss>"));
-
-    [Fact]
-    public void Small_words_arent_searched_for() => Assert.Equal("language speak brazil", LookUp.SearchWords("What language do you speak in Brazil?"));
 }

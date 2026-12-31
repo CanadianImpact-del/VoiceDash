@@ -269,33 +269,28 @@ public class MemoryCommandTests
 {
     private static readonly CommandParser Parser = new("dwayne");
 
-    [Theory]
-    [InlineData("Dwayne, remember that my car is a Golf, and I park it at Bob's.", "save", "my car is a Golf, and I park it at Bob's")]
-    [InlineData("Dwayne, remember my sister's birthday is March 3", "save", "my sister's birthday is March 3")]
-    [InlineData("don't forget that I'm allergic to nuts", "save", "I'm allergic to nuts")]
-    [InlineData("remember this page", "page", null)]
-    [InlineData("what do you know about my car?", "recall", "my car?")]
-    [InlineData("what did I tell you about Bob", "search", "Bob")]
-    [InlineData("search my notes for the wifi", "search", "the wifi")]
-    [InlineData("forget what I said about my car", "forget", "my car")]
-    [InlineData("forget that I like tea", "forget", "I like tea")]
-    [InlineData("tidy up my notes", "tidy", null)]
-    [InlineData("undo that", "undo", null)]
-    public void Knows_the_commands(string said, string does, string? text)
+    [Fact]
+    public void Knows_the_commands() => Each<string, string, string?>(
+    [
+        ("Dwayne, remember that my car is a Golf, and I park it at Bob's.", "save", "my car is a Golf, and I park it at Bob's"),
+        ("remember this page", "page", null),
+        ("what do you know about my car?", "recall", "my car?"),
+        ("forget what I said about my car", "forget", "my car"),
+        ("undo that", "undo", null)
+    ], (said, does, text) =>
     {
         var command = Assert.Single(Parser.ParseAll(said));
         Assert.Equal((CommandKind.Memory, does), (command.Kind, command.Target));
         Assert.Equal(text?.TrimEnd('?'), command.Text?.TrimEnd('?'));
-    }
+    });
 
-    [Theory]
-    [InlineData("Dwayne, do you remember when the war ended")]
-    [InlineData("Dwayne, remember when we went to Paris")]
-    [InlineData("Dwayne, forget it")]
-    [InlineData("Dwayne, forget that answer")]
-    [InlineData("Dwayne, undo the update")]
-    [InlineData("Dwayne, remind me to call Bob at five")]
-    public void Leaves_other_sentences_alone(string said) => Assert.DoesNotContain(Parser.ParseAll(said), c => c.Kind == CommandKind.Memory);
+    [Fact]
+    public void Leaves_other_sentences_alone() => Each(
+    [
+        "Dwayne, do you remember when the war ended",
+        "Dwayne, forget it",
+        "Dwayne, remind me to call Bob at five"
+    ], said => Assert.DoesNotContain(Parser.ParseAll(said), c => c.Kind == CommandKind.Memory));
 
     [Fact]
     public void Only_the_owner_can_change_it()

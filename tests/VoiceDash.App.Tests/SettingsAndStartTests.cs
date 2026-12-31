@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows.Automation;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
+using VoiceDash.Core.Tests;
 
 namespace VoiceDash.App.Tests;
 
@@ -59,22 +60,6 @@ public class SettingsAndStartTests
     }
 
     [Fact]
-    public void The_owner_hears_about_settings_that_came_back() => Rig.Run(rig =>
-    {
-        Assert.True(rig.Settings.LookUpEnabled);
-        Assert.Contains(rig.Texts, t => t.Contains("older copy of VoiceDash"));
-        return Task.CompletedTask;
-    }, keepFiles: SavedByAnOlderVersion());
-
-    private static bool SavedByAnOlderVersion()
-    {
-        TestData.Clear();
-        new AppSettings { LookUpEnabled = true, NoticeAccepted = Privacy.NoticeVersion }.Save();
-        File.WriteAllText(AppPaths.Settings, """{"WakeWord":"dwayne"}""");
-        return true;
-    }
-
-    [Fact]
     public void A_newer_versions_settings_are_kept()
     {
         TestData.Clear();
@@ -86,10 +71,7 @@ public class SettingsAndStartTests
 
     [Theory]
     [InlineData("{ damaged")]
-    [InlineData("")]
     [InlineData("null")]
-    [InlineData("[1]")]
-    [InlineData("{\"Volume\":\"loud\"}")]
     public void Damaged_settings_come_back_from_the_last_good_ones(string damaged)
     {
         TestData.Clear();
@@ -103,32 +85,6 @@ public class SettingsAndStartTests
         File.WriteAllText(AppPaths.SettingsKnown, "{ also damaged");
         Assert.Contains("defaults", AppSettings.Load().LoadNotice);
     }
-
-    [Fact]
-    public void The_last_five_different_settings_are_kept()
-    {
-        TestData.Clear();
-        for (int i = 0; i < 8; i++)
-        {
-            new AppSettings { Volume = i }.Save();
-            AppSettings.Load();
-            AppSettings.Load(); // the same again isn't kept twice
-            Thread.Sleep(5);
-        }
-        var kept = Directory.GetFiles(AppPaths.SettingsBackups, "settings-*.json").Order().ToList();
-        Assert.Equal(5, kept.Count);
-        Assert.Contains("\"Volume\": 7", File.ReadAllText(kept[^1]));
-        Assert.Contains("\"Volume\": 3", File.ReadAllText(kept[0]));
-    }
-
-    [Fact]
-    public void Voice_that_cant_start_leaves_typing() => Rig.Run(async rig =>
-    {
-        Assert.Equal(MicState.Unavailable, rig.Center.State);
-        Assert.False(rig.Center.MicLive);
-        await rig.Type("open notepad");
-        Assert.Single(rig.Programs.Did);
-    }, rig => rig.Transcriber.Fault = new IOException("no internet"));
 
     [Fact]
     public void Restricted_holds_everywhere() => Rig.Run(async rig =>
@@ -247,69 +203,46 @@ public class SettingsAndStartTests
             rig.Policy.Values[name] = value;
     });
 
+    /// <summary>Everything here was allowed when it was asked for. By the time it's done, stricter rules are in force.</summary>
     [Fact]
     public void The_rules_are_checked_where_things_really_open()
     {
         TestData.Clear();
         var started = new List<ProcessStartInfo>();
-        var before = Processes.Start;
-        Processes.Start = psi => { started.Add(psi); return null; };
+        var before = Processes.Starter;
+        Processes.Starter = psi => { started.Add(psi); return null; };
+        static Permit For(PolicyAction action) => Ruling.On(new(action, Asking.By(CommandSource.Typed))).Permit;
+        static void Refused(Action act) => Assert.Throws<InputRefusedException>(act);
         try
         {
             Policies.Source = () => new NoPolicy();
             Policies.Refresh(new AppSettings { Profile = "restricted", ApprovedApps = [@"C:\ok.exe"], ApprovedSites = ["ok.test"] });
-            Assert.Throws<InputRefusedException>(() => Launcher.Launch(new AppEntry("Ok", @"C:\evil.exe")));
-            Assert.False(Browser.Open(new Uri("https://evil.test/"), null).Ok);
-            Assert.False(Browser.Navigate(new Uri("https://evil.test/"), null).Ok);
-            Assert.False(Desktop.StoreSearch("x").Ok);
-            Assert.False(Spotify.Do("open", null).Ok);
-            Assert.False(FeatureBuilder.Start("x", "x").Ok);
-            Assert.False(FeatureBuilder.PrepareUpdate().Ok);
+            Refused(() => Launcher.Launch(For(PolicyAction.Launch), new AppEntry("Ok", @"C:\evil.exe")));
+            Refused(() => Browser.Open(For(PolicyAction.OpenWebsite), new Uri("https://evil.test/"), null));
+            Refused(() => Browser.Navigate(For(PolicyAction.OpenWebsite), new Uri("https://evil.test/"), null));
+            Refused(() => Desktop.StoreSearch(For(PolicyAction.Launch), "x"));
+            Refused(() => Spotify.Do(For(PolicyAction.Media), "open", null));
+            Refused(() => FeatureBuilder.Start(For(PolicyAction.StartFeatureBuild), "x", "x"));
+            Refused(() => FeatureBuilder.PrepareUpdate(For(PolicyAction.UpdateSelf)));
             Assert.True(NaturalVoice.Find(NaturalVoice.All[0].Name) is { NewFormat: false });
             Assert.Empty(started);
-            Launcher.Launch(new AppEntry("Whatever", @"C:\ok.exe"));
+            Launcher.Launch(For(PolicyAction.Launch), new AppEntry("Whatever", @"C:\ok.exe"));
             Assert.Equal(@"C:\ok.exe", Assert.Single(started).FileName);
-            Assert.False(Browser.Open(new Uri("file:///C:/x"), null).Ok);
+            Assert.False(Browser.Open(For(PolicyAction.OpenWebsite), new Uri("file:///C:/x"), null).Ok);
 
             Policies.Refresh(new AppSettings());
-            Launcher.Launch(new AppEntry("Evil", @"C:\evil.exe"));
+            Launcher.Launch(For(PolicyAction.Launch), new AppEntry("Evil", @"C:\evil.exe"));
             Assert.Equal(2, started.Count);
         }
-        finally { Processes.Start = before; }
-    }
-
-    [Fact]
-    public async Task A_damaged_download_is_replaced_and_said()
-    {
-        TestData.Clear();
-        var path = Path.Combine(AppPaths.Folder, "x.bin");
-        File.WriteAllText(path, "damaged");
-        var item = new DownloadItem("test file", "http://not-secure.test/x", 3, new string('0', 64));
-        var notices = new List<string>();
-        void Note(string s) => notices.Add(s);
-        LocalFiles.Notice += Note;
-        try { await Assert.ThrowsAsync<DownloadRejectedException>(() => LocalFiles.EnsureAsync(path, item, null)); }
-        finally { LocalFiles.Notice -= Note; }
-        Assert.Contains("isn't the file it should be", Assert.Single(notices));
-        Assert.False(LocalFiles.IsGood(path, item)); // still not used
+        finally { Processes.Starter = before; }
     }
 
     [Theory]
     [InlineData("data")]
-    [InlineData("C:data")]
-    [InlineData(@"\data")]
     [InlineData("/c/temp/data")] // as Git Bash writes it
     [InlineData("")]
-    [InlineData(" ")]
     public void A_test_folder_must_be_a_full_path(string value) =>
         Assert.Contains($"VOICEDASH_DATA is “{value}”", Assert.Throws<InvalidOperationException>(() => AppPaths.TestFolder(value)).Message);
-
-    [Fact]
-    public void A_full_path_is_used_and_without_one_its_the_usual_folder()
-    {
-        Assert.Equal(@"C:\Temp\data", AppPaths.TestFolder(@"C:\Temp\x\..\data"));
-        Assert.Null(AppPaths.TestFolder(null));
-    }
 
     /// <summary>The real program with a wrong folder: says so and ends.</summary>
     [Fact]

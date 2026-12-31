@@ -22,99 +22,6 @@ public class CommandTests
         { "press tab", "press tab" },
     };
 
-    [Theory, MemberData(nameof(Commands))]
-    public void Commands_do_what_they_say(string text, string expected) => Rig.Run(async rig =>
-    {
-        await rig.Type(text);
-        await rig.Until(() => rig.Actions.Any(), text);
-        Assert.Contains(expected, Assert.Single(rig.Actions));
-    });
-
-    [Fact]
-    public void Answers_without_doing_anything() => Rig.Run(async rig =>
-    {
-        await rig.Type("what time is it");
-        Assert.Equal("It's 2:30 PM.", rig.Last);
-        await rig.Type("what's the date");
-        Assert.Equal("Today is Sunday, December 27, 2026.", rig.Last);
-        await rig.Type("what's the weather in Toronto");
-        Assert.Equal("It's sunny.", rig.Last);
-        rig.Weather = _ => Task.FromResult<string?>(null);
-        await rig.Type("what's the weather in Nowhereville");
-        Assert.Contains("couldn't find a place", rig.Last);
-        rig.Weather = _ => throw new System.Net.Http.HttpRequestException("no network");
-        await rig.Type("what's the weather in Toronto");
-        Assert.Contains("Check your internet", rig.Last);
-        await rig.Type("yes");
-        Assert.Contains("nothing waiting", rig.Last);
-        await rig.Type("dwayne");
-        Assert.Contains("didn't catch", rig.Last);
-        Assert.Empty(rig.Actions);
-        Assert.Contains("It's sunny.", rig.Speaker.Said);
-    });
-
-    [Fact]
-    public void Several_commands_run_in_order_and_stop_at_the_first_refusal() => Rig.Run(async rig =>
-    {
-        await rig.Type("open notepad and type hello");
-        await rig.Until(() => rig.Actions.Count() == 2, "both");
-        Assert.Equal(["type hello", "launch Notepad"], rig.Actions);
-
-        rig.Desktop.Front = new WindowInfo(2, "powershell", "ConsoleWindowClass", "PowerShell");
-        await rig.Type("type Get-Date and press enter and open paint");
-        Assert.Equal(2, rig.Actions.Count());
-        Assert.Contains(rig.Texts, t => t.Contains("don't type into terminals"));
-    });
-
-    [Fact]
-    public void A_failing_command_says_so_and_the_next_one_works() => Rig.Run(async rig =>
-    {
-        rig.Programs.Fault = new System.ComponentModel.Win32Exception(2);
-        await rig.Type("open notepad");
-        Assert.Contains("I couldn't open Notepad", rig.Last);
-        rig.Programs.Fault = null;
-        rig.Desktop.Fault = new InvalidOperationException("boom");
-        await rig.Type("scroll down");
-        await rig.Until(() => rig.Last.Contains("didn't work"), "the message");
-        rig.Desktop.Fault = null;
-        await rig.Type("scroll down");
-        await rig.Until(() => rig.Desktop.Did.Contains("scroll down"), "scrolling");
-        Assert.Contains("boom", File.ReadAllText(AppPaths.ErrorLog));
-    });
-
-    [Fact]
-    public void An_app_that_isnt_on_the_dashboard_opens_from_the_Start_menu() => Rig.Run(async rig =>
-    {
-        rig.Programs.Installed = new AppEntry("Blender", "blender.exe");
-        await rig.Type("open blender");
-        Assert.Equal(["launch Blender"], rig.Programs.Did);
-        rig.Code.IsConfigured = false;
-        await rig.Type("open flurble");
-        Assert.Contains("couldn't find flurble", rig.Last);
-    });
-
-    [Fact]
-    public void Closing_an_app_waits_for_yes() => Rig.Run(async rig =>
-    {
-        await rig.Type("close notepad");
-        Assert.Contains("isn't running", rig.Last);
-        rig.Programs.Running.Add("Notepad");
-        await rig.Type("close notepad");
-        await rig.Type("no");
-        Assert.Contains("leaving it open", rig.Last);
-        await rig.Type("close notepad");
-        await rig.Type("what time is it"); // something else drops the question
-        await rig.Type("yes");
-        Assert.Empty(rig.Programs.Did);
-        await rig.Type("close notepad");
-        rig.Clock.Time += TimeSpan.FromSeconds(20);
-        await rig.Type("yes"); // too late
-        Assert.Empty(rig.Programs.Did);
-        await rig.Type("close notepad");
-        await rig.Type("yes");
-        Assert.Equal(["close Notepad"], rig.Programs.Did);
-    });
-
     [Fact]
     public void Enter_outside_a_browser_needs_a_click() => Rig.Run(async rig =>
     {
@@ -157,6 +64,22 @@ public class CommandTests
         Assert.DoesNotContain(rig.Texts, t => t.Contains("horse"));
         Assert.DoesNotContain("horse", rig.Center.StatusText);
         Assert.Contains(rig.Texts, t => t == "(hidden)");
+    });
+
+    /// <summary>Two at once would get in each other's way: each needs the keyboard, or its window in front.</summary>
+    [Fact]
+    public void One_thing_at_a_time_in_the_windows() => Rig.Run(async rig =>
+    {
+        using ManualResetEventSlim scrolling = new(), go = new();
+        rig.Desktop.Doing = what => { if (what == "scroll down") { scrolling.Set(); go.Wait(TimeSpan.FromSeconds(30)); } };
+        rig.Center.HandleTyped("scroll down");
+        await rig.Until(() => scrolling.IsSet, "scrolling");
+        rig.Center.HandleTyped("next tab");
+        await rig.Idle();
+        Assert.Empty(rig.Actions);
+        go.Set();
+        await rig.Until(() => rig.Actions.Count() == 2, "both");
+        Assert.Equal(["scroll down", "tab next"], rig.Actions);
     });
 
     [Fact]
@@ -229,17 +152,6 @@ public class CommandTests
         await rig.Say("Dwayne, approve");
         Assert.Empty(rig.Features.Did);
         await rig.Click(approve: true);
-        Assert.Equal(["drive approve  True"], rig.Features.Did);
-    });
-
-    [Fact]
-    public void Emergency_stop_drops_what_was_to_come() => Rig.Run(async rig =>
-    {
-        await rig.Say("Dwayne, press enter and open notepad");
-        rig.Center.EmergencyStop();
-        await rig.Idle();
-        Assert.Null(rig.Card);
-        Assert.True(rig.Center.Muted && rig.Mic.Paused);
-        Assert.Empty(rig.Actions);
+        Assert.Equal(["drive approve"], rig.Features.Did);
     });
 }

@@ -52,27 +52,6 @@ public class SkillAppTests
     });
 
     [Fact]
-    public void Commands_and_the_page() => Run(async rig =>
-    {
-        Put("tea", "\"time for tea\", \"open youtube\"", "timer");
-        await rig.Type("what skills do you have");
-        Assert.Contains("say “time for tea”", rig.Last);
-        await rig.Type("turn off the tea skill");
-        await rig.Type("time for tea");
-        Assert.Contains("turned off", rig.Last);
-        await rig.Center.RefreshSkillsAsync();
-        Assert.False(rig.Center.SkillRows.Single(r => r.Name == "tea").On);
-        Assert.Contains(rig.Center.SkillProblems, p => p.Message.Contains("open youtube"));
-        rig.Center.SkillRows.Single(r => r.Name == "tea").On = true;
-        Assert.Empty(AppSettings.Load().SkillsOff);
-        await rig.Type("run the nonsense skill");
-        Assert.Contains("don't have a skill called nonsense", rig.Last);
-        await rig.Type("open youtube"); // stays what it was
-        Assert.Contains(rig.Desktop.Did, d => d.Contains("youtube"));
-        _ = new SkillsPage { DataContext = rig.Center };
-    });
-
-    [Fact]
     public void Claude_drafts_a_skill_and_only_a_click_saves_it() => Run(async rig =>
     {
         const string bad = """{"name":"tea","description":"Tea.","triggers":["open youtube"],"tools":["timer"],"steps":"1. Tea."}""";
@@ -90,24 +69,6 @@ public class SkillAppTests
         await rig.Say("Dwayne, tea please now");
         Assert.Null(rig.Card); // that click was its approval
         Assert.Equal("You are done.", rig.Texts.Reverse().First(t => !t.Contains("worded by")));
-    });
-
-    [Fact]
-    public void Asks_the_owner_and_can_be_stopped() => Run(async rig =>
-    {
-        Put("ask", "\"ask me something\"", "ask_owner");
-        rig.AfterSpeaking = TimeSpan.FromMilliseconds(20);
-        rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"ask_owner","args":{"target":"What is your priority?"}}""");
-        rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"ask_owner","args":{"target":"And after that?"}}""");
-        await Approved(rig, "ask me something");
-        await rig.Until(() => rig.Last == "What is your priority?", "the question");
-        await rig.Spoken();
-        await rig.Say("open the garage door"); // an answer, not a command
-        await rig.Until(() => rig.Last == "And after that?", "the next question");
-        Assert.Contains("open the garage door", rig.Code.SkillHeard[1]);
-        await rig.Type("stop");
-        await rig.Until(() => rig.Center.RunningSkill is null, "the end");
-        Assert.Empty(rig.Programs.Did);
     });
 
     [Fact]
@@ -153,16 +114,6 @@ public class SkillAppTests
     });
 
     [Fact]
-    public async Task The_real_runner_finds_git_and_stops_what_takes_too_long()
-    {
-        var run = new CommandRunner();
-        var none = new Dictionary<string, string?>();
-        Assert.StartsWith("git version", (await run.RunAsync("git.exe", ["--version"], none, TimeSpan.FromSeconds(30), default))!.Output);
-        Assert.Null(await run.RunAsync("no-such-program.exe", [], none, TimeSpan.FromSeconds(5), default));
-        Assert.True((await run.RunAsync("ping.exe", ["-n", "20", "127.0.0.1"], none, TimeSpan.FromMilliseconds(300), default))!.TimedOut);
-    }
-
-    [Fact]
     public void Restricted_runs_no_skills_of_the_user() => Run(async rig =>
     {
         Put("tea", "\"time for tea\"", "battery");
@@ -178,21 +129,5 @@ public class SkillAppTests
         await rig.Say("Dwayne, why is the sky blue?");
         Assert.True(Assert.Single(rig.Code.Outcomes).IsError);
         await rig.Say("why not"); // no wake word, no skill
-    });
-
-    /// <summary>The memory is searched before Claude is asked. On a slow disk the tests have to wait for that, not for a fixed time.</summary>
-    [Fact]
-    public void A_slow_search_of_the_memory_is_waited_for() => Run(async rig =>
-    {
-        Directory.CreateDirectory(Path.Combine(AppPaths.Folder, "memory"));
-        using var free = new ManualResetEventSlim();
-        rig.Center._database.Write(_ => free.Wait(TimeSpan.FromSeconds(30)));
-        var said = rig.Say("Dwayne, why is the sky blue?");
-        await rig.Idle(600); // three times as long as Say waits at least
-        bool early = said.IsCompleted;
-        free.Set();
-        await said;
-        Assert.False(early);
-        Assert.Single(rig.Code.Asked);
     });
 }

@@ -45,6 +45,7 @@ hears it out
     now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
 says what's the weather in Paris
     on screen, heard: You: what's the weather in Paris
+    looks up: the weather in paris
     answers: It's sunny.
     Last request: a command, without a model. Left this PC: your city, to the weather service.
     now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
@@ -72,6 +73,80 @@ says Dwayne, open notepad
     Last request: a command, without a model. Nothing left this PC.
     now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
     history: Voice command; parser: Launch
+
+# A follow-up that does something harmless
+given the voice = speaks at once
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says mute
+    on screen, heard: You: mute
+    does: mute
+    answers: Muted.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Volume
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says pause the music
+    on screen, heard: You: pause the music
+    does: spotify pause
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Spotify
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says turn it down
+    on screen, heard: You: turn it down
+    does: volume 40
+    answers: Volume at 40 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Volume
+
+# A follow-up that would start a skill
+given the voice = speaks at once
+given a skill = garden | what about my garden | open_website
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says what about my garden
+    on screen, heard: You: what about my garden
+    answers: Say my name first for that.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Skill (stopped)
+
+# A follow-up about notes
+given the voice = speaks at once
+types remember that the tomatoes need water
+    on screen: You: remember that the tomatoes need water
+    answers: I'll remember: “the tomatoes need water”. If that's not right, say “Dwayne, undo that”.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Typed command; parser: Memory
+hears it out
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+says Dwayne, what time is it
+    on screen, heard: You: Dwayne, what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
+    history: Voice command; parser: Time
+hears it out
+    now: FollowUp, microphone on: Anything else? 8 (Ask a follow-up without the wake word, or say “stop”)
+says what do you know about tomatoes
+    on screen only: Say “Dwayne” first for that.
 
 # That's all
 given the voice = speaks at once

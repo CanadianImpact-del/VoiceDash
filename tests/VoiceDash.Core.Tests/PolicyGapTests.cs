@@ -12,46 +12,31 @@ public class PolicyGapTests
     private static PolicyResult Type(WindowInfo window, string text = "hello", FieldInfo? field = null) =>
         ActionPolicy.Decide(new PolicyRequest(PolicyAction.TypeText, Asking.By(CommandSource.Voice), window, field ?? new FieldInfo(FieldKind.Text), text));
 
-    public static TheoryData<string> Programs => [.. ("windowsterminal windowsterminalpreview wt openconsole conhost cmd powershell pwsh powershell_ise wsl wslhost wslrelay bash sh zsh mintty git-bash git-cmd ssh telnet ftp msys2 " +
+    private static string[] Programs => ("windowsterminal windowsterminalpreview wt openconsole conhost cmd powershell pwsh powershell_ise wsl wslhost wslrelay bash sh zsh mintty git-bash git-cmd ssh telnet ftp msys2 " +
         "putty kitty alacritty wezterm-gui wezterm hyper tabby conemu conemu64 conemuc conemuc64 cmder mobaxterm securecrt termius warp fluentterminal fluentterminal.app rio contour xshell ghostty " +
         "ubuntu debian kali python pythonw py node cscript wscript regedit regedt32 taskmgr mmc procexp procexp64 processhacker systeminformer " +
-        "consent credentialuibroker logonui lockapp winlogon lsass voicedash").Split(' ')];
+        "consent credentialuibroker logonui lockapp winlogon lsass voicedash").Split(' ');
 
-    [Theory]
-    [MemberData(nameof(Programs))]
-    public void Nothing_is_typed_into(string process)
+    [Fact]
+    public void Nothing_is_typed_into() => Each(Programs, process =>
     {
         Assert.Equal(PolicyDecision.Block, Type(Window(process)).Decision);
         Assert.Contains("terminals or system windows", ActionPolicy.WindowProblem(Window(process.ToUpperInvariant())));
-    }
+    });
 
-    [Theory]
-    [InlineData("ConsoleWindowClass")]
-    [InlineData("CASCADIA_HOSTING_WINDOW_CLASS")]
-    [InlineData("PseudoConsoleWindow")]
-    [InlineData("mintty")]
-    [InlineData("VirtualConsoleClass")]
-    [InlineData("PuTTY")]
-    [InlineData("KiTTY")]
-    [InlineData("RegEdit_RegEdit")]
-    [InlineData("TaskManagerWindow")]
-    [InlineData("Credential Dialog Xaml Host")]
-    [InlineData("$$$Secure UAP Dummy Window Class For Interim Dialog")]
-    public void Nor_into_a_window_of_that_kind_under_another_name(string className) =>
-        Assert.Equal(PolicyDecision.Block, Type(Window("renamed", className)).Decision);
+    [Fact]
+    public void Nor_into_a_window_of_that_kind_under_another_name() => Each(
+    [
+        "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow", "mintty", "VirtualConsoleClass", "PuTTY", "KiTTY",
+        "RegEdit_RegEdit", "TaskManagerWindow", "Credential Dialog Xaml Host", "$$$Secure UAP Dummy Window Class For Interim Dialog"
+    ], className => Assert.Equal(PolicyDecision.Block, Type(Window("renamed", className)).Decision));
 
-    [Theory]
-    [InlineData("chrome")]
-    [InlineData("msedge")]
-    [InlineData("firefox")]
-    [InlineData("brave")]
-    [InlineData("opera")]
-    [InlineData("vivaldi")]
-    public void A_browser_is_known_as_one(string process)
+    [Fact]
+    public void A_browser_is_known_as_one() => Each(["chrome", "msedge", "firefox", "brave", "opera", "vivaldi"], process =>
     {
         Assert.Contains("run code", Type(Window(process), "javascript:alert(1)").Reason);
         Assert.Contains("developer tools", Type(Window(process, title: "DevTools - a.test")).Reason);
-    }
+    });
 
     [Fact]
     public void Only_dialogs_of_Explorer_are_refused()
@@ -82,27 +67,25 @@ public class PolicyGapTests
                                 }
     }
 
-    [Theory]
-    [InlineData("space", "Space could press")]
-    [InlineData("delete", "Delete could press")]
-    public void A_key_that_could_press_a_button_asks(string key, string why)
+    [Fact]
+    public void A_key_that_could_press_a_button_asks() => Each([("space", "Space could press"), ("delete", "Delete could press")], (key, why) =>
     {
         PolicyResult Press(FieldKind kind) => ActionPolicy.Decide(new PolicyRequest(PolicyAction.PressKey, Asking.By(CommandSource.Voice), Window("notepad"), new FieldInfo(kind), Key: key));
         Assert.Equal(PolicyDecision.AskPhysically, Press(FieldKind.Unreadable).Decision);
         Assert.StartsWith(why, Press(FieldKind.Unreadable).Reason);
         Assert.Equal(PolicyDecision.Allow, Press(FieldKind.Text).Decision);
-    }
+    });
 
-    [Theory]
-    [InlineData(PolicyAction.CodeApprove)]
-    [InlineData(PolicyAction.CodeReview)]
-    [InlineData(PolicyAction.StartFeatureBuild)]
-    public void Restricted_builds_nothing_whatever_the_window(PolicyAction action)
+    [Fact]
+    public void Restricted_builds_nothing_whatever_the_window() => Each(
+    [
+        PolicyAction.CodeApprove, PolicyAction.CodeReview, PolicyAction.StartFeatureBuild
+    ], action =>
     {
         var window = Window("WindowsTerminal", title: ActionPolicy.BuildWindowTitle);
         Assert.NotEqual(PolicyDecision.Block, ActionPolicy.Decide(new PolicyRequest(action, Asking.By(CommandSource.Voice), window)).Decision);
         Assert.Contains("Building features", ActionPolicy.Decide(new PolicyRequest(action, Asking.By(CommandSource.Voice, Asking.Restricted), window)).Reason);
-    }
+    });
 
     [Fact]
     public void Who_turned_Claude_off_is_said()
@@ -112,91 +95,62 @@ public class PolicyGapTests
         Assert.EndsWith("on this PC.", Why(PolicyProfile.Restricted));
     }
 
-    [Theory]
-    [InlineData(CommandKind.PressKey, "enter", PolicyAction.PressEnter)]
-    [InlineData(CommandKind.PressKey, "tab", PolicyAction.PressKey)]
-    [InlineData(CommandKind.Volume, "level", PolicyAction.Inform)]
-    [InlineData(CommandKind.Volume, "up", PolicyAction.Media)]
-    [InlineData(CommandKind.Timer, "left", PolicyAction.Inform)]
-    [InlineData(CommandKind.Timer, "cancel", PolicyAction.Timers)]
-    [InlineData(CommandKind.Reminder, "list", PolicyAction.Inform)]
-    [InlineData(CommandKind.Reminder, "cancel", PolicyAction.Timers)]
-    [InlineData(CommandKind.CodeWindow, "approve", PolicyAction.CodeApprove)]
-    [InlineData(CommandKind.CodeWindow, "reject", PolicyAction.CodeReview)]
-    [InlineData(CommandKind.CodeWindow, "changes", PolicyAction.CodeReview)]
-    [InlineData(CommandKind.Brief, "on", PolicyAction.Timers)]
-    [InlineData(CommandKind.Brief, "off", PolicyAction.Timers)]
-    [InlineData(CommandKind.Brief, "read", PolicyAction.Inform)]
-    [InlineData(CommandKind.Earlier, "again", PolicyAction.AskClaude)]
-    [InlineData(CommandKind.Earlier, "asked", PolicyAction.Inform)]
-    [InlineData(CommandKind.Earlier, "said", PolicyAction.Inform)]
-    [InlineData(CommandKind.Earlier, "pause", PolicyAction.Inform)]
-    [InlineData(CommandKind.Earlier, "clear", PolicyAction.Timers)]
-    [InlineData(CommandKind.Memory, "recall", PolicyAction.ReadMemory)]
-    [InlineData(CommandKind.Memory, "search", PolicyAction.ReadMemory)]
-    [InlineData(CommandKind.Memory, "remember", PolicyAction.ChangeMemory)]
-    [InlineData(CommandKind.Memory, "forget", PolicyAction.ChangeMemory)]
-    [InlineData(CommandKind.Skill, "list", PolicyAction.Inform)]
-    [InlineData(CommandKind.Skill, "make", PolicyAction.MakeSkill)]
-    [InlineData(CommandKind.Skill, "on", PolicyAction.Timers)]
-    [InlineData(CommandKind.Skill, "off", PolicyAction.Timers)]
-    [InlineData(CommandKind.Skill, "run", PolicyAction.RunSkill)]
-    public void What_a_command_counts_as_depends_on_what_it_does(CommandKind kind, string target, PolicyAction expected) =>
-        Assert.Equal(expected, ActionPolicy.Of(new VoiceCommand(kind, target)));
+    [Fact]
+    public void What_a_command_counts_as_depends_on_what_it_does() => Each(
+    [
+        (CommandKind.PressKey, "enter", PolicyAction.PressEnter), (CommandKind.PressKey, "tab", PolicyAction.PressKey),
+        (CommandKind.Volume, "level", PolicyAction.Inform), (CommandKind.Volume, "up", PolicyAction.Media),
+        (CommandKind.Timer, "left", PolicyAction.Inform), (CommandKind.Timer, "cancel", PolicyAction.Timers),
+        (CommandKind.Reminder, "list", PolicyAction.Inform), (CommandKind.Reminder, "cancel", PolicyAction.Timers),
+        (CommandKind.CodeWindow, "approve", PolicyAction.CodeApprove), (CommandKind.CodeWindow, "reject", PolicyAction.CodeReview),
+        (CommandKind.CodeWindow, "changes", PolicyAction.CodeReview), (CommandKind.Brief, "on", PolicyAction.Timers),
+        (CommandKind.Brief, "off", PolicyAction.Timers), (CommandKind.Brief, "read", PolicyAction.Inform),
+        (CommandKind.Earlier, "again", PolicyAction.AskClaude), (CommandKind.Earlier, "asked", PolicyAction.Inform),
+        (CommandKind.Earlier, "said", PolicyAction.Inform), (CommandKind.Earlier, "pause", PolicyAction.Inform),
+        (CommandKind.Earlier, "clear", PolicyAction.Timers), (CommandKind.Memory, "recall", PolicyAction.ReadMemory),
+        (CommandKind.Memory, "search", PolicyAction.ReadMemory), (CommandKind.Memory, "remember", PolicyAction.ChangeMemory),
+        (CommandKind.Memory, "forget", PolicyAction.ChangeMemory), (CommandKind.Skill, "list", PolicyAction.Inform),
+        (CommandKind.Skill, "make", PolicyAction.MakeSkill), (CommandKind.Skill, "on", PolicyAction.Timers),
+        (CommandKind.Skill, "off", PolicyAction.Timers), (CommandKind.Skill, "run", PolicyAction.RunSkill)
+    ], (kind, target, expected) => Assert.Equal(expected, ActionPolicy.Of(new VoiceCommand(kind, target))));
 
-    [Theory]
-    [InlineData(CommandKind.NewConversation)]
-    [InlineData(CommandKind.ShowDashboard)]
-    [InlineData(CommandKind.HideDashboard)]
-    [InlineData(CommandKind.FeatureCheck)]
-    public void These_need_the_name_although_they_do_no_harm(CommandKind kind) => Assert.False(ActionPolicy.FineWithoutName(new VoiceCommand(kind)));
+    [Fact]
+    public void These_need_the_name_although_they_do_no_harm() => Each(
+    [
+        CommandKind.NewConversation, CommandKind.ShowDashboard, CommandKind.HideDashboard, CommandKind.FeatureCheck
+    ], kind => Assert.False(ActionPolicy.FineWithoutName(new VoiceCommand(kind))));
 
-    [Theory]
-    [InlineData(CommandKind.Spotify, "pause", true)]
-    [InlineData(CommandKind.Media, "pause", true)]
-    [InlineData(CommandKind.Volume, "down", true)]
-    [InlineData(CommandKind.Volume, "mute", true)]
-    [InlineData(CommandKind.Volume, "level", true)]
-    [InlineData(CommandKind.AskClaude, null, true)]
-    [InlineData(CommandKind.Time, null, true)]
-    [InlineData(CommandKind.Spotify, "next", false)]
-    [InlineData(CommandKind.Media, "next", false)]
-    [InlineData(CommandKind.Volume, "up", false)]
-    [InlineData(CommandKind.Volume, "pause", false)]
-    [InlineData(CommandKind.Launch, "notepad", false)]
-    public void What_may_be_said_after_an_answer(CommandKind kind, string? target, bool fine) => Assert.Equal(fine, ActionPolicy.FineWithoutName(new VoiceCommand(kind, target)));
+    [Fact]
+    public void What_may_be_said_after_an_answer() => Each<CommandKind, string?, bool>(
+    [
+        (CommandKind.Spotify, "pause", true), (CommandKind.Media, "pause", true), (CommandKind.Volume, "down", true),
+        (CommandKind.Volume, "mute", true), (CommandKind.Volume, "level", true), (CommandKind.AskClaude, null, true),
+        (CommandKind.Time, null, true), (CommandKind.Spotify, "next", false), (CommandKind.Media, "next", false),
+        (CommandKind.Volume, "up", false), (CommandKind.Volume, "pause", false), (CommandKind.Launch, "notepad", false)
+    ], (kind, target, fine) => Assert.Equal(fine, ActionPolicy.FineWithoutName(new VoiceCommand(kind, target))));
 
-    [Theory]
-    [InlineData(CommandSource.Voice, PolicyDecision.Allow)]
-    [InlineData(CommandSource.Typed, PolicyDecision.Allow)]
-    [InlineData(CommandSource.Skill, PolicyDecision.AskPhysically)]
-    [InlineData(CommandSource.Claude, PolicyDecision.Block)]
-    [InlineData(CommandSource.LocalModel, PolicyDecision.Block)]
-    public void Only_the_owner_changes_the_memory(CommandSource source, PolicyDecision expected) =>
-        Assert.Equal(expected, ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, Asking.By(source))).Decision);
+    [Fact]
+    public void Only_the_owner_changes_the_memory() => Each(
+    [
+        (CommandSource.Voice, PolicyDecision.Allow), (CommandSource.Typed, PolicyDecision.Allow),
+        (CommandSource.Skill, PolicyDecision.AskPhysically), (CommandSource.Claude, PolicyDecision.Block),
+        (CommandSource.LocalModel, PolicyDecision.Block)
+    ], (source, expected) => Assert.Equal(expected, ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, Asking.By(source))).Decision));
 
-    [Theory]
-    [InlineData("spotify", "pause", true)]
-    [InlineData("media", "pause", true)]
-    [InlineData("volume", "down", true)]
-    [InlineData("volume", "mute", true)]
-    [InlineData("spotify", "play", false)]
-    [InlineData("media", "next", false)]
-    [InlineData("volume", "up", false)]
-    [InlineData("volume", "pause", false)]
-    [InlineData("lock_pc", "mute", false)]
-    public void What_a_model_may_change_after_an_answer(string tool, string target, bool fine) => Assert.Equal(fine, ActionPolicy.HarmlessChange(new ActionTag(tool, target)));
+    [Fact]
+    public void What_a_model_may_change_after_an_answer() => Each(
+    [
+        ("spotify", "pause", true), ("media", "pause", true), ("volume", "down", true), ("volume", "mute", true),
+        ("spotify", "play", false), ("media", "next", false), ("volume", "up", false), ("volume", "pause", false),
+        ("lock_pc", "mute", false)
+    ], (tool, target, fine) => Assert.Equal(fine, ActionPolicy.HarmlessChange(new ActionTag(tool, target))));
 
-    [Theory]
-    [InlineData(0, "notepad")]
-    [InlineData(1, "x")]
-    [InlineData(60, null)]
-    [InlineData(61, "…")]
-    public void A_long_title_is_cut(int length, string? expected)
+    [Fact]
+    public void A_long_title_is_cut() => Each<int, string?>([(0, "notepad"), (1, "x"), (60, null), (61, "…")], (length, expected) =>
     {
         var name = Window("notepad", title: new string('x', length)).DisplayName;
         Assert.Equal(expected switch { null => new string('x', 60), "…" => new string('x', 57) + "…", _ => expected }, name);
-    }
+    });
 
     [Fact]
     public void An_action_without_a_rule_is_refused()
@@ -253,18 +207,38 @@ public class PolicyGapTests
         Assert.Equal(PolicyDecision.Allow, Decide(PolicyAction.PressEnter, process: "chrome").Decision);
     }
 
-    [Theory]
-    [InlineData("notepad", "Search", "tomatoes", null)]
-    [InlineData("chrome", "Address and search bar", "https://a.test/", null)]
-    [InlineData("chrome", "Address and search bar", "javascript:alert(1)", "run code")]
-    [InlineData("chrome", "Password", "tomatoes", "password or a code")]
-    [InlineData("cmd", "Search", "tomatoes", "terminals or system windows")]
-    public void What_a_web_command_types_is_checked_too(string process, string label, string text, string? problem)
+    [Fact]
+    public void What_a_web_command_types_is_checked_too() => Each<string, string, string, string?>(
+    [
+        ("notepad", "Search", "tomatoes", null), ("chrome", "Address and search bar", "https://a.test/", null),
+        ("chrome", "Address and search bar", "javascript:alert(1)", "run code"), ("chrome", "Password", "tomatoes", "password or a code"),
+        ("cmd", "Search", "tomatoes", "terminals or system windows")
+    ], (process, label, text, problem) =>
     {
-        var why = ActionPolicy.TypingProblem(Window(process), new FieldInfo(FieldKind.Text, label), text);
-        if (problem is null) Assert.Null(why);
-        else Assert.Contains(problem, why);
-        Assert.Null(ActionPolicy.TypingProblem(Window("chrome"), new FieldInfo(FieldKind.Unreadable), "tomatoes")); // the page itself
+        var searching = Ruling.On(new(PolicyAction.BrowserControl, Asking.By(CommandSource.Voice))).Permit;
+        void Type(FieldKind box) => searching.Also(PolicyAction.TypeText, Window(process), new FieldInfo(box, label), text);
+        if (problem is null) Type(FieldKind.Text);
+        else Assert.Contains(problem, Assert.Throws<InputRefusedException>(() => Type(FieldKind.Text)).Message);
+        Assert.Throws<InputRefusedException>(() => Type(FieldKind.Unreadable)); // whoever says the words themselves needs a click there too
+    });
+
+    [Fact]
+    public void What_is_said_and_what_a_model_wants_are_the_same_question_to_the_rules()
+    {
+        var by = Asking.By(CommandSource.Voice);
+        foreach (var (command, tool, text, harmless) in new (VoiceCommand, ActionTag, string?, bool)[]
+        {
+            (new(CommandKind.FindInPage, "tomatoes"), new("find_in_page", "tomatoes"), "tomatoes", false), // the find bar is typed into
+            (new(CommandKind.Scroll, "down"), new("scroll", "down"), null, false),
+            (new(CommandKind.Media, "pause"), new("media", "pause"), null, true),
+            (new(CommandKind.Media, "next"), new("media", "next"), null, false),
+            (new(CommandKind.Volume, "mute"), new("volume", "mute"), null, true),
+        })
+        {
+            var request = ActionPolicy.RequestFor(command, by);
+            Assert.Equal((text, harmless), (request.Text, request.Harmless));
+            Assert.Equal(request, ActionPolicy.RequestFor(tool, by));
+        }
     }
 
     [Fact]

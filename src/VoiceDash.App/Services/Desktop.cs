@@ -128,24 +128,30 @@ public static class Desktop
         w.Description.Length is > 0 and < 40 ? w.Description : PageText.PageTitle(w.Title);
 
     /// <summary>Brings a window to the front. False when Windows didn't allow it.</summary>
-    public static bool Focus(IntPtr hwnd)
+    /// <param name="permit">For whatever needs it there: the caller has checked it. The same goes for the keys and the wheel below.</param>
+    public static bool Focus(Permit permit, IntPtr hwnd)
     {
+        permit.StillWanted();
         if (IsIconic(hwnd)) ShowWindow(hwnd, SwRestore);
         if (GetForegroundWindow() == hwnd) return true;
         // Windows only lets an app that had the last input hand over focus. A mouse event that does nothing counts,
         // and unlike a key it can't do anything in whichever window is in front.
-        Gate.Send(() => SendInput(1, [new Input { Type = InputMouse }], Marshal.SizeOf<Input>()));
+        Gate.Send(permit, () => SendInput(1, [new Input { Type = InputMouse }], Marshal.SizeOf<Input>()));
         SetForegroundWindow(hwnd);
         Thread.Sleep(150);
         return GetForegroundWindow() == hwnd;
     }
 
-    public static (bool Ok, string Message) BringToFront(AppWindow w) =>
-        Focus(w.Hwnd) ? (true, $"{NameOf(w)} is in front.") : (false, $"Windows wouldn't let me bring {NameOf(w)} forward. Click it in the taskbar.");
+    public static (bool Ok, string Message) BringToFront(Permit permit, AppWindow w)
+    {
+        Policies.Check(permit, PolicyAction.WindowControl);
+        return Focus(permit, w.Hwnd) ? (true, $"{NameOf(w)} is in front.") : (false, $"Windows wouldn't let me bring {NameOf(w)} forward. Click it in the taskbar.");
+    }
 
     /// <summary>"fullscreen", "exit fullscreen", "maximize", "minimize" or "restore".</summary>
-    public static (bool Ok, string Message) Size(AppWindow w, string action)
+    public static (bool Ok, string Message) Size(Permit permit, AppWindow w, string action)
     {
+        Policies.Check(permit, PolicyAction.WindowControl);
         var name = NameOf(w);
         switch (action)
         {
@@ -155,14 +161,14 @@ public static class Desktop
             case "maximize":
             case "restore":
                 ShowWindow(w.Hwnd, action == "maximize" ? SwMaximize : SwRestore);
-                Focus(w.Hwnd);
+                Focus(permit, w.Hwnd);
                 return (true, action == "maximize" ? $"Maximized {name}." : $"{name} is back to its normal size.");
         }
 
         bool full = IsFullScreen(w.Hwnd);
         if (action == "exit fullscreen" && !full) return (true, $"{name} isn't fullscreen.");
         if (action == "fullscreen" && full) return (true, $"{name} is already fullscreen.");
-        if (!Focus(w.Hwnd)) return (false, $"Windows wouldn't let me switch to {name}. Click it and try again.");
+        if (!Focus(permit, w.Hwnd)) return (false, $"Windows wouldn't let me switch to {name}. Click it and try again.");
         if (ActionPolicy.WindowProblem(Inspect(w.Hwnd)) is not null)
         {
             // Never a key press here, not even F11.
@@ -170,7 +176,7 @@ public static class Desktop
             ShowWindow(w.Hwnd, SwMaximize);
             return (true, $"Maximized {name}. I don't press keys in it, so for fullscreen press F11 yourself.");
         }
-        Press(w.Hwnd, VkF11); // fullscreen on and off in browsers, File Explorer and many other apps
+        Press(permit, w.Hwnd, VkF11); // fullscreen on and off in browsers, File Explorer and many other apps
         Thread.Sleep(400);
         if (action == "exit fullscreen")
             return IsFullScreen(w.Hwnd) ? (false, $"{name} is still fullscreen. Try pressing Esc or F11.") : (true, $"{name} is out of fullscreen.");
@@ -197,36 +203,39 @@ public static class Desktop
     /// </summary>
     /// <param name="direction">"down", "up", "top" or "bottom".</param>
     /// <param name="amount">"small", "large", or null for an ordinary flick of the wheel.</param>
-    public static (bool Ok, string Message) Scroll(AppWindow w, string direction, string? amount)
+    public static (bool Ok, string Message) Scroll(Permit permit, AppWindow w, string direction, string? amount)
     {
-        if (!Focus(w.Hwnd)) return (false, $"Windows wouldn't let me switch to {NameOf(w)}. Click it and try again.");
+        Policies.Check(permit, PolicyAction.BrowserControl);
+        if (!Focus(permit, w.Hwnd)) return (false, $"Windows wouldn't let me switch to {NameOf(w)}. Click it and try again.");
         if (!GetWindowRect(w.Hwnd, out var r)) return (false, "I couldn't find that window on the screen.");
         GetCursorPos(out var pointer);
         // A bit below the middle, so the pointer is over the page rather than a browser's toolbar.
         SetCursorPos((r.Left + r.Right) / 2, r.Top + (r.Bottom - r.Top) * 3 / 5);
-        Thread.Sleep(30);
-
-        int sign = direction is "down" or "bottom" ? -1 : 1; // the wheel's "down" is a negative turn
-        if (direction is "top" or "bottom")
+        try
         {
-            for (int i = 0; i < 12; i++) { Wheel(w.Hwnd, sign * WheelNotch * 40); Thread.Sleep(15); } // far enough for any page
+            Thread.Sleep(30);
+            int sign = direction is "down" or "bottom" ? -1 : 1; // the wheel's "down" is a negative turn
+            if (direction is "top" or "bottom")
+            {
+                for (int i = 0; i < 12; i++) { Wheel(permit, w.Hwnd, sign * WheelNotch * 40); Thread.Sleep(15); } // far enough for any page
+            }
+            else
+            {
+                int notches = amount switch { "small" => 2, "large" => 12, _ => 5 };
+                for (int i = 0; i < notches; i++) { Wheel(permit, w.Hwnd, sign * WheelNotch); Thread.Sleep(25); } // one click at a time, like a real wheel
+            }
+            Thread.Sleep(60);
         }
-        else
-        {
-            int notches = amount switch { "small" => 2, "large" => 12, _ => 5 };
-            for (int i = 0; i < notches; i++) { Wheel(w.Hwnd, sign * WheelNotch); Thread.Sleep(25); } // one click at a time, like a real wheel
-        }
-        Thread.Sleep(60);
-        SetCursorPos(pointer.X, pointer.Y);
+        finally { SetCursorPos(pointer.X, pointer.Y); } // also after Stop, or when another window came to the front
         return (true, direction switch { "down" => "Scrolled down.", "up" => "Scrolled up.", "top" => "At the top.", _ => "At the bottom." });
     }
 
     private const int WheelNotch = 120;
 
-    private static void Wheel(IntPtr hwnd, int delta)
+    private static void Wheel(Permit permit, IntPtr hwnd, int delta)
     {
         var input = new Input { Type = InputMouse, U = new InputUnion { Mi = new MouseInput { MouseData = unchecked((uint)delta), Flags = MouseWheel } } };
-        SendTo(hwnd, [input]);
+        SendTo(permit, hwnd, [input]);
     }
 
     // ---------- folders ----------
@@ -243,11 +252,12 @@ public static class Desktop
     };
 
     /// <summary>Only for a file whose kind was checked: Windows would run a program the same way.</summary>
-    public static (bool Ok, string Message) OpenFile(string file)
+    public static (bool Ok, string Message) OpenFile(Permit permit, string file)
     {
+        Policies.Check(permit, PolicyAction.StartWork);
         try
         {
-            Processes.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+            Processes.Start(permit, new ProcessStartInfo(file) { UseShellExecute = true });
             return (true, "Opened.");
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -257,13 +267,14 @@ public static class Desktop
         }
     }
 
-    public static (bool Ok, string Message) OpenFolder(string folder)
+    public static (bool Ok, string Message) OpenFolder(Permit permit, string folder)
     {
+        Policies.Check(permit, PolicyAction.OpenFolder);
         var path = FolderPath(folder);
         if (path is null || !Directory.Exists(path)) return (false, $"I couldn't find your {folder} folder.");
         try
         {
-            Processes.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false })?.Dispose();
+            Processes.Start(permit, new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false });
             return (true, $"Opening your {folder} folder.");
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -297,12 +308,12 @@ public static class Desktop
             : $"on {utc.ToLocalTime():MMMM d}";
     }
 
-    public static (bool Ok, string Message) StoreSearch(string words)
+    public static (bool Ok, string Message) StoreSearch(Permit permit, string words)
     {
-        if (Policies.AppProblem("ms-windows-store:") is { } problem) return (false, problem);
+        Policies.Check(permit, PolicyAction.Launch, app: "ms-windows-store:");
         try
         {
-            Processes.Start(new ProcessStartInfo("ms-windows-store://search/?query=" + Uri.EscapeDataString(words)) { UseShellExecute = true })?.Dispose();
+            Processes.Start(permit, new ProcessStartInfo("ms-windows-store://search/?query=" + Uri.EscapeDataString(words)) { UseShellExecute = true });
             return (true, $"Searching the Microsoft Store for {words}.");
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -322,7 +333,7 @@ public static class Desktop
     public static InputGate Gate { get; } = new();
 
     /// <summary>Sends input to the window in front, which has to be the one it's meant for. Never to VoiceDash itself.</summary>
-    private static void SendTo(IntPtr hwnd, Input[] inputs) => Gate.Send(() =>
+    private static void SendTo(Permit permit, IntPtr hwnd, Input[] inputs) => Gate.Send(permit, () =>
     {
         var front = GetForegroundWindow();
         GetWindowThreadProcessId(front, out var pid);
@@ -332,28 +343,21 @@ public static class Desktop
     });
 
     /// <summary>Presses the keys together in the window, then lets go in reverse order.</summary>
-    public static void Press(IntPtr hwnd, params ushort[] keys) =>
-        SendTo(hwnd, keys.Select(k => Key(k, 0)).Concat(keys.Reverse().Select(k => Key(k, KeyUp))).ToArray());
+    public static void Press(Permit permit, IntPtr hwnd, params ushort[] keys) =>
+        SendTo(permit, hwnd, keys.Select(k => Key(k, 0)).Concat(keys.Reverse().Select(k => Key(k, KeyUp))).ToArray());
 
     /// <summary>Types text as characters, whatever the keyboard layout.</summary>
-    public static void TypeText(IntPtr hwnd, string text)
+    /// <param name="permit">One for words, so that the rules have been asked about the box they go into. No other will do.</param>
+    public static void TypeText(Permit permit, IntPtr hwnd, string text)
     {
+        if (!permit.ForWords) throw new ArgumentException("Nothing may be typed with a permit for something else.", nameof(permit));
         var inputs = new List<Input>();
         foreach (var c in text)
         {
             inputs.Add(new Input { Type = InputKeyboard, U = new InputUnion { Ki = new KeybdInput { Scan = c, Flags = KeyUnicode } } });
             inputs.Add(new Input { Type = InputKeyboard, U = new InputUnion { Ki = new KeybdInput { Scan = c, Flags = KeyUnicode | KeyUp } } });
         }
-        SendTo(hwnd, inputs.ToArray());
-    }
-
-    /// <summary>
-    /// For words VoiceDash types as part of a web command (an address, a search in the page): refuses when the box
-    /// that has the keyboard is one that's never typed into, such as a password box a page put the cursor in.
-    /// </summary>
-    public static void CheckTyping(IntPtr hwnd, string text)
-    {
-        if (ActionPolicy.TypingProblem(Inspect(hwnd), DesktopKeyboard.FocusedField(), text) is { } no) throw new InputRefusedException(no);
+        SendTo(permit, hwnd, inputs.ToArray());
     }
 
     /// <summary>After opening an app: waits until its window is in front, so the next step doesn't act on the old one.</summary>

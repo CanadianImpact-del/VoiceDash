@@ -72,17 +72,6 @@ public class WorkAppTests
     });
 
     [Fact]
-    public void An_unknown_file_or_an_open_window_starts_nothing() => Run(async rig =>
-    {
-        await rig.Say("Dwayne, work on my holiday spreadsheet");
-        await rig.Until(() => rig.Last.StartsWith("I couldn't tell which file"), "the answer");
-        rig.Features.BuildWindow = new Desktop.AppWindow(1, "VoiceDash build", "WindowsTerminal", "");
-        await rig.Say("Dwayne, work on my coffee sales spreadsheet");
-        Assert.StartsWith("Claude Code is still open", rig.Last);
-        Assert.Null(rig.Card);
-    });
-
-    [Fact]
     public void Claude_can_offer_it_and_the_owner_clicks() => Run(async rig =>
     {
         rig.Code.Actions.Add(new ActionTag("offer_work", "Make a pivot table of kilos by month from the coffee sales spreadsheet"));

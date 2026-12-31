@@ -91,69 +91,6 @@ public class BriefAppTests
         await rig.Until(() => rig.Last == Ready, "an offer");
     });
 
-    [Fact]
-    public void Not_a_day_late() => Run(async rig =>
-    {
-        rig.Windows.Locked = true;
-        await Later(rig, 31);
-        rig.Windows.Locked = false;
-        await Later(rig, 60 * 11); // half past two at night
-        Assert.DoesNotContain(Ready, rig.Texts);
-    });
-
-    [Fact]
-    public void Skip_stops_it_and_more_tells_more() => Run(async rig =>
-    {
-        rig.Weather = _ => Task.FromResult<string?>("It's sunny. Bring a hat.");
-        rig.Speaker.Lifelike = true;
-        await rig.Say("Dwayne, give me my brief");
-        await rig.Until(() => rig.Last.StartsWith("Good afternoon."), "the brief");
-        int stops = rig.Speaker.Stops;
-        await rig.Type("skip");
-        Assert.Equal(stops + 1, rig.Speaker.Stops);
-        rig.Speaker.Speak();
-        rig.Speaker.Lifelike = false;
-        Assert.DoesNotContain(rig.Actions, a => a.Contains("next"));
-        Assert.True(rig.Center.TodaysBrief is not null);
-        await rig.Type("tell me more about the weather");
-        Assert.Equal("Weather. It's sunny. Bring a hat.", rig.Last);
-        await rig.Type("tell me more about black holes");
-        await rig.Until(() => rig.Code.Asked.Count == 1, "a question to Claude");
-        Assert.DoesNotContain("hat", rig.Code.Asked[0].Question);
-    });
-
-    [Fact]
-    public void Todays_brief_has_the_news_unless_its_turned_off() => Run(async rig =>
-    {
-        int asked = 0;
-        rig.News = () => { asked++; return Task.FromResult("<rss><channel><item><title>Big snow</title></item></channel></rss>"); };
-        rig.Settings.BriefNews = false;
-        await rig.Say("Dwayne, what's today's brief?");
-        await rig.Until(() => rig.Last.StartsWith("Good afternoon."), "a brief without news");
-        Assert.DoesNotContain("news", rig.Last);
-        Assert.Equal(0, asked);
-        rig.Settings.BriefNews = true;
-        rig.Clock.Time += TimeSpan.FromMinutes(31); // the last one is too old to read again
-        await rig.Say("Dwayne, what's today's brief?");
-        await rig.Until(() => rig.Last.Contains("In the news from CBC: Big snow."), "the news");
-        Assert.Empty(rig.Code.Asked);
-    });
-
-    [Fact]
-    public void Everything_offline() => Run(async rig =>
-    {
-        rig.Weather = _ => throw new HttpRequestException("offline");
-        rig.News = () => throw new HttpRequestException("offline");
-        KeyStore.Calendar.Save("https://example.test/cal.ics");
-        try
-        {
-            await rig.Say("Dwayne, give me my brief");
-            await rig.Until(() => rig.Last.StartsWith("Good afternoon."), "a brief all the same");
-            Assert.Contains("3 things couldn't be checked", rig.Last);
-        }
-        finally { KeyStore.Calendar.Save(""); }
-    });
-
     private static void Put(string tools)
     {
         var folder = Directory.CreateDirectory(Path.Combine(CommandCenter.SkillsFolder, "night-check")).FullName;

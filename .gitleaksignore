@@ -1,3 +1,4 @@
 # Made-up keys in the tests of the secret filter. Only these exact places are skipped.
 3cb5ae4e367d55dd846b8812b1b646a344b04d89:tests/VoiceDash.App.Tests/ModelTests.cs:generic-api-key:202
 11af9e399abd938c8f24c3566a354c4736e499b9:tests/VoiceDash.Core.Tests/SecretFilterTests.cs:generic-api-key:33
+e1df12e4295c856882f3268d62d29b9785539b90:tests/VoiceDash.Core.Tests/SecretFilterTests.cs:generic-api-key:33

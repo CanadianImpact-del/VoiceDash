@@ -76,8 +76,8 @@ types search for chocolate cake recipes
     history: Typed command; parser: Search
 types search for chocolate cake recipes in edge
     on screen: You: search for chocolate cake recipes in edge
-    does: open https://duckduckgo.com/?q=chocolate cake recipes
-    answers: Searching for chocolate cake recipes in Done..
+    does: open https://duckduckgo.com/?q=chocolate cake recipes in Edge
+    answers: Searching for chocolate cake recipes in Edge.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: Search
 types go to wikipedia
@@ -88,8 +88,8 @@ types go to wikipedia
     history: Typed command; parser: OpenWebsite
 types go to bbc.co.uk in chrome
     on screen: You: go to bbc.co.uk in chrome
-    does: open https://bbc.co.uk/
-    answers: Opening bbc.co.uk in Done..
+    does: open https://bbc.co.uk/ in Chrome
+    answers: Opening bbc.co.uk in Chrome.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: OpenWebsite
 types go to my bank
@@ -98,34 +98,96 @@ types go to my bank
     answers: Opening the top result for my bank.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: OpenWebsite
+waits 3
 types in this tab go to wikipedia
     on screen: You: in this tab go to wikipedia
     does: navigate https://en.wikipedia.org/
     answers: Done.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: NavigateTab
+waits 3
 types in this tab go to my bank
     on screen: You: in this tab go to my bank
     does: navigate https://duckduckgo.com/?q=%5Cmy bank
     answers: Going to the top result for my bank.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: NavigateTab
+waits 3
 types search youtube for cats
     on screen: You: search youtube for cats
     does: open https://www.youtube.com/results?search_query=cats
     answers: Searching youtube.com for cats.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: SiteSearch
+waits 3
 types search wikipedia for harbours
     on screen: You: search wikipedia for harbours
     does: navigate https://en.wikipedia.org/w/index.php?search=harbours
     answers: Searching en.wikipedia.org for harbours.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: SiteSearch
+waits 3
 types search this site for tomatoes
     on screen: You: search this site for tomatoes
     does: navigate https://en.wikipedia.org/w/index.php?search=tomatoes
     answers: Searching en.wikipedia.org for tomatoes.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+
+# Searching for what was copied
+types search this
+    on screen: You: search this
+    answers: What should I search for? Copy some text and say “search this”, or say “search for” and the words.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: Search
+given copied = the oldest harbour in the world
+types search this
+    on screen: You: search this
+    does: open https://duckduckgo.com/?q=the oldest harbour in the world
+    answers: Searching for what you copied.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: Search
+says Dwayne, search this in edge
+    on screen, heard: You: Dwayne, search this in edge
+    does: open https://duckduckgo.com/?q=the oldest harbour in the world in Edge
+    answers: Searching for what you copied in Edge.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Voice command; parser: Search
+given copied = two lines\n   of   text\n
+types look it up
+    on screen: You: look it up
+    does: open https://duckduckgo.com/?q=two lines of text
+    answers: Searching for what you copied.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: Search
+given copied = word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 word58 word59 word60
+types search this
+    on screen: You: search this
+    does: open https://duckduckgo.com/?q=word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 w
+    answers: Searching for what you copied.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: Search
+given copied = another program is busy with it
+types search this
+    on screen: You: search this
+    answers: What should I search for? Copy some text and say “search this”, or say “search for” and the words.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: Search
+
+# Already on that site, at another of its addresses
+given page = https://m.youtube.com/watch?v=1 | Boats
+types search youtube for cats
+    on screen: You: search youtube for cats
+    does: navigate https://www.youtube.com/results?search_query=cats
+    answers: Searching youtube.com for cats.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+waits 3
+given page = https://notyoutube.com/ | Something else
+types search youtube for cats
+    on screen: You: search youtube for cats
+    does: open https://www.youtube.com/results?search_query=cats
+    answers: Searching youtube.com for cats.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: SiteSearch
 
@@ -137,12 +199,14 @@ types new tab
     answers: Done.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: NewTab
+waits 3
 types new tab in edge
     on screen: You: new tab in edge
-    does: new tab
+    does: new tab in edge
     answers: Done.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: NewTab
+waits 3
 types close this tab
     on screen: You: close this tab
     does: close tab
@@ -187,7 +251,7 @@ types switch to untitled
     history: Typed command; parser: SwitchTab
 types how many tabs do I have open
     on screen: You: how many tabs do I have open
-    does: list tabs
+    does: count tabs
     answers: Done.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: ListTabs
@@ -199,7 +263,7 @@ types scroll down
     history: Typed command; parser: Scroll
 types scroll up a little
     on screen: You: scroll up a little
-    does: scroll up
+    does: scroll up, small
     answers: Done.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Scroll
@@ -221,12 +285,208 @@ types find ferry on this page
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: FindInPage
 
+# A page that was only just opened
+given page = http://garden.test/shop | Shop
+given link = Sign in
+types open youtube and scroll down
+    on screen: You: open youtube and scroll down
+    does: open https://www.youtube.com/
+    answers: Opening youtube.com.
+    history: Typed command
+waits 2
+waits 1
+    does: scroll down
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: parser: Launch+Scroll
+types search youtube for cats
+    on screen: You: search youtube for cats
+    does: open https://www.youtube.com/results?search_query=cats
+    answers: Searching youtube.com for cats.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+types click sign in
+    on screen: You: click sign in
+    history: Typed command
+waits 2
+waits 1
+    does: click Sign in
+    answers: Clicked “Sign in”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: parser: ClickPage
+waits 3
+types go to wikipedia
+    on screen: You: go to wikipedia
+    does: open https://en.wikipedia.org/
+    answers: Opening en.wikipedia.org.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: OpenWebsite
+types find ferry on this page
+    on screen: You: find ferry on this page
+    history: Typed command
+waits 2
+waits 1
+    does: find ferry
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: parser: FindInPage
+types search for cake and next tab
+    on screen: You: search for cake and next tab
+    does: open https://duckduckgo.com/?q=cake
+    answers: Searching for cake.
+    history: Typed command
+waits 2
+waits 1
+    does: tab next
+    answers: Done.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: parser: Search+SwitchTab
+types go to wikipedia and list my tabs
+    on screen: You: go to wikipedia and list my tabs
+    does: open https://en.wikipedia.org/
+    answers: Opening en.wikipedia.org.
+    history: Typed command
+waits 2
+waits 1
+    does: list tabs
+    answers: Done.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: parser: OpenWebsite+ListTabs
+types go to wikipedia and in this tab go to youtube
+    on screen: You: go to wikipedia and in this tab go to youtube
+    does: open https://en.wikipedia.org/
+    answers: Opening en.wikipedia.org.
+    history: Typed command
+waits 2
+waits 1
+    does: navigate https://www.youtube.com/
+    answers: Done.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: parser: OpenWebsite+NavigateTab
+types search this site for tomatoes
+    on screen: You: search this site for tomatoes
+    history: Typed command
+waits 2
+waits 1
+    does: navigate http://garden.test/find?q=tomatoes
+    answers: Searching garden.test for tomatoes.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: parser: SiteSearch
+waits 3
+types go to wikipedia and summarize this page
+    on screen: You: go to wikipedia and summarize this page
+    does: open https://en.wikipedia.org/
+    answers: Opening en.wikipedia.org.
+    history: Typed command
+waits 2
+waits 1
+    on screen only: Reading garden.test…
+    answers: That page has almost no text I can read. Pages behind a sign-in, and mostly video pages, often look empty to me.
+    Last request: no model. Left this PC: at most a request for the page, to its website.
+    history: Claude: page not sent
+types click sign in and scroll down
+    on screen: You: click sign in and scroll down
+    does: click Sign in
+    answers: Clicked “Sign in”.
+    history: Typed command
+waits 2
+waits 1
+    does: scroll down
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: parser: ClickPage+Scroll
+types new tab and scroll down
+    on screen: You: new tab and scroll down
+    does: new tab
+    answers: Done.
+    history: Typed command
+waits 2
+waits 1
+    does: scroll down
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: parser: NewTab+Scroll
+
+# What needs no wait
+types go to wikipedia and new tab
+    on screen: You: go to wikipedia and new tab
+    does: open https://en.wikipedia.org/
+    answers: Opening en.wikipedia.org.
+    does: new tab
+    answers: Done.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: OpenWebsite+NewTab
+types close this tab
+    on screen: You: close this tab
+    does: close tab
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: CloseTab
+waits 3
+types next tab
+    on screen: You: next tab
+    does: tab next
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types next tab
+    on screen: You: next tab
+    does: tab next
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types scroll down
+    on screen: You: scroll down
+    does: scroll down
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Scroll
+
+# Stop, while a page is loading
+given page = http://garden.test/shop | Shop
+given link = Sign in
+types go to wikipedia and scroll down
+    on screen: You: go to wikipedia and scroll down
+    does: open https://en.wikipedia.org/
+    answers: Opening en.wikipedia.org.
+    history: Typed command
+waits 1
+presses Stop
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    now: Muted, microphone off: Mic off (Unmute to use your voice; typing still works)
+    history: parser: OpenWebsite+Scroll (stopped)
+waits 3
+types go to wikipedia and click sign in
+    on screen: You: go to wikipedia and click sign in
+    does: open https://en.wikipedia.org/
+    answers: Opening en.wikipedia.org.
+    history: Typed command
+waits 1
+presses Stop
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: parser: OpenWebsite+ClickPage (stopped)
+waits 3
+types go to wikipedia and summarize this page
+    on screen: You: go to wikipedia and summarize this page
+    does: open https://en.wikipedia.org/
+    answers: Opening en.wikipedia.org.
+    history: Typed command
+waits 1
+presses Stop
+    on screen only: Stopped. The microphone is off. Press Resume or the mic button to turn it back on.
+    Last request: no model. Nothing left this PC.
+    history: Claude: held back (no page)
+waits 3
+
 # Without a browser
 types search this site for tomatoes
     on screen: You: search this site for tomatoes
     answers: I don't see a browser window open.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: SiteSearch
+waits 3
 types summarize this page
     on screen: You: summarize this page
     answers: I don't see a browser window open.
@@ -327,26 +587,31 @@ types search the microsoft store for a calculator
 # Sound, screen and battery
 types volume to 40
     on screen: You: volume to 40
+    does: volume 40
     answers: Volume at 40 percent.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Volume
 types turn the volume up
     on screen: You: turn the volume up
+    does: volume 50
     answers: Volume at 50 percent.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Volume
 types volume down
     on screen: You: volume down
+    does: volume 40
     answers: Volume at 40 percent.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Volume
 types mute
     on screen: You: mute
+    does: mute
     answers: Muted.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Volume
 types unmute
     on screen: You: unmute
+    does: unmute
     answers: The sound is back on.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Volume
@@ -362,16 +627,19 @@ types what's the volume
     history: Typed command; parser: Volume
 types brightness to 70
     on screen: You: brightness to 70
+    does: brightness 70
     answers: Brightness at 70 percent.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brightness
 types brightness up
     on screen: You: brightness up
+    does: brightness 85
     answers: Brightness at 85 percent.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brightness
 types make the screen darker
     on screen: You: make the screen darker
+    does: brightness 70
     answers: Brightness at 70 percent.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brightness
@@ -451,14 +719,15 @@ types what's the date
     history: Typed command; parser: Date
 types what's the weather in Paris
     on screen: You: what's the weather in Paris
+    looks up: the weather in paris
     answers: It's sunny.
     Last request: a command, without a model. Left this PC: your city, to the weather service.
     history: Typed command; parser: Weather
 types what's the weather
     on screen: You: what's the weather
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
     does: open https://duckduckgo.com/?q=weather
     answers: Add your city in Settings and I'll read you the weather. Here's a weather search for now.
-    Last request: a command, without a model. Left this PC: your city, to the weather service.
     history: Typed command; parser: Weather
 types show the dashboard
     on screen: You: show the dashboard
@@ -541,12 +810,14 @@ types click sign in
     answers: Clicked “Sign in”.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: ClickPage
+waits 3
 says Dwayne, click sign in
     on screen, heard: You: Dwayne, click sign in
     does: click Sign in
     answers: Clicked “Sign in”.
     Last request: a command, without a model. Nothing left this PC.
     history: Voice command; parser: ClickPage
+waits 3
 says Dwayne, click delete my account
     on screen, heard: You: Dwayne, click delete my account
     on screen: Click “Delete my account” on shop.test. That could buy, send, change or delete something.  [Approve] [Cancel]
@@ -562,6 +833,7 @@ clicks Approve
     Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: ClickPage by click: Approved; parser: ClickPage
+waits 3
 types click the big red button
     on screen: You: click the big red button
     answers: I don't see “big red” on this page.
@@ -613,7 +885,7 @@ types scroll down
     answers: That didn't work in the browser.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Scroll
-    in the error log: Browser action: System.AggregateException: One or more errors occurred. (It broke.)
+    in the error log: Browser action: System.InvalidOperationException: It broke.
 given the browser refuses = I don't type there.
 types scroll down
     on screen: You: scroll down
@@ -625,3 +897,855 @@ types search youtube for cats and open notepad
     answers: I don't type there.
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: SiteSearch (stopped)
+
+# In a browser that's named
+given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
+types open two new tabs in edge
+    on screen: You: open two new tabs in edge
+    does: new tab in Edge
+    does: new tab in Edge
+    answers: Opened 2 new tabs.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: NewTab
+waits 3
+types open three new tabs
+    on screen: You: open three new tabs
+    does: new tab
+    does: new tab
+    does: new tab
+    answers: Opened 3 new tabs.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: NewTab
+waits 3
+types go to the next tab in edge
+    on screen: You: go to the next tab in edge
+    does: tab next in Edge
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types switch to the weather tab in edge
+    on screen: You: switch to the weather tab in edge
+    does: tab weather in Edge
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types how many tabs are open in edge
+    on screen: You: how many tabs are open in edge
+    does: count tabs in Edge
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: ListTabs
+types what tabs are open
+    on screen: You: what tabs are open
+    does: list tabs
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: ListTabs
+types what tabs are open in edge
+    on screen: You: what tabs are open in edge
+    does: list tabs in Edge
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: ListTabs
+types find ferry on this page in edge
+    on screen: You: find ferry on this page in edge
+    does: find ferry in Edge
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: FindInPage
+types in this tab go to wikipedia in edge
+    on screen: You: in this tab go to wikipedia in edge
+    does: navigate https://en.wikipedia.org/ in Edge
+    answers: Done.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: NavigateTab
+waits 3
+types in this tab go to my bank in edge
+    on screen: You: in this tab go to my bank in edge
+    does: navigate https://duckduckgo.com/?q=%5Cmy bank in Edge
+    answers: Going to the top result for my bank.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: NavigateTab
+waits 3
+types search youtube for cats in edge
+    on screen: You: search youtube for cats in edge
+    does: open https://www.youtube.com/results?search_query=cats in Edge
+    answers: Searching youtube.com for cats.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+waits 3
+types search wikipedia for harbours in edge
+    on screen: You: search wikipedia for harbours in edge
+    does: navigate https://en.wikipedia.org/w/index.php?search=harbours in Edge
+    answers: Searching en.wikipedia.org for harbours.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+waits 3
+types search this site for tomatoes in edge
+    on screen: You: search this site for tomatoes in edge
+    does: navigate https://en.wikipedia.org/w/index.php?search=tomatoes in Edge
+    answers: Searching en.wikipedia.org for tomatoes.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+waits 3
+types search this site for tomatoes in chrome
+    on screen: You: search this site for tomatoes in chrome
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+waits 3
+types search wikipedia for harbours in chrome
+    on screen: You: search wikipedia for harbours in chrome
+    does: open https://en.wikipedia.org/w/index.php?search=harbours in Chrome
+    answers: Searching en.wikipedia.org for harbours.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+given page = http://garden.test/ | Garden
+waits 3
+types close this tab in edge
+    on screen: You: close this tab in edge
+    does: close tab in Edge
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: CloseTab
+types scroll down a lot
+    on screen: You: scroll down a lot
+    does: scroll down, large
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Scroll
+
+# The browser says no
+given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
+given window = notepad | 3 letters to the bank | Text
+given the browser says no = I couldn't switch to Edge. Click on it and try again.
+types search for cake
+    on screen: You: search for cake
+    does: open https://duckduckgo.com/?q=cake
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: Search
+types go to wikipedia in edge
+    on screen: You: go to wikipedia in edge
+    does: open https://en.wikipedia.org/ in Edge
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: OpenWebsite
+types go to my bank
+    on screen: You: go to my bank
+    does: open https://duckduckgo.com/?q=%5Cmy bank
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: OpenWebsite
+types in this tab go to my bank
+    on screen: You: in this tab go to my bank
+    does: navigate https://duckduckgo.com/?q=%5Cmy bank
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: NavigateTab
+types open two new tabs
+    on screen: You: open two new tabs
+    does: new tab
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: NewTab
+types search youtube for cats
+    on screen: You: search youtube for cats
+    does: open https://www.youtube.com/results?search_query=cats
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+types search wikipedia for harbours
+    on screen: You: search wikipedia for harbours
+    does: navigate https://en.wikipedia.org/w/index.php?search=harbours
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+types search this site for tomatoes
+    on screen: You: search this site for tomatoes
+    does: navigate https://en.wikipedia.org/w/index.php?search=tomatoes
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+types go to tab 3
+    on screen: You: go to tab 3
+    does: tab 3
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types next tab
+    on screen: You: next tab
+    does: tab next
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types previous tab
+    on screen: You: previous tab
+    does: tab previous
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types switch to letters
+    on screen: You: switch to letters
+    does: tab letters
+    does: front notepad
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types switch to letters in edge
+    on screen: You: switch to letters in edge
+    does: tab letters in Edge
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types open my downloads folder
+    on screen: You: open my downloads folder
+    does: folder downloads
+    answers: I couldn't switch to Edge. Click on it and try again.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: OpenFolder
+
+# A tab, or an app with that name
+given window = notepad | The next steps of the previous plan 2 | Text
+given the browser says no = I don't see a browser window open.
+types next tab
+    on screen: You: next tab
+    does: tab next
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types previous tab
+    on screen: You: previous tab
+    does: tab previous
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types go to tab 2
+    on screen: You: go to tab 2
+    does: tab 2
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types switch to the plan
+    on screen: You: switch to the plan
+    does: tab plan
+    does: front notepad
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types switch to the plan in edge
+    on screen: You: switch to the plan in edge
+    does: tab plan in Edge
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+
+# Closing an app when nobody can tell whether it runs
+given which apps run = nobody knows
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+types yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Closing Notepad.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+
+# The last page isn't a website
+given page = chrome://settings/letters | Settings
+types search this site for tomatoes
+    on screen: You: search this site for tomatoes
+    answers: That tab isn't a website, so it has no search box. Say “search for …” to search the web instead.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+
+# Bringing back what was opened
+types open notepad
+    on screen: You: open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+types bring it to the front
+    on screen: You: bring it to the front
+    does: front notepad
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: FocusApp
+given window = mspaint | A drawing | Text
+types bring it to the front
+    on screen: You: bring it to the front
+    answers: Notepad isn't open anymore.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: FocusApp
+types bring notepad to the front
+    on screen: You: bring notepad to the front
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: FocusApp
+
+# An app nobody knows, out loud and among other steps
+given the local model = {"kind":"answer","text":"Which one do you mean?"}
+says Dwayne, open krita
+    on screen, heard: You: Dwayne, open krita
+    asks the local model: open krita
+    answers: Which one do you mean?
+    Last request: the local model. Nothing left this PC.
+    history: Voice command; local: answered
+types open krita and open notepad
+    on screen: You: open krita and open notepad
+    asks Claude: open krita and open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    history: Typed command; parser: Launch+Launch
+
+# An app that isn't allowed
+given programs refuse = That app isn't on this PC's list of approved apps.
+types open notepad
+    on screen: You: open notepad
+    answers: That app isn't on this PC's list of approved apps.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch (stopped)
+types open notepad and type hello
+    on screen: You: open notepad and type hello
+    answers: That app isn't on this PC's list of approved apps.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch+TypeText (stopped)
+
+# A box that can't be read
+given window = foo | Foo | Unreadable
+types type hello
+    on screen: You: type hello
+    does: type hello
+    answers: Typed “hello”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: TypeText
+says Dwayne, type hello and press enter
+    on screen, heard: You: Dwayne, type hello and press enter
+    on screen: Type “hello” in Foo. I can't tell what kind of box has the keyboard.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, type hello and press enter”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Approved
+    does: type hello
+    on screen: Press Enter in Foo. Enter can run or send things in this app.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    history: TypeText by click: Approved
+
+# A password, said out loud
+given window = keepass | Sign in | Password
+says Dwayne, type hunter2 please and press enter
+    on screen, heard: You: Dwayne, type hunter2 please and press enter
+    on screen that becomes: (hidden)
+    answers: That looks like a box for a password or a code, so please type it yourself.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: TypeText (stopped)
+
+# As loud and as bright as it gets
+given sound = 95
+given brightness = 90
+types turn the volume up
+    on screen: You: turn the volume up
+    does: volume 100
+    answers: Volume at 100 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types brightness up
+    on screen: You: brightness up
+    does: brightness 100
+    answers: Brightness at 100 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Brightness
+given sound = 5
+given brightness = 15
+types volume down
+    on screen: You: volume down
+    does: volume 0
+    answers: Volume at 0 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types make the screen darker
+    on screen: You: make the screen darker
+    does: brightness 5
+    answers: Brightness at 5 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Brightness
+types mute
+    on screen: You: mute
+    does: mute
+    answers: Muted.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types how loud is it
+    on screen: You: how loud is it
+    answers: The sound is muted, at 0 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types unmute
+    on screen: You: unmute
+    does: unmute
+    answers: The sound is back on.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types how loud is it
+    on screen: You: how loud is it
+    answers: The volume is at 0 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+given sound = none
+given brightness = none
+types turn the volume up
+    on screen: You: turn the volume up
+    answers: I don't see a speaker to control.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types how loud is it
+    on screen: You: how loud is it
+    answers: I don't see a speaker to control.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types brightness up
+    on screen: You: brightness up
+    answers: This screen doesn't let me change its brightness.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Brightness
+
+# Windows doesn't do it
+given windows refuses = true
+types volume to 40
+    on screen: You: volume to 40
+    does: volume 40
+    answers: I couldn't change the volume.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types mute
+    on screen: You: mute
+    does: mute
+    answers: Muted.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types unmute
+    on screen: You: unmute
+    does: unmute
+    answers: The sound is back on.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+types brightness to 70
+    on screen: You: brightness to 70
+    does: brightness 70
+    answers: This screen doesn't let me change its brightness.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Brightness
+types lock the pc
+    on screen: You: lock the pc
+    answers: Locking the PC.
+    does: lock
+    answers: Windows didn't let me lock it.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: LockPc
+
+# Players that break down
+given players fail = The player is gone.
+types pause the video
+    on screen: You: pause the video
+    does: media pause
+    answers: That player didn't do it.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Media
+    in the error log: Controlling a player: System.InvalidOperationException: The player is gone.
+types next song
+    on screen: You: next song
+    does: spotify next
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+    in the error log: Looking for a player: System.InvalidOperationException: The player is gone.
+types pause spotify
+    on screen: You: pause spotify
+    does: spotify pause
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+
+# Spotify
+types play my latest playlist
+    on screen: You: play my latest playlist
+    does: spotify playlist
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+types play my chill hits playlist
+    on screen: You: play my chill hits playlist
+    does: spotify playlist, chill hits
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+types pause spotify
+    on screen: You: pause spotify
+    does: spotify pause
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+given music = true
+types play my chill hits playlist
+    on screen: You: play my chill hits playlist
+    does: spotify playlist, chill hits
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+types previous song on spotify
+    on screen: You: previous song on spotify
+    does: spotify previous
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+types previous song
+    on screen: You: previous song
+    does: media previous
+    answers: Back to the one before.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+
+# The weather in your own city
+given HomeCity = Halifax
+types what's the weather
+    on screen: You: what's the weather
+    looks up: the weather in Halifax
+    answers: It's sunny.
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    history: Typed command; parser: Weather
+types what's the weather in Paris
+    on screen: You: what's the weather in Paris
+    looks up: the weather in paris
+    answers: It's sunny.
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    history: Typed command; parser: Weather
+types what's the weather this weekend
+    on screen: You: what's the weather this weekend
+    looks up: the weather in Halifax, weekend
+    answers: It's sunny.
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    history: Typed command; parser: Weather
+types what's the weather tomorrow
+    on screen: You: what's the weather tomorrow
+    looks up: the weather in Halifax, tomorrow
+    answers: It's sunny.
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    history: Typed command; parser: Weather
+given weather = nobody knows
+types what's the weather in Nowhereville
+    on screen: You: what's the weather in Nowhereville
+    looks up: the weather in nowhereville
+    answers: I couldn't find a place called nowhereville.
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    history: Typed command; parser: Weather
+
+# The weather without a city
+types what's the weather this week
+    on screen: You: what's the weather this week
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    does: open https://duckduckgo.com/?q=weather this week
+    answers: Add your city in Settings and I'll read you the weather. Here's a weather search for now.
+    history: Typed command; parser: Weather
+types what's the weather this weekend
+    on screen: You: what's the weather this weekend
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    does: open https://duckduckgo.com/?q=weather this weekend
+    answers: Add your city in Settings and I'll read you the weather. Here's a weather search for now.
+    history: Typed command; parser: Weather
+types what's the weather tomorrow
+    on screen: You: what's the weather tomorrow
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    does: open https://duckduckgo.com/?q=weather tomorrow
+    answers: Add your city in Settings and I'll read you the weather. Here's a weather search for now.
+    history: Typed command; parser: Weather
+
+# The careful profile, step by step
+given Profile = restricted
+types find ferry on this page and what time is it
+    on screen: You: find ferry on this page and what time is it
+    answers: Typing is turned off on this PC, also in the find bar.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: FindInPage+Time (stopped)
+types scroll down and what time is it
+    on screen: You: scroll down and what time is it
+    does: scroll down
+    answers: Done.
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Scroll+Time
+types open notepad and what time is it
+    on screen: You: open notepad and what time is it
+    answers: That app isn't on this PC's list of approved apps.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch+Time (stopped)
+types volume down
+    on screen: You: volume down
+    does: volume 40
+    answers: Volume at 40 percent.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume
+
+# The careful profile, with the organization's lists
+given Profile = restricted
+given the organization approves = ApprovedSites | youtube.com, en.wikipedia.org
+given the organization approves = ApprovedApps | notepad.exe
+given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
+given link = Sign in
+types go to bbc.co.uk
+    on screen: You: go to bbc.co.uk
+    answers: That site isn't on this PC's list of approved sites.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: OpenWebsite (stopped)
+types go to my bank
+    on screen: You: go to my bank
+    answers: That site isn't on this PC's list of approved sites.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: OpenWebsite (stopped)
+types search for cake
+    on screen: You: search for cake
+    answers: That site isn't on this PC's list of approved sites.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: Search (stopped)
+types in this tab go to my bank
+    on screen: You: in this tab go to my bank
+    answers: That site isn't on this PC's list of approved sites.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: NavigateTab (stopped)
+types in this tab go to bbc.co.uk
+    on screen: You: in this tab go to bbc.co.uk
+    answers: That site isn't on this PC's list of approved sites.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: NavigateTab (stopped)
+types open youtube
+    on screen: You: open youtube
+    does: open https://www.youtube.com/
+    answers: Opening youtube.com.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+waits 3
+types search wikipedia for harbours
+    on screen: You: search wikipedia for harbours
+    does: navigate https://en.wikipedia.org/w/index.php?search=harbours
+    answers: Searching en.wikipedia.org for harbours.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+waits 3
+types in this tab go to youtube
+    on screen: You: in this tab go to youtube
+    does: navigate https://www.youtube.com/
+    answers: Done.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: NavigateTab
+waits 3
+types search this site for tomatoes
+    on screen: You: search this site for tomatoes
+    does: navigate https://en.wikipedia.org/w/index.php?search=tomatoes
+    answers: Searching en.wikipedia.org for tomatoes.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+waits 3
+types next tab
+    on screen: You: next tab
+    does: tab next
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types new tab and scroll down
+    on screen: You: new tab and scroll down
+    does: new tab
+    answers: Done.
+    history: Typed command
+waits 3
+    does: scroll down
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: parser: NewTab+Scroll
+types close this tab in edge
+    on screen: You: close this tab in edge
+    does: close tab in Edge
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: CloseTab
+types click sign in
+    on screen: You: click sign in
+    answers: That kind of command isn't approved on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: ClickPage (stopped)
+types summarize this page
+    on screen: You: summarize this page
+    answers: Asking Claude is turned off on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: AskPage (stopped)
+types find ferry on this page
+    on screen: You: find ferry on this page
+    answers: Typing is turned off on this PC, also in the find bar.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: FindInPage (stopped)
+types open notepad
+    on screen: You: open notepad
+    does: launch Notepad
+    answers: Opening Notepad.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch
+types open notepad and type hello
+    on screen: You: open notepad and type hello
+    does: launch Notepad
+    answers: Opening Notepad.
+    answers: Typing and key presses are turned off on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch+TypeText (stopped)
+types open paint and what time is it
+    on screen: You: open paint and what time is it
+    answers: That app isn't on this PC's list of approved apps.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch+Time (stopped)
+given running = Notepad
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+types yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Closing Notepad.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+types what's the weather in Ottawa
+    on screen: You: what's the weather in Ottawa
+    looks up: the weather in ottawa
+    answers: It's sunny.
+    Last request: a command, without a model. Left this PC: your city, to the weather service.
+    history: Typed command; parser: Weather
+types lock the computer
+    on screen: You: lock the computer
+    answers: Locking the PC.
+    does: lock
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: LockPc
+types open my downloads folder
+    on screen: You: open my downloads folder
+    does: folder downloads
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: OpenFolder
+types plan a website for my bakery
+    on screen: You: plan a website for my bakery
+    answers: That kind of command isn't approved on this PC.
+    history: Typed command; parser: PlanWebsite (stopped)
+types update yourself
+    on screen: You: update yourself
+    answers: Updating VoiceDash by command is turned off on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: UpdateSelf (stopped)
+
+# The careful profile, when the organization allows only websites
+given Profile = restricted
+given the organization approves = ApprovedCommands | OpenWebsite
+given the organization approves = ApprovedSites | youtube.com
+types go to youtube
+    on screen: You: go to youtube
+    does: open https://www.youtube.com/
+    answers: Opening youtube.com.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: OpenWebsite
+types open youtube
+    on screen: You: open youtube
+    answers: That kind of command isn't approved on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch (stopped)
+types next tab
+    on screen: You: next tab
+    answers: That kind of command isn't approved on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab (stopped)
+types open notepad
+    on screen: You: open notepad
+    answers: That kind of command isn't approved on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Launch (stopped)
+types volume down
+    on screen: You: volume down
+    answers: That kind of command isn't approved on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Volume (stopped)
+types lock the computer
+    on screen: You: lock the computer
+    answers: That kind of command isn't approved on this PC.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: LockPc (stopped)
+types what time is it
+    on screen: You: what time is it
+    answers: It's 2:30 PM.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Time
+
+# A player that doesn't do it
+given player = VLC
+types pause the video
+    on screen: You: pause the video
+    does: media pause
+    answers: That player didn't do it.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Media
+types next song
+    on screen: You: next song
+    does: spotify next
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+
+# Can it do that
+types do you support playing my latest playlist
+    on screen: You: do you support playing my latest playlist
+    answers: Yes, I can do that. Just say “Dwayne, play my latest playlist”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: FeatureCheck
+types do you support watering the plants
+    on screen: You: do you support watering the plants
+    asks Claude: Can VoiceDash already do this: “watering the plants”? If it can, say yes and exactly what to say. If it can't, say so in one short sentence and add the feature tag for it.
+    Last request: a command, without a model. Nothing left this PC.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    history: Typed command; parser: FeatureCheck
+
+# What Claude would do, with Claude turned off
+given ClaudeEnabled = false
+types make a website about my bakery
+    on screen: You: make a website about my bakery
+    answers: I need Claude to make a website, and it isn't set up.
+    history: Typed command; parser: MakeWebsite (stopped)
+types do you support watering the plants
+    on screen: You: do you support watering the plants
+    on screen: I can't watering the plants yet. Open Claude Code to build this: “watering the plants”?  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: FeatureCheck
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: StartFeatureBuild by click: Cancelled

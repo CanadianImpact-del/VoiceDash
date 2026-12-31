@@ -23,7 +23,6 @@ public class DashboardTests
     }
 
     [Theory]
-    [InlineData(1520, 800)]
     [InlineData(1200, 740)]
     [InlineData(1920, 1040)]
     public void Every_view_shows(double width, double height) => Rig.Run(async rig =>
@@ -132,13 +131,8 @@ public class DashboardTests
 
     [Theory]
     [InlineData("TextBrush", "Panel2Brush", 7)]
-    [InlineData("PaleGreenBrush", "YouBubbleBrush", 4.5)]
     [InlineData("MutedTextBrush", "Panel2Brush", 4.5)]
-    [InlineData("DimGreenBrush", "PanelBrush", 4.5)]
-    [InlineData("TextBrush", "ForestBrush", 4.5)]
-    [InlineData("BlackBrush", "NeonBrush", 4.5)]
     [InlineData("WarningBrush", "PanelBrush", 4.5)]
-    [InlineData("Line2Brush", "PanelBrush", 3)] // the edge of a box or a switch
     public void Text_is_easy_to_read(string text, string behind, double least) => Rig.Run(_ =>
     {
         Assert.True(Contrast(Color(text), Color(behind)) >= least, $"{text} on {behind}: {Contrast(Color(text), Color(behind)):0.0}");

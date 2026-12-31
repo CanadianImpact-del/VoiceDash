@@ -42,10 +42,11 @@ public static class WorkStarter
         return folder;
     }
 
-    public static (bool Ok, string Message) Start(string folder)
+    public static (bool Ok, string Message) Start(Permit permit, string folder)
     {
+        Policies.Check(permit, PolicyAction.StartWork);
         if (ClaudeCodeAssistant.Find() is not { } claude) return (false, "Claude Code isn't installed on this PC.");
-        return (true, "Opening Claude Code. It shows you a plan first, and I'll tell you when it's done. " + (FeatureBuilder.Open(claude, folder, "Read REQUEST.md and do what it asks.")
+        return (true, "Opening Claude Code. It shows you a plan first, and I'll tell you when it's done. " + (FeatureBuilder.Open(permit, claude, folder, "Read REQUEST.md and do what it asks.")
             ? "If it asks whether you trust the folder, say “approve”. To answer it, say “choose option 2”, or “tell Claude Code” and your answer."
             : "Windows Terminal isn't installed, so please answer in that window with the keyboard."));
     }

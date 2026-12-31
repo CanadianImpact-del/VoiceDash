@@ -367,7 +367,7 @@ says Dwayne, tell claude code to continue
 waits 1
 clicks Approve
     the card says: Approved
-    does: drive tell continue True
+    does: drive tell continue
     answers: Told it.
     Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
@@ -387,6 +387,68 @@ types no
     Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: Typed command; CodeApprove by click: Cancelled; parser: Deny; parser: CodeWindow (stopped)
+
+# The other words for Claude Code
+given claude code's window = VoiceDash build
+says Dwayne, reject the changes
+    on screen, heard: You: Dwayne, reject the changes
+    does: drive reject
+    answers: Told it.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: CodeWindow
+says Dwayne, show me the changes
+    on screen, heard: You: Dwayne, show me the changes
+    does: drive changes
+    answers: Told it.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: CodeWindow
+says Dwayne, approve the changes
+    on screen, heard: You: Dwayne, approve the changes
+    on screen: Press Enter in the Claude Code window, which accepts the choice it's showing now.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, approve the changes”, 1 open
+    history: Voice command
+waits 1
+clicks Approve
+    the card says: Approved
+    does: drive approve
+    answers: Told it.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: CodeApprove by click: Approved; parser: CodeWindow
+says Dwayne, approve it
+    on screen, heard: You: Dwayne, approve it
+    on screen: Press Enter in the Claude Code window, which accepts the choice it's showing now.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Heard, microphone on: Heard: “Dwayne, approve it”, 1 open
+    history: Voice command
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: CodeApprove by click: Cancelled; parser: CodeWindow (stopped)
+
+# When it isn't Claude Code's window any more
+says Dwayne, approve it
+    on screen, heard: You: Dwayne, approve it
+    answers: I don't see a Claude Code window that I opened. Ask me to build a feature first.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: CodeWindow (stopped)
+given claude code's window = something else
+says Dwayne, approve it
+    on screen, heard: You: Dwayne, approve it
+    answers: That isn't the Claude Code window I opened.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: CodeWindow (stopped)
+says Dwayne, reject it
+    on screen, heard: You: Dwayne, reject it
+    answers: That isn't the Claude Code window I opened.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Voice command; parser: CodeWindow (stopped)
 
 # Forgetting something
 types remember that I like tomatoes

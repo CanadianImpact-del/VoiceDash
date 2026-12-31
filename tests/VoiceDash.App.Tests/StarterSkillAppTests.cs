@@ -29,14 +29,6 @@ public class StarterSkillAppTests
         await rig.Say(answer);
     }
 
-    [Fact]
-    public void None_of_their_phrases_was_a_command_already() => Run(async rig =>
-    {
-        await rig.Center.RefreshSkillsAsync();
-        Assert.Empty(rig.Center.SkillProblems);
-        Assert.Equal(5, rig.Center.SkillRows.Count);
-    });
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -64,30 +56,6 @@ public class StarterSkillAppTests
         await rig.Say("Dwayne, give me my brief");
         await rig.Until(() => rig.Last.StartsWith("Good morning."), "the brief");
         Assert.Contains("Remember: your priority today: finish the report.", rig.Last);
-    });
-
-    [Fact]
-    public void Learn_my_week_drafts_what_is_wanted_and_keeps_nothing_unasked() => Run(async rig =>
-    {
-        Next(rig, "ask_owner", "What do you do again and again?");
-        Next(rig, "ask_owner", "What do you check every morning?");
-        Next(rig, "offer_skill", "Start a tea timer when I say time for tea");
-        rig.Code.SkillReplies.Enqueue("""{"name":"tea","description":"Starts a tea timer.","triggers":["time for tea"],"tools":["timer"],"steps":"1. Start a timer for 4 minutes."}""");
-        Next(rig, "offer_note", "everything");
-        Answer(rig, "One skill was saved.");
-        await rig.Say("Dwayne, learn my week");
-        await Tell(rig, "What do you do again and again?", "I make tea");
-        await Tell(rig, "What do you check every morning?", "the builds");
-        await rig.Until(() => rig.Card?.Text.Contains("Save this new skill") == true, "a draft");
-        Assert.Contains("1. Start a timer for 4 minutes.", rig.Card!.Text);
-        await rig.Click(approve: true);
-        await rig.Until(() => rig.Card?.Text.Contains("Remember this?") == true, "the interview");
-        Assert.Contains("What do you do again and again? I make tea", rig.Card!.Text);
-        Assert.Contains("What do you check every morning? the builds", rig.Card.Text);
-        await rig.Click(approve: false);
-        await rig.Until(() => rig.Texts.Contains("One skill was saved."), "the end");
-        Assert.Empty(Notes);
-        Assert.True(File.Exists(Path.Combine(CommandCenter.SkillsFolder, "tea", "SKILL.md")));
     });
 
     [Fact]

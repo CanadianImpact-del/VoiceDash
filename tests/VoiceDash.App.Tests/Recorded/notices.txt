@@ -375,6 +375,7 @@ given the voice = speaks at once
 given HomeCity = Paris
 types give me my brief
     on screen: You: give me my brief
+    looks up: the weather in Paris
     Last request: morning brief, without a model. Left this PC: your city, to the weather service.
     answers: Good afternoon. It's sunny.
     now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
@@ -399,6 +400,7 @@ given HomeCity = Paris
 given weather = offline
 types give me my brief
     on screen: You: give me my brief
+    looks up: the weather in Paris
     Last request: morning brief, without a model. Left this PC: your city, to the weather service; a request for the headlines, to CBC.
     answers: Good afternoon. I have nothing else for you. The weather couldn't be checked.
     history: Typed command; parser: Skill; morning-brief Done
@@ -463,6 +465,7 @@ types how was my day
 waits 1
 clicks Approve
     the card says: Approved
+    looks up: the weather in Paris
     Last request: day, with Claude. Left this PC: your calendar link, to its own server; your city, to the weather service; what it found, to Claude.
     answers: A quiet day.
     on screen only: Day, worded by Claude, with weather_today, history_summary, memory_search. What it found went to Claude.
@@ -607,6 +610,7 @@ types what did I download
     history: Typed command; parser: RecentDownloads
 types unmute
     on screen: You: unmute
+    does: unmute
     answers: The sound is back on.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Volume

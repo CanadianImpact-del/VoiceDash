@@ -28,7 +28,7 @@ public sealed partial class CommandCenter
     /// <summary>Running timers with what's left, then the next reminders.</summary>
     public IReadOnlyList<ComingUp> Upcoming =>
     [
-        .. _alarms.Of(AlarmKind.Timer).Take(4).Select(a => new ComingUp(Capitalize(a.TimerName), Left(a.Due - Now))),
+        .. _alarms.Of(AlarmKind.Timer).Take(4).Select(a => new ComingUp(Wording.Capitalize(a.TimerName), Left(a.Due - Now))),
         .. _alarms.Of(AlarmKind.Reminder).Take(4).Select(a => new ComingUp(a.Text, SpokenTime.Say(a.Due, Now, _services.Clock.LocalTimeZone))),
     ];
 
@@ -56,7 +56,20 @@ public sealed partial class CommandCenter
     /// <summary>A build, pull request or headline in the brief. The addresses came from GitHub and CBC, so only pages there are opened.</summary>
     public void OpenLink(string link)
     {
-        if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri is { Scheme: "https", Host: "github.com" } || NewsFeed.IsArticle(uri))) _desktop.Open(uri, null);
+        if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri is { Scheme: "https", Host: "github.com" } || NewsFeed.IsArticle(uri)))
+            Open(new(PolicyAction.OpenWebsite, AtTheScreen), permit => _desktop.Open(permit, uri, null));
+    }
+
+    /// <summary>One of VoiceDash's own folders, from its page.</summary>
+    public void OpenFolder(string path) => Open(new(PolicyAction.OpenFolder, AtTheScreen),
+        permit => Processes.Start(permit, new System.Diagnostics.ProcessStartInfo(Directory.CreateDirectory(path).FullName) { UseShellExecute = true }));
+
+    /// <summary>For a button in VoiceDash that opens something outside it. The rules are asked about that like about anything else.</summary>
+    private void Open(PolicyRequest request, Action<Permit> open)
+    {
+        try { open(Ruling.On(request).Permit); }
+        catch (InputRefusedException refused) { Reply(refused.Message); }
+        catch (Exception ex) { AppPaths.LogError("Opening something from a page", ex); Reply("I couldn't open that."); }
     }
 
     private const string ToWeather = "your city, to the weather service", ToBrowser = "what you asked for, to a website in your browser", ToGitHub = "your projects' names, to GitHub", ToCalendar = "your calendar link, to its own server", ToNews = "a request for the headlines, to CBC";
@@ -81,7 +94,7 @@ public sealed partial class CommandCenter
             case "Claude" when outcome == PageNotSent: Handled("no model", "at most a request for the page, to its website"); break;
             case "Claude":
                 bool held = outcome.StartsWith("held back", StringComparison.Ordinal) || outcome.StartsWith("turned off", StringComparison.Ordinal) || outcome.StartsWith("not set up", StringComparison.Ordinal);
-                Handled(held ? "no model" : "Claude", held ? [] : [outcome.StartsWith("page question", StringComparison.Ordinal) ? "your question and the page, to Claude" : outcome.Contains("with the last answer", StringComparison.Ordinal) ? "your question and the answer before it, to Claude" : "your question, to Claude"]);
+                Handled(held ? "no model" : "Claude", held ? [] : [outcome.StartsWith("page question", StringComparison.Ordinal) ? "your question and the page, to Claude" : outcome.StartsWith(InContext, StringComparison.Ordinal) ? "your question and the answer before it, to Claude" : "your question, to Claude"]);
                 break;
             // Skills and the brief say it themselves.
             default: if (!words.Contains(nameof(CommandKind.Skill), StringComparison.Ordinal) && !words.Contains(nameof(CommandKind.Brief), StringComparison.Ordinal) && words is not (nameof(CommandKind.MakeWebsite) or nameof(CommandKind.PlanWebsite) or nameof(CommandKind.StartWork))) Handled("a command, without a model", words.Split('+').SelectMany(SentBy)); break;
@@ -103,7 +116,7 @@ public sealed partial class CommandCenter
     }
 
     /// <summary>The brief, which is put together without anybody asking.</summary>
-    private static Asker ByItself => new(CommandSource.Skill, Rules, FollowUp: false, Unattended: true, Untrusted: false);
+    private Asker ByItself => new(CommandSource.Skill, Rules, FollowUp: false, Unattended: true, Untrusted: false, _stop.Token);
 
     private static bool MayRead(PolicyAction source, Asker by) => ActionPolicy.Decide(new PolicyRequest(source, by)).Decision == PolicyDecision.Allow;
 }

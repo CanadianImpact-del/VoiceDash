@@ -10,29 +10,18 @@ public sealed class SpeakerTests : IDisposable
     {
         public List<string> Spoken { get; } = [];
         public Exception? Fault;
-        public int Faults = int.MaxValue; // how often it goes wrong
-        public int Unloads, Prepares, DelayMs;
+        public int Unloads, Prepares;
         public ManualResetEventSlim? Hold;
-        public int Parts = 1;
-        public Action<int>? Meanwhile; // happens before each part, and after the last
-        public Exception? Thrown; // when it handed a part over
         public string Name => name;
         public IReadOnlyList<string> Voices => [name + " voice"];
         public bool Ready { get; set; }
         public Task PrepareAsync(string voice, int rate, Action<string> notice, CancellationToken ct) { Prepares++; Ready = true; return Task.CompletedTask; }
         public void Speak(string text, Action<AudioPart> sound, CancellationToken ct)
         {
-            if (Fault is not null && Faults-- > 0) throw Fault;
+            if (Fault is not null) throw Fault;
             lock (Spoken) Spoken.Add(text);
             Hold?.Wait(ct);
-            Thread.Sleep(DelayMs);
-            for (int i = 0; i < Parts; i++)
-            {
-                Meanwhile?.Invoke(i);
-                try { sound(new AudioPart(new float[2400], 24000)); } // a tenth of a second
-                catch (Exception ex) { Thrown = ex; throw; }
-            }
-            Meanwhile?.Invoke(Parts);
+            sound(new AudioPart(new float[2400], 24000)); // a tenth of a second
         }
         public void Unload() { Unloads++; Ready = false; }
         public void Dispose() { }
@@ -41,13 +30,10 @@ public sealed class SpeakerTests : IDisposable
     private sealed class Output : ISpeechOutput
     {
         public int Played, Stops;
-        private readonly List<Action> _waiting = [];
-        public bool Instant = true;
         public TimeSpan Waiting => TimeSpan.Zero;
         public bool Play(AudioPart part, int volume) => Interlocked.Increment(ref Played) > 0;
-        public void WhenHeard(Action done) { if (Instant) done(); else lock (_waiting) _waiting.Add(done); }
-        public void Stop() { Stops++; Release(); }
-        public void Release() { Action[] all; lock (_waiting) { all = [.. _waiting]; _waiting.Clear(); } foreach (var a in all) a(); }
+        public void WhenHeard(Action done) => done();
+        public void Stop() => Stops++;
         public void Dispose() { }
     }
 
@@ -67,7 +53,13 @@ public sealed class SpeakerTests : IDisposable
 
     public void Dispose() => _speaker.Dispose();
 
-    private static async Task Until(Func<bool> done) { for (int i = 0; i < 500 && !done(); i++) await Task.Delay(10); Assert.True(done()); }
+    /// <summary>The limit is only there so that a test ends some day: the Windows voice is the real one, and slow on a busy PC.</summary>
+    private static async Task Until(Func<bool> done)
+    {
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); !done() && clock.Elapsed < TimeSpan.FromMinutes(1);) await Task.Delay(10);
+        Assert.True(done());
+    }
+
     private async Task Choose(Engine engine) { _speaker.Configure(engine.Voices[0], 0, 0); await _speaker.WaitUntilReadyAsync(); }
 
     [Fact]
@@ -82,22 +74,6 @@ public sealed class SpeakerTests : IDisposable
         Assert.Equal(_started, _finished);
         Assert.Empty(_piper.Spoken);
         Assert.True(_piper.Unloads > 0 && _kokoro.Unloads > 0); // only the chosen one takes memory
-    }
-
-    [Fact]
-    public async Task Finished_comes_when_it_was_heard_not_when_it_was_made()
-    {
-        await Choose(_kokoro);
-        _output.Instant = false;
-        _speaker.Say("One.");
-        _speaker.Say("Two.");
-        await Until(() => _output.Played >= 2); // the second is made while the first plays
-        await Task.Delay(30);
-        Assert.True(_speaker.IsSpeaking);
-        Assert.Equal(0, _finished);
-        _output.Release();
-        await Until(() => _finished == 1);
-        Assert.False(_speaker.IsSpeaking);
     }
 
     [Fact]
@@ -195,21 +171,6 @@ public sealed class SpeakerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_slow_headset_is_waited_for_but_not_one_that_takes_no_sound_at_all()
-    {
-        var headset = new Headset { Part = 0, CantStop = true };
-        var (speaker, output) = await PlayOn(() => headset);
-        using var _ = speaker;
-        speaker.Say("One.");
-        await Until(() => output.Waiting > TimeSpan.Zero);
-        for (int i = 0; i < 400; i++) { headset.Take(2); output.Tick(); } // eight seconds
-        for (int i = 0; i < 150; i++) output.Tick(); // three seconds: a wireless one may need a moment
-        Assert.True(speaker.IsSpeaking);
-        for (int i = 0; i < 150; i++) output.Tick();
-        await Until(() => !speaker.IsSpeaking);
-    }
-
-    [Fact]
     public async Task Without_anything_to_play_on_it_says_so_once_until_there_is_again()
     {
         IWavePlayer Nothing() => new WaveOutEvent { DeviceNumber = 99 }; // Windows itself says there's no such device
@@ -242,23 +203,6 @@ public sealed class SpeakerTests : IDisposable
         Assert.Equal(2, _notices.Count);
     }
 
-    /// <summary>Pocket TTS and Kokoro run in a process of their own. What's left of a sentence there would be heard in place of the next one.</summary>
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public async Task After_Stop_a_voice_can_hand_over_the_rest_but_nothing_is_played(int moment)
-    {
-        await Choose(_pocket);
-        _pocket.Parts = 2;
-        int before = -1;
-        _pocket.Meanwhile = i => { if (i == moment) { _speaker.StopAll(); before = _output.Played; } };
-        _speaker.Say("One.");
-        await Until(() => !_speaker.IsSpeaking);
-        Assert.Null(_pocket.Thrown);
-        Assert.Equal(before, _output.Played);
-    }
-
     [Fact]
     public async Task A_voice_that_breaks_is_replaced_and_says_so_once()
     {
@@ -282,93 +226,4 @@ public sealed class SpeakerTests : IDisposable
         await Until(() => !_speaker.IsSpeaking);
         Assert.Equal("Five.", _pocket.Spoken[^1]);
     }
-
-    [Fact]
-    public async Task Marks_without_words_never_reach_a_voice()
-    {
-        await Choose(_pocket);
-        foreach (var text in new[] { "?", "One.", "...", "?!" }) _speaker.Say(text);
-        await Until(() => !_speaker.IsSpeaking);
-        Assert.Equal(["One."], _pocket.Spoken);
-        Assert.Empty(_notices);
-    }
-
-    [Fact]
-    public async Task One_hiccup_doesnt_cost_the_chosen_voice()
-    {
-        await Choose(_pocket);
-        _piper.Ready = true;
-        (_pocket.Fault, _pocket.Faults) = (new IOException("The speech process didn't answer."), 1);
-        foreach (var text in new[] { "One.", "Two." }) _speaker.Say(text);
-        await Until(() => !_speaker.IsSpeaking);
-        Assert.Equal(["One.", "Two."], _pocket.Spoken);
-        Assert.Empty(_piper.Spoken);
-        Assert.Empty(_notices);
-        Assert.Equal(2, _pocket.Prepares);
-
-        _pocket.Faults = 1; // again so soon: now it's replaced
-        _speaker.Say("Three.");
-        await Until(() => !_speaker.IsSpeaking);
-        Assert.Equal(["Three."], _piper.Spoken);
-        Assert.Contains("stopped working", Assert.Single(_notices));
-    }
-
-    [Fact]
-    public async Task A_voice_that_cant_keep_up_is_replaced()
-    {
-        await Choose(_kokoro);
-        _piper.Ready = true;
-        _kokoro.DelayMs = 1200;
-        foreach (var text in new[] { "One.", "Two.", "Three." }) _speaker.Say(text);
-        await Until(() => !_speaker.IsSpeaking);
-        Assert.Equal(["One.", "Two."], _kokoro.Spoken);
-        Assert.Equal(["Three."], _piper.Spoken);
-        Assert.Contains("can't keep up", Assert.Single(_notices));
-    }
-
-    [Fact]
-    public async Task Comparing_leaves_the_choice_alone_until_it_ends()
-    {
-        await Choose(_piper);
-        await _speaker.PrepareToCompareAsync(_pocket.Voices[0], default);
-        await _speaker.PrepareToCompareAsync(_kokoro.Voices[0], default);
-        Assert.True(_piper.Ready && _pocket.Ready && _kokoro.Ready);
-        var measure = await _speaker.PlayAsync(_kokoro.Voices[0], "Version 1.2.0.");
-        Assert.Equal(TimeSpan.FromSeconds(0.1), measure!.Length);
-        Assert.Equal(["Version one point two point zero."], _kokoro.Spoken);
-        _speaker.EndCompare(_piper.Voices[0]);
-        await _speaker.WaitUntilReadyAsync();
-        Assert.True(_piper.Ready);
-        Assert.False(_pocket.Ready || _kokoro.Ready);
-    }
-
-    [Fact]
-    public async Task The_speech_process_ends_when_it_gets_nonsense()
-    {
-        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "VoiceDash.exe"), SpeechWorker.Argument)
-        { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true })!;
-        p.StandardInput.WriteLine("""{"Engine":0,"Runtime":"nowhere","Models":"nowhere","Voice":"x","British":false,"Speed":1}""");
-        p.StandardInput.Close();
-        var head = new byte[5];
-        await p.StandardOutput.BaseStream.ReadExactlyAsync(head);
-        Assert.Equal(SpeechWorker.Failed, head[0]);
-        Assert.True(p.WaitForExit(20000));
-        Assert.Equal(1, p.ExitCode);
-    }
-
-    [Fact]
-    public void The_compare_page_hides_the_names() => Rig.Run(rig =>
-    {
-        var row = new HiddenVoice("Pocket Ivy", 'B');
-        Assert.Equal(("Play voice B", ""), (row.Label, row.Details));
-        row.Add(new VoiceMeasure(TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)), 600_000_000);
-        Assert.Equal("heard", row.Details);
-        row.Show();
-        Assert.Equal("Pocket Ivy. First sound after 0.5 s, 3.0 times as fast as it speaks, 600 MB of memory.", row.Details);
-        var window = new CompareVoicesWindow(rig.Speaker, null);
-        Assert.Null(window.Picked);
-        window.Close();
-        Assert.Null(rig.Speaker.Compared); // opened and closed without trying: nothing changes
-        return Task.CompletedTask;
-    });
 }

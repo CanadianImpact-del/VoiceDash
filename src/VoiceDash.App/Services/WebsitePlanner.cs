@@ -10,13 +10,14 @@ public static class WebsitePlanner
 {
     private static string Cache => Path.Combine(AppPaths.Folder, "design-helper");
 
-    public static async Task<(bool Ok, string Message)> StartAsync(string wish, string? about, string websites, CancellationToken stop)
+    public static async Task<(bool Ok, string Message)> StartAsync(Permit permit, string wish, string? about, string websites, CancellationToken stop)
     {
+        Policies.Check(permit, PolicyAction.PlanWebsite);
         if (ClaudeCodeAssistant.Find() is not { } claude) return (false, "Claude Code isn't installed on this PC.");
         bool helper = await GetHelperAsync(LocalFiles.EnsureAsync, stop);
         var folder = await Task.Run(() => Fill(wish, about, websites, helper));
         stop.ThrowIfCancellationRequested();
-        bool terminal = FeatureBuilder.Open(claude, folder, "Read REQUEST.md and do what it asks.");
+        bool terminal = FeatureBuilder.Open(permit, claude, folder, "Read REQUEST.md and do what it asks.");
         return (true, "Opening Claude Code to plan it with you. " +
             (helper ? "" : "I couldn't get the design helper, so it works without that. ") +
             (terminal ? "If it asks whether you trust the folder, say “approve”. Then answer its questions: say “choose option 2”, or “tell Claude Code” and your answer."

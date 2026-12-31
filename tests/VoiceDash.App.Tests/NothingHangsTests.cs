@@ -50,8 +50,9 @@ public class NothingHangsTests
         await rig.Type(phrase);
         await rig.Until(() => _asked.IsSet, "asking the site");
         rig.Center.EmergencyStop();
+        await TheEnd(rig); // although the site hasn't answered
         _answer.Set();
-        await TheEnd(rig);
+        await rig.Idle();
         Assert.Empty(rig.Actions);
         Assert.StartsWith("Stopped.", rig.Last);
     }, pages: SlowSite);
@@ -63,8 +64,9 @@ public class NothingHangsTests
         rig.Center.HandleTyped("summarize this page");
         await rig.Until(() => _asked.IsSet, "asking the site");
         rig.Center.EmergencyStop();
-        _answer.Set();
         await TheEnd(rig);
+        _answer.Set();
+        await rig.Idle();
         Assert.Equal("Last request: no model. Left this PC: at most a request for the page, to its website.", rig.Center.LastHandled);
         Assert.Empty(rig.Code.Asked);
         Assert.StartsWith("Stopped.", rig.Last);
@@ -73,14 +75,13 @@ public class NothingHangsTests
     [Theory]
     [InlineData("scroll down")]
     [InlineData("click sign in")]
-    [InlineData("summarize the page")]
     public void Stop_ends_a_step_that_waits_for_a_page_to_load(string step) => Rig.Run(async rig =>
     {
         rig.Desktop.Page = Garden;
         rig.Desktop.Items.Add(new PageItem("Sign in", PageItemKind.Link, "https://shop.test/in"));
         _answer.Set();
         rig.Center.HandleTyped("go to wikipedia and " + step);
-        await rig.Until(() => rig.Actions.Any(), "opening the page");
+        await rig.Until(() => rig.Last == "Opening en.wikipedia.org.", "opening the page");
         rig.Center.EmergencyStop();
         await TheEnd(rig);
         Assert.StartsWith("open https://", Assert.Single(rig.Actions));
@@ -102,30 +103,15 @@ public class NothingHangsTests
     }, pages: SlowSite);
 
     [Fact]
-    public void A_page_that_takes_too_long_is_told() => Rig.Run(async rig =>
+    public void A_site_that_takes_too_long_is_not_searched() => Rig.Run(async rig =>
     {
         rig.Desktop.Page = Garden;
-        rig.Center.HandleTyped("summarize this page");
-        await rig.Until(() => rig.Last == "That page took too long to load.", "giving up");
+        await rig.Type("search this site for tomatoes");
+        await rig.Until(() => rig.Last.StartsWith("I couldn't find a search box I can use on garden.test."), "giving up");
         _answer.Set();
-        await rig.Idle(200);
-        Assert.Empty(rig.Code.Asked);
+        await rig.Idle();
+        Assert.Empty(rig.Actions);
     }, pages: Site(TimeSpan.FromMilliseconds(300)));
-
-    public static TheoryData<string, string> Hostile => new()
-    {
-        { "scripts that never end", string.Concat(Enumerable.Repeat("<script>", 8_000)) },
-        { "tags that never end", string.Concat(Enumerable.Repeat("<meta ", 100_000)) },
-        { "only spaces after “password for”", "<p>password for" + string.Concat(Enumerable.Repeat("&nbsp;", 20_000)) },
-    };
-
-    [Theory, MemberData(nameof(Hostile))]
-    public void A_question_about_a_hostile_page_gets_an_answer(string what, string page) => Rig.Run(async rig =>
-    {
-        rig.Desktop.Page = Garden;
-        await rig.Type("summarize this page");
-        await rig.Until(() => rig.Code.Asked.Count == 1 || rig.Last.Contains("almost no text"), what);
-    }, pages: ListeningAndPrivacyTests.Pages(_ => page));
 
     [Fact]
     public void A_failure_nobody_thought_of_is_told() => Rig.Run(async rig =>

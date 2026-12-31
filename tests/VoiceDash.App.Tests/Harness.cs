@@ -25,7 +25,7 @@ internal static class TestData
         Environment.SetEnvironmentVariable("VOICEDASH_DATA", Folder);
         Environment.SetEnvironmentVariable("VOICEDASH_TEST_WAV", null);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(Folder, recursive: true); } catch (Exception) { } };
-        Processes.Start = _ => throw new InvalidOperationException("A test tried to start a program."); // nothing real opens
+        Processes.Starter = _ => throw new InvalidOperationException("A test tried to start a program."); // nothing real opens
     }
 
     /// <summary>The folder with the source text.</summary>
@@ -127,8 +127,7 @@ internal sealed class FakeSpeaker : ISpeaker
     public Task PrepareToCompareAsync(string voice, CancellationToken ct) => Task.CompletedTask;
     public Task<VoiceMeasure?> PlayAsync(string voice, string text) { Said.Add($"{voice}: {text}"); return Task.FromResult<VoiceMeasure?>(new(TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3))); }
     public (long Memory, TimeSpan Processor)? Usage(string voice) => null;
-    public string? Compared;
-    public void EndCompare(string? voice) => Compared = voice;
+    public void EndCompare(string? voice) { }
     public void Dispose() { }
 }
 
@@ -141,19 +140,21 @@ internal sealed class FakeWindows : IWindowsControls
     public BatteryLevel? Charge = new(80, false, 95);
     public (bool Ok, string Player)? Player = (true, "player");
     public bool Elsewhere;
+    public bool Refuses; // Windows doesn't do what it's asked
     public Func<Task> Busy = () => Task.CompletedTask; // Windows takes this long to answer
     public bool Locked { get; set; }
     public bool DoNotDisturb { get; set; }
     public bool MicUsedByOtherApp { get; set; }
     public (int Percent, bool Muted)? Volume() => Sound;
-    public bool SetVolume(int percent) { Sound = (percent, false); return true; }
-    public bool Mute(bool on) { Sound = (Sound!.Value.Percent, on); return true; }
-    public async Task<(bool Ok, string Player)?> MediaAsync(string action) { Did.Add("media " + action); await Busy(); return Player; }
+    private bool Do(Permit permit, PolicyAction action, string what, Action act) { Policies.Check(permit, action); Did.Add(what); if (!Refuses) act(); return !Refuses; }
+    public bool SetVolume(Permit permit, int percent) => Do(permit, PolicyAction.Media, $"volume {percent}", () => Sound = (percent, false));
+    public bool Mute(Permit permit, bool on) => Do(permit, PolicyAction.Media, on ? "mute" : "unmute", () => Sound = (Sound!.Value.Percent, on));
+    public async Task<(bool Ok, string Player)?> MediaAsync(Permit permit, string action) { Policies.Check(permit, PolicyAction.Media); Did.Add("media " + action); await Busy(); return Player; }
     public async Task<bool> PlayingElsewhereAsync() { await Busy(); return Elsewhere; }
     public int? Brightness() => Light;
-    public bool SetBrightness(int percent) { Light = percent; return true; }
+    public bool SetBrightness(Permit permit, int percent) => Do(permit, PolicyAction.System, $"brightness {percent}", () => Light = percent);
     public BatteryLevel? Battery() => Charge;
-    public bool Lock() { Did.Add("lock"); return true; }
+    public bool Lock(Permit permit) => Do(permit, PolicyAction.System, "lock", () => { });
     public (int Percent, bool Muted)? MicLevel() => Mic;
     public void Chime() => Did.Add("chime");
 }
@@ -173,8 +174,7 @@ internal sealed class FakeMic : IMicrophone
     public bool Paused { get; set; }
     public byte[]? CurrentPhrase() => Saying is null ? null : Encoding.UTF8.GetBytes(Saying);
     public string? Plugged = "Desk microphone"; // null: there's none
-    public bool StillOpening; // no sound has come yet
-    public Task StartAsync() { Started = true; if (!StillOpening) Changed?.Invoke(Plugged); return Task.CompletedTask; }
+    public Task StartAsync() { Started = true; Changed?.Invoke(Plugged); return Task.CompletedTask; }
     public void Plug(string? name) { Saying = null; Changed?.Invoke(Plugged = name); }
     /// <summary>Also while paused, to show that nothing gets through then.</summary>
     public void Say(string words) { Begin(null); PhraseEnded?.Invoke(Encoding.UTF8.GetBytes(words)); }
@@ -190,9 +190,8 @@ internal sealed class FakeTranscriber : ITranscriber
     public bool Ready { get; private set; }
     public bool OnGpu { get; set; } // then it shows the words while they're being said
     public bool AccurateReady => false;
-    public Exception? Fault;
     public Task Busy = Task.CompletedTask;
-    public Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { if (Fault is not null) throw Fault; Ready = true; return Task.FromResult(false); }
+    public Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { Ready = true; return Task.FromResult(false); }
     public Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct) => Task.FromResult(false);
     public Task UnloadAccurateAsync() => Task.CompletedTask;
     public async Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) { var words = Encoding.UTF8.GetString(wav); lock (Heard) Heard.Add(words); await Busy; return words; }
@@ -209,7 +208,8 @@ internal sealed class FakeClaude : IClaude
     public string Reply = "Sure.";
     public List<ActionTag> Actions { get; } = [];
     public Exception? Fault;
-    public TaskCompletionSource? Hold;
+    /// <summary>What it wants done comes from a thread that knows nothing of the phrase.</summary>
+    public bool FromElsewhere;
     public Notes<(string Question, bool OneOff)> Asked { get; } = [];
     public Notes<ToolOutcome> Outcomes { get; } = [];
     public void Configure(string? apiKey) => Key = apiKey;
@@ -223,13 +223,13 @@ internal sealed class FakeClaude : IClaude
     {
         Asked.Add((question, oneOff));
         await Task.Run(() => { }); // a line of its answer comes from another thread
-        if (Hold is not null) await Hold.Task.WaitAsync(ct);
         if (Fault is not null) throw Fault;
-        foreach (var action in Actions) Outcomes.Add(await runTool(action));
+        foreach (var action in Actions) Outcomes.Add(await (FromElsewhere ? Elsewhere(() => runTool(action)) : runTool(action)));
         onText(Reply);
         onSentence(Reply);
         onTokens?.Invoke(10);
     }
+    private static Task<T> Elsewhere<T>(Func<Task<T>> call) { using (ExecutionContext.SuppressFlow()) return Task.Run(call); }
 }
 
 internal sealed class FakeLocal : ILocalServer
@@ -273,42 +273,52 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
     public Action NewWindow = () => { }; // what goes on until the window of a new app is there
     public Action Typing = () => { };    // and while words are being typed
 
-    private (bool, string) Do(string what) { if (Fault is not null) throw Fault; Did.Add(what); return Result; }
+    public Action<string> Doing = _ => { };
+    private (bool Ok, string Message) Do(string what) { Doing(what); if (Fault is not null) throw Fault; Did.Add(what); return Result; }
+    /// <summary>Like what this stands in for, it wants to see the right permit first.</summary>
+    private (bool Ok, string Message) Do(Permit permit, PolicyAction action, string what, string? text = null, string? app = null, Uri? site = null)
+    {
+        Policies.Check(permit, action, text: text, app: app, site: site);
+        return Do(what);
+    }
+    private static string In(string? browser) => browser is null ? "" : " in " + browser;
+    private static string With(string? more) => more is null ? "" : ", " + more;
     private Desktop.AppWindow Window => new((IntPtr)Front.Handle, Front.Title, Front.Process, "");
 
     public IKeyboardTarget Keyboard => this;
     IPageTarget IDesktop.Page => this;
     public List<PageItem> Items { get; } = [];
     public PageView? Read(string? browser) => new(new WindowInfo(9, "msedge", "Chrome_WidgetWin_1", "Shop - Microsoft Edge"), "Edge", new Uri("https://shop.test/"), [.. Items]);
-    public bool Click(PageView page, PageItem item) { Do("click " + item.Name); return Result.Ok; }
+    public bool Click(Permit permit, PageView page, PageItem item) => Do(permit, PolicyAction.ClickPage, "click " + item.Name, item.IsTitle ? "" : item.Name).Ok;
     WindowInfo? IKeyboardTarget.Top() => Front;
     public WindowInfo? Foreground() => Front;
-    public bool Focus(WindowInfo window) => true;
+    public bool Focus(Permit permit, WindowInfo window) { Policies.Check(permit, PolicyAction.WindowControl, window); return true; }
     public FieldInfo Field() => Box;
-    public void Type(WindowInfo window, string text) { Do("type " + text); Typing(); }
-    public void Press(WindowInfo window, string key) => Do("press " + key);
+    public void Type(Permit permit, WindowInfo window, string text) { Policies.Check(permit, PolicyAction.TypeText, window, text); Do("type " + text); Typing(); }
+    public void Press(Permit permit, WindowInfo window, string key) { Policies.Check(permit, key == "enter" ? PolicyAction.PressEnter : PolicyAction.PressKey, window, key: key); Do("press " + key); }
 
     public Desktop.AppWindow? Top() => Window;
-    public Desktop.AppWindow? Find(string spoken) => Front.Title.Contains(spoken, StringComparison.OrdinalIgnoreCase) ? Window : null;
+    public Desktop.AppWindow? Find(string spoken) => spoken.Length > 0 && Front.Title.Contains(spoken, StringComparison.OrdinalIgnoreCase) ? Window : null;
     public WindowInfo? Inspect(IntPtr window) => Front;
     public void WaitForNewTop(IntPtr before, TimeSpan timeout) => NewWindow();
-    public (bool Ok, string Message) BringToFront(Desktop.AppWindow window) => Do("front " + window.Process);
-    public (bool Ok, string Message) Size(Desktop.AppWindow window, string action) => Do("size " + action);
-    public (bool Ok, string Message) Scroll(Desktop.AppWindow window, string direction, string? amount) => Do("scroll " + direction);
-    public (bool Ok, string Message) OpenFolder(string folder) => Do("folder " + folder);
+    public (bool Ok, string Message) BringToFront(Permit permit, Desktop.AppWindow window) => Do(permit, PolicyAction.WindowControl, "front " + window.Process);
+    public (bool Ok, string Message) Size(Permit permit, Desktop.AppWindow window, string action) => Do(permit, PolicyAction.WindowControl, "size " + action);
+    public (bool Ok, string Message) Scroll(Permit permit, Desktop.AppWindow window, string direction, string? amount) => Do(permit, PolicyAction.BrowserControl, "scroll " + direction + With(amount));
+    public (bool Ok, string Message) OpenFolder(Permit permit, string folder) => Do(permit, PolicyAction.OpenFolder, "folder " + folder);
     public (bool Ok, string Message) RecentDownloads() => Do("recent downloads");
-    public (bool Ok, string Message) StoreSearch(string words) => Do("store " + words);
-    public (bool Ok, string Message) Open(Uri address, string? browser) => Do("open " + address);
-    public (bool Ok, string Message) OpenPage(string file) => Do("page " + file);
-    public (bool Ok, string Message) OpenFile(string file) => Do("file " + file);
-    public (bool Ok, string Message) Navigate(Uri address, string? browser) => Do("navigate " + address);
-    public (bool Ok, string Message) NewTab(string? browser) => Do("new tab");
-    public (bool Ok, string Message) CloseTab(string? browser = null) => Do("close tab");
-    public (bool Ok, string Message) SwitchTab(string target, string? browser) => Do("tab " + target);
-    public (bool Ok, string Message) ListTabs(string? browser, bool countOnly) => Do("list tabs");
-    public (bool Ok, string Message) FindInPage(string words, string? browser) => Do("find " + words);
-    public (Uri? Address, string Title, string Browser)? CurrentPage(string? browser) => Page;
-    public (bool Ok, string Message) Spotify(string action, string? playlist) => Do("spotify " + action);
+    public (bool Ok, string Message) StoreSearch(Permit permit, string words) => Do(permit, PolicyAction.Launch, "store " + words, app: "ms-windows-store:");
+    public (bool Ok, string Message) Open(Permit permit, Uri address, string? browser) =>
+        Do(permit, PolicyAction.OpenWebsite, "open " + address + In(browser), site: address) is { Ok: false } no ? no : (true, browser ?? "your browser");
+    public (bool Ok, string Message) OpenPage(Permit permit, string file) => Do(permit, PolicyAction.MakeWebsite, "page " + file);
+    public (bool Ok, string Message) OpenFile(Permit permit, string file) => Do(permit, PolicyAction.StartWork, "file " + file);
+    public (bool Ok, string Message) Navigate(Permit permit, Uri address, string? browser) => Do(permit, PolicyAction.OpenWebsite, "navigate " + address + In(browser), site: address);
+    public (bool Ok, string Message) NewTab(Permit permit, string? browser) => Do(permit, PolicyAction.BrowserControl, "new tab" + In(browser));
+    public (bool Ok, string Message) CloseTab(Permit permit, string? browser) => Do(permit, PolicyAction.BrowserControl, "close tab" + In(browser));
+    public (bool Ok, string Message) SwitchTab(Permit permit, string target, string? browser) => Do(permit, PolicyAction.BrowserControl, "tab " + target + In(browser));
+    public (bool Ok, string Message) ListTabs(string? browser, bool countOnly) => Do((countOnly ? "count tabs" : "list tabs") + In(browser));
+    public (bool Ok, string Message) FindInPage(Permit permit, string words, string? browser) => Do(permit, PolicyAction.BrowserControl, "find " + words + In(browser), text: words);
+    public (Uri? Address, string Title, string Browser)? CurrentPage(string? browser) => Page is { } page && (browser is null || browser == page.Browser) ? page : null;
+    public (bool Ok, string Message) Spotify(Permit permit, string action, string? playlist) => Do(permit, PolicyAction.Media, "spotify " + action + With(playlist), app: "spotify:");
 }
 
 internal sealed class FakePrograms : IPrograms
@@ -319,11 +329,12 @@ internal sealed class FakePrograms : IPrograms
     public AppEntry? Installed;
     public void Preload() { }
     public AppEntry? FindInstalled(string spoken) => Installed is { } app && app.Name.Equals(spoken, StringComparison.OrdinalIgnoreCase) ? app : null;
-    public bool CanTellIfRunning(AppEntry app) => true;
+    public bool CanTell = true;
+    public bool CanTellIfRunning(AppEntry app) => CanTell;
     public bool IsRunning(AppEntry app) => Running.Contains(app.Name);
-    public void Launch(AppEntry app) { if (Fault is not null) throw Fault; Did.Add("launch " + app.Name); }
+    public void Launch(Permit permit, AppEntry app) { Policies.Check(permit, PolicyAction.Launch, app: PolicyRules.AppKey(app)); if (Fault is not null) throw Fault; Did.Add("launch " + app.Name); }
     public CloseOutcome Closing = CloseOutcome.Closed;
-    public CloseOutcome Close(AppEntry app) { Did.Add("close " + app.Name); return Closing; }
+    public CloseOutcome Close(Permit permit, AppEntry app) { Policies.Check(permit, PolicyAction.CloseApp, app: PolicyRules.AppKey(app)); Did.Add("close " + app.Name); return Closing; }
 }
 
 internal sealed class FakeFeatures : IFeatures
@@ -334,18 +345,20 @@ internal sealed class FakeFeatures : IFeatures
     public (bool Ok, string Message) Update = (false, "It didn't build.");
     public string? SourceFolder() => Source;
     public Desktop.AppWindow? Window() => BuildWindow;
-    public (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved) { Did.Add($"drive {what} {text} {approved}"); return (true, "Told it."); }
-    public (bool Ok, string Message) Start(string feature, string spoken) { Did.Add("build " + feature); return (true, "Opening Claude Code."); }
-    public (bool Ok, string Message) PrepareUpdate() { Did.Add("update"); return Update; }
+    private (bool Ok, string Message) Do(Permit permit, PolicyAction action, string what, string message) { Policies.Check(permit, action); Did.Add(what); return (true, message); }
+    public (bool Ok, string Message) Drive(Permit permit, string what, string? text) =>
+        Do(permit, what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove, $"drive {what} {text}".TrimEnd(), "Told it.");
+    public (bool Ok, string Message) Start(Permit permit, string feature, string spoken) => Do(permit, PolicyAction.StartFeatureBuild, "build " + feature, "Opening Claude Code.");
+    public (bool Ok, string Message) PrepareUpdate(Permit permit) { Do(permit, PolicyAction.UpdateSelf, "update", ""); return Update; }
     public Func<Task> Downloading = () => Task.CompletedTask; // the design helper
-    public async Task<(bool Ok, string Message)> PlanWebsiteAsync(string wish, string? about, string folder, CancellationToken stop)
+    public async Task<(bool Ok, string Message)> PlanWebsiteAsync(Permit permit, string wish, string? about, string folder, CancellationToken stop)
     {
+        Policies.Check(permit, PolicyAction.PlanWebsite);
         await Downloading();
         stop.ThrowIfCancellationRequested();
-        Did.Add($"plan {about}: {wish}");
-        return (true, "Claude Code is opening.");
+        return Do(permit, PolicyAction.PlanWebsite, $"plan {about}: {wish}", "Claude Code is opening.");
     }
-    public (bool Ok, string Message) StartWork(string folder) { Did.Add("work " + folder); return (true, "Claude Code is opening."); }
+    public (bool Ok, string Message) StartWork(Permit permit, string folder) => Do(permit, PolicyAction.StartWork, "work " + folder, "Claude Code is opening.");
 }
 
 internal sealed class FakeUpdates : IUpdates
@@ -356,8 +369,8 @@ internal sealed class FakeUpdates : IUpdates
     public Exception? Fault;
     public Func<Task> Looking = () => Task.CompletedTask, Downloading = () => Task.CompletedTask;
     public async Task<PublishedVersion?> FindAsync(bool previous) { await Looking(); return (previous ? Older : Newer) is { } v ? new PublishedVersion(v) : null; }
-    public Task DownloadAsync(PublishedVersion version) { if (Fault is not null) throw Fault; Did.Add("download " + version.Version); return Downloading(); }
-    public void InstallAfterExit(PublishedVersion version) => Did.Add("install " + version.Version);
+    public Task DownloadAsync(Permit permit, PublishedVersion version) { Policies.Check(permit, PolicyAction.UpdateSelf); if (Fault is not null) throw Fault; Did.Add("download " + version.Version); return Downloading(); }
+    public void InstallAfterExit(Permit permit, PublishedVersion version) { Policies.Check(permit, PolicyAction.UpdateSelf); Did.Add("install " + version.Version); }
 }
 
 internal sealed class FakeClock : TimeProvider
@@ -415,10 +428,12 @@ internal sealed class Rig : IDisposable
     public FakeWindows Windows { get; } = new();
     public NoPolicy Policy { get; } = new();
     public Func<string, Task<string?>> Weather = _ => Task.FromResult<string?>("It's sunny.");
+    public Notes<string> LookedUp { get; } = [];
     public Func<Uri, Task<string>> Calendar = _ => throw new HttpRequestException("offline");
     public Func<Task<string>> News = () => Task.FromResult("<rss><channel></channel></rss>");
     public FakeCommands Commands { get; } = new();
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20), SendDelay = TimeSpan.FromMilliseconds(20);
+    public Func<string> Copied = () => "";
     public string? HelloProblem;
     public int HelloAsked;
     public Action<string> HelloComes = _ => { }; // with what it asks about
@@ -482,9 +497,10 @@ internal sealed class Rig : IDisposable
         Pages = Pages,
         Clock = Clock,
         Windows = Windows,
+        Copied = () => Copied(),
         SendDelay = SendDelay,
         AfterSpeaking = AfterSpeaking,
-        Weather = (city, _, _) => Weather(city),
+        Weather = (city, when, _) => { LookedUp.Add($"the weather in {city}{(when is null ? "" : ", " + when)}"); return Weather(city); },
         News = _ => News(),
         Commands = Commands,
         Calendar = (link, _) => Calendar(link),

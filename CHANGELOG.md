@@ -58,10 +58,20 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - The dashboard keeps the latest 300 lines. It used to keep all of them until you closed it, and took more memory with each.
 - A question right after an answer, without the wake word, no longer takes along notes from memory: anybody in the room may
   have asked it.
+- When a step of a sentence isn't allowed, the steps after it aren't done either. In the Restricted profile, "go to
+  example.com and scroll down" used to scroll the page that was open before, if the site wasn't approved.
+- After Emergency stop, the result of a bigger job that was under way isn't opened by itself. VoiceDash says where it is.
+- What Claude or a skill does on a page it only just opened waits until the page is there, as your own commands did already.
+- "Close this tab in Edge" closes the tab. It used to ask Claude about the page.
+- In the Restricted profile, "go to Wikipedia in this tab" opens a new tab if Wikipedia is approved. It used to be refused,
+  because VoiceDash may not type the address there.
 
 ### Fixed
 
 - Web pages and websites can't freeze the window any more, however large, slow or odd they are.
+- A note is found with or without its accents: "muller" finds "Müller".
+- The history no longer loses what a skill did by itself while nobody had said anything yet, and it knows which request started
+  an update or the building of a feature.
 - Emergency stop ends what was still to come, at whatever moment you press it: typing, clicks, questions to Claude and what
   Claude was about to do, answers and the morning brief while they're being looked up, skills, and websites, jobs and updates
   that are being prepared. Words on screen that haven't been sent yet are dropped too. Much of this used to go on. A headset

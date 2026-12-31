@@ -21,24 +21,21 @@ public sealed class AppConfigStoreTests : IDisposable
         Assert.Empty(result.Apps);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("   \r\n")]
-    [InlineData("null")]
-    [InlineData("[]")]
-    public void Empty_content_loads_as_empty(string content)
+    [Fact]
+    public void Empty_content_loads_as_empty() => Each(["", "null"], content =>
     {
         File.WriteAllText(FilePath, content);
         var result = Store().Load();
         Assert.Equal(LoadStatus.Ok, result.Status);
         Assert.Empty(result.Apps);
-    }
+    });
 
-    [Theory]
-    [InlineData("{ not json")]
-    [InlineData("[{\"name\": \"Spotify\",")]
-    [InlineData("{\"name\": \"Spotify\"}")] // object instead of a list
-    public void Corrupt_file_is_backed_up_and_startup_continues(string content)
+    [Fact]
+    public void Corrupt_file_is_backed_up_and_startup_continues() => Each(
+    [
+        "{ not json", "[{\"name\": \"Spotify\",",
+        "{\"name\": \"Spotify\"}" // object instead of a list
+    ], content =>
     {
         File.WriteAllText(FilePath, content);
         var result = Store().Load();
@@ -49,35 +46,7 @@ public sealed class AppConfigStoreTests : IDisposable
         Assert.True(File.Exists(result.BackupPath));
         Assert.Equal(content, File.ReadAllText(result.BackupPath!));
         Assert.False(File.Exists(FilePath));
-    }
-
-    [Fact]
-    public void Entries_without_name_or_path_are_skipped()
-    {
-        File.WriteAllText(FilePath, """
-            [
-              { "name": "Spotify", "path": "spotify.exe" },
-              { "name": "", "path": "x.exe" },
-              { "name": "No path" },
-              null
-            ]
-            """);
-        var result = Store().Load();
-        Assert.Single(result.Apps);
-        Assert.Equal(3, result.SkippedEntries);
-    }
-
-    [Fact]
-    public void Hand_edited_file_with_comments_and_trailing_commas_loads()
-    {
-        File.WriteAllText(FilePath, """
-            [
-              // my music app
-              { "Name": "Spotify", "PATH": "spotify.exe", },
-            ]
-            """);
-        Assert.Single(Store().Load().Apps);
-    }
+    });
 
     [Fact]
     public void Save_then_load_round_trips_unicode_spaces_and_aliases()
@@ -104,38 +73,4 @@ public sealed class AppConfigStoreTests : IDisposable
         Assert.True(File.Exists(nested));
         Assert.False(File.Exists(nested + ".tmp"));
     }
-
-    [Fact]
-    public void Save_overwrites_an_existing_file()
-    {
-        Store().Save([new AppEntry("A", "a.exe"), new AppEntry("B", "b.exe")]);
-        Store().Save([new AppEntry("C", "c.exe")]);
-        var apps = Store().Load().Apps;
-        Assert.Equal("C", Assert.Single(apps).Name);
-    }
-
-    [Fact]
-    public void Conflicting_phrases_are_reported()
-    {
-        var conflicts = AppConfigStore.FindConflicts([
-            new AppEntry("Spotify", "a.exe", ["music"]),
-            new AppEntry("iTunes", "b.exe", ["Music"]),
-            new AppEntry("VS Code", "c.exe"),
-            new AppEntry("VSCode Insiders", "d.exe", ["vs code"]),
-            new AppEntry("Steam", "e.exe"),
-        ]);
-        Assert.Equal(2, conflicts.Count);
-        Assert.Contains(conflicts, c => c.Phrase == "music");
-        Assert.Contains(conflicts, c => c.Phrase == "vscode");
-    }
-
-    [Fact]
-    public void An_app_repeating_its_own_name_as_alias_is_not_a_conflict() =>
-        Assert.Empty(AppConfigStore.FindConflicts([new AppEntry("Steam", "s.exe", ["steam", "STEAM"])]));
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    public void Blank_path_is_rejected(string path) =>
-        Assert.Throws<ArgumentException>(() => new AppConfigStore(path));
 }

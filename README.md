@@ -94,9 +94,11 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 ## Layout
 
 - `src/VoiceDash.Core`: the logic that doesn't need a window or a microphone: understanding commands, the rules on what may
-  run (`ActionPolicy`), policy, the secret filter, checked downloads, page fetching and the history.
-- `src/VoiceDash.App`: the windows, microphone, speech, browser control, Claude and updates. `Services/AppServices.cs` lists
-  what the tests replace.
+  run (`ActionPolicy`) and the permits they give (`Permit`), policy, the secret filter, checked downloads, page fetching and
+  the history.
+- `src/VoiceDash.App`: the windows, microphone, speech, browser control, Claude and updates. What it can do for you is in
+  `Features`, a class for each kind of thing, and `Abilities.cs` asks the rules before any of them gets to work.
+  `Services/AppServices.cs` lists what the tests replace.
 - `tests/VoiceDash.Core.Tests`, `tests/VoiceDash.App.Tests`: the tests. The App tests run a whole VoiceDash with a made-up PC
   around it, and one opens the real window with a data folder of its own. `tests/FakeClaude` stands in for Claude Code.
 - `tools/SpeechCheck`: measures word accuracy and missed and false wake-ups. See the top of its `Program.cs`.
@@ -104,7 +106,8 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 - `tools/VoiceCheck`: measures how soon and how fast each voice speaks on your PC, and which words are hard to understand.
 - `policy`: templates for Group Policy and Intune.
 - `scripts`: new branches, coverage, package checks, building the installer, and trying a local model on coding.
-- `.github/workflows`: CI, CodeQL, the monthly speech check, the weekly check that the tests guard the safety rules, releases, and making a test branch.
+- `.github/workflows`: CI, CodeQL, the monthly speech check, releases, making a test branch, and a check that the tests guard the safety rules, which is
+  only started by hand.
 
 ## Working on it
 
@@ -133,6 +136,9 @@ Three kinds of tests look after the whole, for changes that shouldn't change wha
 - `StructureTests` keeps classes and interfaces small and independent of each other. What isn't yet is on a list there, which may
   only get shorter.
 - `SpeedTests` has limits for what people wait for. It only measures with `VOICEDASH_SPEED` set, as above.
+
+Keep the tests few. One belongs here when it guards safety, somebody's data, or something that has really broken. For a new
+phrase, one or two examples are enough, and what a whole sentence does is best shown in a recorded conversation.
 
 After changing a package, `dotnet restore` updates the `packages.lock.json` files; commit them too. Close a VoiceDash that runs
 from the same folder first, because its files are locked. To try a build without touching your own data, set `VOICEDASH_DATA` to

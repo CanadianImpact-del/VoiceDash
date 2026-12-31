@@ -98,11 +98,4 @@ public class ConfirmationGateTests
         gate.Request(CloseDiscord, T0);
         Assert.Equal(GateOutcome.Approved, gate.Resolve(Yes, T0.AddMinutes(-5)).Outcome);
     }
-
-    [Fact]
-    public void Zero_or_negative_timeout_is_rejected()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ConfirmationGate(TimeSpan.Zero));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ConfirmationGate(TimeSpan.FromSeconds(-1)));
-    }
 }

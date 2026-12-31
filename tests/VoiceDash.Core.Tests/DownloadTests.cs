@@ -186,21 +186,16 @@ public sealed class DownloadTests : IDisposable
         Assert.False(files.IsGoodFolder(folder + "-missing", hash));
     }
 
-    [Theory]
-    [InlineData("../evil.txt")]
-    [InlineData("ok/../../evil.txt")]
-    [InlineData("..\\evil.txt")]
-    [InlineData("/evil.txt")]
-    [InlineData("C:/evil.txt")]
-    [InlineData("ok.txt:stream")]
-    public void A_zip_that_points_outside_is_not_extracted_at_all(string name)
+    [Fact]
+    public void A_zip_that_points_outside_is_not_extracted_at_all() => Each(["../evil.txt", "ok/../../evil.txt", "..\\evil.txt", "/evil.txt", "C:/evil.txt", "ok.txt:stream"], name =>
     {
         var zip = Zip(("fine.txt", "fine"), (name, "evil"));
         var target = Path.Combine(_folder, "out");
         Assert.Throws<InvalidDataException>(() => SafeZip.Extract(zip, target));
         Assert.False(Directory.Exists(target));
         Assert.Equal([zip], Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories));
-    }
+        File.Delete(zip);
+    });
 
     [Fact]
     public void A_good_zip_is_extracted_and_a_huge_one_is_not()
