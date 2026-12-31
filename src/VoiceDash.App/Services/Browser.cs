@@ -32,47 +32,48 @@ public static class Browser
     private static Kind? InUse() => TopBrowserWindow()?.Kind ?? DefaultBrowser();
 
     /// <summary>Opens a new tab in the named browser, or in the browser in use when none is named.</summary>
-    public static (bool Ok, string Message) NewTab(string? spokenBrowser)
+    public static (bool Ok, string Message) NewTab(Permit permit, string? spokenBrowser)
     {
+        Policies.Check(permit, PolicyAction.BrowserControl);
         var kind = spokenBrowser is null ? InUse() : Named(spokenBrowser);
         if (kind is null)
             return (false, spokenBrowser is null
                 ? "I couldn't tell which browser you use. Say which one, like “new tab in Chrome”."
                 : $"I don't know a browser called {spokenBrowser}.");
         // Already open: Ctrl+T in its window, as a person would. (Chrome given chrome://newtab from outside opens a whole new window.)
-        if (TopBrowserWindow(kind) is var (hwnd, _))
-        {
-            if (!Desktop.Focus(hwnd)) return (false, $"I couldn't switch to {kind.Name}. Click on it and try again.");
-            Desktop.Press(hwnd, Desktop.VkControl, (ushort)'T');
-            return (true, $"New tab in {kind.Name}.");
-        }
-        return Start(kind, kind.NewTabArgs) is { } error ? (false, error) : (true, $"New tab in {kind.Name}.");
+        if (TopBrowserWindow(kind) is { } open)
+            return InFront(permit, open, hwnd => { Desktop.Press(permit, hwnd, Desktop.VkControl, (ushort)'T'); return (true, $"New tab in {kind.Name}."); });
+        return Start(permit, kind, kind.NewTabArgs) is { } error ? (false, error) : (true, $"New tab in {kind.Name}.");
     }
 
     /// <summary>
     /// Opens a web address as a new tab in the named browser, or else in the browser in use. Returns the browser's
     /// name, or an error message.
     /// </summary>
-    public static (bool Ok, string Message) Open(Uri uri, string? spokenBrowser)
+    public static (bool Ok, string Message) Open(Permit permit, Uri uri, string? spokenBrowser)
     {
         if (uri.Scheme is not ("https" or "http")) return (false, "That isn't a web address.");
-        if (Policies.SiteProblem(uri) is { } problem) return (false, problem);
+        Policies.Check(permit, PolicyAction.OpenWebsite, site: uri);
         var kind = spokenBrowser is null ? InUse() : Named(spokenBrowser);
         if (spokenBrowser is not null && kind is null) return (false, $"I don't know a browser called {spokenBrowser}.");
-        return Open(kind, uri, "Opening a page on " + PageRules.SiteName(uri));
+        return Open(permit, kind, uri, "Opening a page on " + PageRules.SiteName(uri));
     }
 
     /// <summary>Opens a web page that VoiceDash saved. Nothing else on the PC is opened this way.</summary>
-    public static (bool Ok, string Message) OpenPage(string file) => Open(InUse(), new Uri(Path.GetFullPath(file)), "Opening a website made here");
+    public static (bool Ok, string Message) OpenPage(Permit permit, string file)
+    {
+        Policies.Check(permit, PolicyAction.MakeWebsite);
+        return Open(permit, InUse(), new Uri(Path.GetFullPath(file)), "Opening a website made here");
+    }
 
-    private static (bool Ok, string Message) Open(Kind? kind, Uri uri, string doing)
+    private static (bool Ok, string Message) Open(Permit permit, Kind? kind, Uri uri, string doing)
     {
         if (kind is not null && ExePath(kind.Process) is not null)
-            return Start(kind, [.. kind.UrlArgs ?? [], uri.AbsoluteUri]) is { } error ? (false, error) : (true, kind.Name);
+            return Start(permit, kind, [.. kind.UrlArgs ?? [], uri.AbsoluteUri]) is { } error ? (false, error) : (true, kind.Name);
 
         try // a browser VoiceDash doesn't know: Windows opens the address in the default one
         {
-            Processes.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+            Processes.Start(permit, new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
             return (true, "your browser");
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -83,7 +84,7 @@ public static class Browser
     }
 
     /// <summary>Starts the browser with arguments (a running browser takes them as a new tab). Null when it worked.</summary>
-    private static string? Start(Kind kind, IEnumerable<string> args)
+    private static string? Start(Permit permit, Kind kind, IEnumerable<string> args)
     {
         var exe = ExePath(kind.Process);
         if (exe is null) return $"{kind.Name} doesn't seem to be installed.";
@@ -93,7 +94,7 @@ public static class Browser
             // With several profiles and no window open, Chrome would ask "Who's using Chrome?": use the last one.
             if (LastProfile(kind) is { } profile) psi.ArgumentList.Add("--profile-directory=" + profile);
             foreach (var a in args) psi.ArgumentList.Add(a);
-            Processes.Start(psi)?.Dispose();
+            Processes.Start(permit, psi);
             return null;
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -104,61 +105,88 @@ public static class Browser
     }
 
     /// <summary>Closes the current tab of the browser window the user used last (Ctrl+W, which Ctrl+Shift+T undoes).</summary>
-    public static (bool Ok, string Message) CloseTab(string? spokenBrowser = null)
+    public static (bool Ok, string Message) CloseTab(Permit permit, string? spokenBrowser)
     {
-        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
-        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
-        Press(w.Hwnd, VkControl, VkW);
-        return (true, "Closed the tab. Press Ctrl + Shift + T to bring it back.");
+        Policies.Check(permit, PolicyAction.BrowserControl);
+        return InFront(permit, spokenBrowser, hwnd =>
+        {
+            Desktop.Press(permit, hwnd, Desktop.VkControl, (ushort)'W');
+            return (true, "Closed the tab. Press Ctrl + Shift + T to bring it back.");
+        });
     }
 
     /// <summary>Target is "next", "previous", "last", "1" to "8", or words from a tab's title.</summary>
-    public static (bool Ok, string Message) SwitchTab(string target, string? spokenBrowser)
+    public static (bool Ok, string Message) SwitchTab(Permit permit, string target, string? spokenBrowser)
     {
-        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
-        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
-
-        switch (target)
+        Policies.Check(permit, PolicyAction.BrowserControl);
+        return InFront(permit, spokenBrowser, hwnd =>
         {
-            case "next": Press(w.Hwnd, VkControl, VkTab); break;
-            case "previous": Press(w.Hwnd, VkControl, VkShift, VkTab); break;
-            case "last": Press(w.Hwnd, VkControl, (ushort)'9'); break;
-            case [>= '1' and <= '8']: Press(w.Hwnd, VkControl, (ushort)target[0]); break;
-            default:
-                if (!SelectTabByName(w.Hwnd, target)) return (false, $"I don't see a tab called {target}.");
-                break;
-        }
-        Thread.Sleep(200);
-        return (true, $"Now on {PageText.PageTitle(WindowTitle(w.Hwnd))}.");
+            switch (target)
+            {
+                case "next": Desktop.Press(permit, hwnd, Desktop.VkControl, Desktop.VkTab); break;
+                case "previous": Desktop.Press(permit, hwnd, Desktop.VkControl, Desktop.VkShift, Desktop.VkTab); break;
+                case "last": Desktop.Press(permit, hwnd, Desktop.VkControl, (ushort)'9'); break;
+                case [>= '1' and <= '8']: Desktop.Press(permit, hwnd, Desktop.VkControl, (ushort)target[0]); break;
+                default:
+                    if (!SelectTabByName(permit, hwnd, target)) return (false, $"I don't see a tab called {target}.");
+                    break;
+            }
+            Thread.Sleep(200);
+            return (true, $"Now on {PageText.PageTitle(WindowTitle(hwnd))}.");
+        });
     }
 
-    /// <summary>Loads a web address in the tab the user is on, by typing it into the address bar.</summary>
-    public static (bool Ok, string Message) Navigate(Uri uri, string? spokenBrowser)
+    /// <summary>
+    /// Loads a web address in the tab the user is on, by typing it into the address bar. Where the rules want no typing, or that box can't
+    /// be read, the browser itself is given the address, and opens it in a new tab.
+    /// </summary>
+    public static (bool Ok, string Message) Navigate(Permit permit, Uri uri, string? spokenBrowser)
     {
         if (uri.Scheme is not ("https" or "http")) return (false, "That isn't a web address.");
-        if (Policies.SiteProblem(uri) is { } problem) return (false, problem);
-        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
-        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
-        Desktop.Press(w.Hwnd, Desktop.VkControl, (ushort)'L'); // the address bar, with its text selected
-        Thread.Sleep(150);
-        Desktop.CheckTyping(w.Hwnd, uri.AbsoluteUri);
-        Desktop.TypeText(w.Hwnd, uri.AbsoluteUri);
-        Desktop.Press(w.Hwnd, Desktop.VkReturn);
-        return (true, $"Going to {uri.Host.Replace("www.", "")}.");
+        Policies.Check(permit, PolicyAction.OpenWebsite, site: uri);
+        var (address, name) = (uri.AbsoluteUri, uri.Host.Replace("www.", ""));
+        return InFront(permit, spokenBrowser, hwnd =>
+        {
+            if (!Ruling.On(new(PolicyAction.TypeText, permit.By, Desktop.Inspect(hwnd), Text: address)).Refused)
+            {
+                Desktop.Press(permit, hwnd, Desktop.VkControl, (ushort)'L'); // the address bar, with its text selected
+                if (Ruling.On(new(PolicyAction.TypeText, permit.By, Desktop.Inspect(hwnd), BoxAfter(150), address)).Given is { } typing)
+                {
+                    Desktop.TypeText(typing, hwnd, address);
+                    Desktop.Press(typing, hwnd, Desktop.VkReturn);
+                    return (true, $"Going to {name}.");
+                }
+            }
+            return Open(permit, uri, spokenBrowser) is { Ok: false } failed ? failed : (true, $"Opening {name} in a new tab.");
+        });
     }
 
     /// <summary>Finds words on the page with the browser's find bar (Ctrl+F).</summary>
-    public static (bool Ok, string Message) FindInPage(string words, string? spokenBrowser)
+    public static (bool Ok, string Message) FindInPage(Permit permit, string words, string? spokenBrowser)
     {
-        if (FocusBrowser(spokenBrowser) is not { } w) return (false, NoWindow(spokenBrowser));
-        if (!w.Focused) return (false, $"I couldn't switch to {w.Kind.Name}. Click on it and try again.");
-        Desktop.Press(w.Hwnd, Desktop.VkControl, (ushort)'F');
-        Thread.Sleep(200);
-        Desktop.CheckTyping(w.Hwnd, words);
-        Desktop.Press(w.Hwnd, Desktop.VkControl, (ushort)'A'); // replace whatever was searched before
-        Desktop.TypeText(w.Hwnd, words);
-        Desktop.Press(w.Hwnd, Desktop.VkReturn);
-        return (true, $"Looking for “{words}” on the page. Press Enter for the next one, or Esc to close the find bar.");
+        Policies.Check(permit, PolicyAction.BrowserControl, text: words);
+        return InFront(permit, spokenBrowser, hwnd =>
+        {
+            Desktop.Press(permit, hwnd, Desktop.VkControl, (ushort)'F');
+            var typing = permit.Also(PolicyAction.TypeText, Desktop.Inspect(hwnd), BoxAfter(200), words);
+            Desktop.Press(typing, hwnd, Desktop.VkControl, (ushort)'A'); // replace whatever was searched before
+            Desktop.TypeText(typing, hwnd, words);
+            Desktop.Press(typing, hwnd, Desktop.VkReturn);
+            return (true, $"Looking for “{words}” on the page. Press Enter for the next one, or Esc to close the find bar.");
+        });
+    }
+
+    /// <summary>The box that has the keyboard after a key that opens one, which takes the browser a moment.</summary>
+    private static FieldInfo BoxAfter(int milliseconds)
+    {
+        Thread.Sleep(milliseconds);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var box = FocusedBox.Read();
+            if (box.Kind != FieldKind.Unreadable || clock.ElapsedMilliseconds > 800) return box;
+            Thread.Sleep(100);
+        }
     }
 
     /// <summary>The titles of the open tabs, in order; with countOnly, just how many there are.</summary>
@@ -213,17 +241,15 @@ public static class Browser
     /// <summary>The window of the named browser, or of the one used last.</summary>
     internal static (IntPtr Hwnd, string Name)? WindowOf(string? spokenBrowser) => FindWindow(spokenBrowser) is var (hwnd, kind) ? (hwnd, kind.Name) : null;
 
-    /// <summary>Brings the browser window to the front. Focused is false when Windows didn't allow it.</summary>
-    private static (IntPtr Hwnd, Kind Kind, bool Focused)? FocusBrowser(string? spokenBrowser)
-    {
-        if (FindWindow(spokenBrowser) is not var (hwnd, kind)) return null;
-        // Developer tools and browsers running as administrator are left alone.
-        if (ActionPolicy.WindowProblem(Desktop.Inspect(hwnd)) is { } problem) throw new InputRefusedException(problem);
-        return (hwnd, kind, Desktop.Focus(hwnd));
-    }
+    private static (bool Ok, string Message) InFront(Permit permit, string? spokenBrowser, Func<IntPtr, (bool Ok, string Message)> act) =>
+        FindWindow(spokenBrowser) is { } window ? InFront(permit, window, act) : (false, NoWindow(spokenBrowser));
 
-    /// <summary>Presses the keys together, then lets go in reverse order.</summary>
-    private static void Press(IntPtr hwnd, params ushort[] keys) => Desktop.Press(hwnd, keys);
+    /// <summary>Brings a browser's window to the front and does something there. Developer tools and browsers running as administrator are left alone.</summary>
+    private static (bool Ok, string Message) InFront(Permit permit, (IntPtr Hwnd, Kind Kind) window, Func<IntPtr, (bool Ok, string Message)> act)
+    {
+        if (ActionPolicy.WindowProblem(Desktop.Inspect(window.Hwnd)) is { } problem) throw new InputRefusedException(problem);
+        return Desktop.Focus(permit, window.Hwnd) ? act(window.Hwnd) : (false, $"I couldn't switch to {window.Kind.Name}. Click on it and try again.");
+    }
 
     private static List<AutomationElement> TabItems(IntPtr hwnd)
     {
@@ -238,7 +264,7 @@ public static class Browser
 
     private static List<string> TabTitles(IntPtr hwnd) => TabItems(hwnd).Select(t => PageText.TabTitle(t.Current.Name)).ToList();
 
-    private static bool SelectTabByName(IntPtr hwnd, string spoken)
+    private static bool SelectTabByName(Permit permit, IntPtr hwnd, string spoken)
     {
         var tabs = TabItems(hwnd);
         if (tabs.Count > 0)
@@ -251,7 +277,7 @@ public static class Browser
                 if (tabs[i].TryGetCurrentPattern(InvokePattern.Pattern, out var inv)) { ((InvokePattern)inv).Invoke(); return true; }
             }
             catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException) { }
-            if (i < 8) { Press(hwnd, VkControl, (ushort)('1' + i)); return true; }
+            if (i < 8) { Desktop.Press(permit, hwnd, Desktop.VkControl, (ushort)('1' + i)); return true; }
         }
 
         // The tab strip can't be read: step through the tabs until the window's title matches.
@@ -259,7 +285,7 @@ public static class Browser
         for (int step = 0; step < 40; step++)
         {
             if (PageText.BestTab([PageText.PageTitle(WindowTitle(hwnd))], spoken) == 0) return true;
-            Press(hwnd, VkControl, VkTab);
+            Desktop.Press(permit, hwnd, Desktop.VkControl, Desktop.VkTab);
             Thread.Sleep(120);
             if (WindowTitle(hwnd) == start) return false; // back where it started
         }
@@ -331,7 +357,6 @@ public static class Browser
         return found;
     }
 
-    private const ushort VkControl = 0x11, VkShift = 0x10, VkTab = 0x09, VkW = 0x57;
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);

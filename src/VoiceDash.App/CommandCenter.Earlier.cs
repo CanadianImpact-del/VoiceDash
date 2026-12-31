@@ -197,7 +197,7 @@ public sealed partial class CommandCenter
 
     public async Task<bool> ClearConversationsAsync()
     {
-        if (!await _questions.ApproveAsync(PolicyAction.ChangeMemory, "Delete every question and answer VoiceDash has kept? This can't be undone.", "Okay, I kept them.")) return false;
+        if (await _questions.ApproveAsync(PolicyAction.ChangeMemory, "Delete every question and answer VoiceDash has kept? This can't be undone.", "Okay, I kept them.") is null) return false;
         var stop = _stop.Token;
         bool done = await _conversations.ClearAsync();
         _keptLast = null;

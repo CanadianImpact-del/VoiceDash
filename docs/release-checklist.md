@@ -35,6 +35,16 @@ account or a virtual machine keeps your own VoiceDash out of it.
 - [ ] In Edge, Chrome and Firefox: "click" with a link's name, and "click the first video" on YouTube. A Submit button shows a card first.
 - [ ] Nothing is typed into PowerShell, a password box, or a program running as administrator.
 
+### The browser
+
+The tests use a made-up browser. In Edge and in Chrome or Firefox, with a few tabs open:
+
+- [ ] "Go to Wikipedia in this tab", "search this site for tomatoes", "find history on this page", "scroll down".
+- [ ] "Go to tab 2", "next tab", "go to the" and a word from a tab's title, "open a new tab", "close this tab in Edge".
+- [ ] "Go to Wikipedia and scroll down": it scrolls the new page, not the one before.
+- [ ] In the Restricted profile, with `wikipedia.org` approved: "go to Wikipedia in this tab" opens a new tab, because it may not
+      type an address. Any other site is refused.
+
 ### Claude, for real
 
 The tests use a stand-in for Claude. A few minutes with the real one show what they can't:

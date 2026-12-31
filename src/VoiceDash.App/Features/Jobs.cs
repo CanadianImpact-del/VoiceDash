@@ -13,15 +13,15 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
 
     public IReadOnlyList<string> Tools { get; } = ["offer_work"];
 
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase) => StartAsync(command.Text!);
+    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling) => StartAsync(ruling, command.Text!);
 
-    public Task<ToolOutcome> RunAsync(ToolRequest request) => Task.FromResult(Offer(request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
+    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) => Task.FromResult(Offer(ruling, request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
 
     /// <summary>Stops waiting for a result. The job itself goes on in its own window.</summary>
     public void Stop() => _watching?.Cancel();
 
     /// <param name="offered">Claude described the job, from the conversation.</param>
-    private async Task<bool> StartAsync(string wish, bool offered = false)
+    private async Task<bool> StartAsync(Ruling ruling, string wish, bool offered = false)
     {
         if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
         if (!host.ClaudeCodeAllowed) { speaking.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
@@ -41,21 +41,22 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
             }
         }
 
-        if (!await questions.ApproveAsync(PolicyAction.StartWork,
+        if (await questions.ApproveAsync(PolicyAction.StartWork,
             $"Start this job with Claude Code?\n\n{(offered ? "The job" : "You said")}: “{wish}”\n\n" +
             (file is null ? "" : $"File: {file}\nClaude Code works on a copy, so this one stays as it is. If it's the wrong file, press Cancel and say more of its name. What's in the file goes to Claude.\n\n") +
-            $"This makes a new folder {OwnersFolders.Work.Place} and opens Claude Code there. It shows you a plan first, and asks before it runs things."))
+            $"This makes a new folder {OwnersFolders.Work.Place} and opens Claude Code there. It shows you a plan first, and asks before it runs things.") is not { } yes)
             return false;
+        var permit = ruling.With(yes);
         try
         {
             var folder = await Task.Run(() => WorkStarter.Fill(wish, file, OwnersFolders.Work.Path));
             if (pressed.IsCancellationRequested) return false;
-            var (ok, message) = features.StartWork(folder);
+            var (ok, message) = features.StartWork(permit, folder);
             if (ok)
             {
                 host.Handled("a bigger job, with Claude Code", file is null ? ["what you asked for, to Claude"] : ["what you asked for and the file, to Claude"]);
                 _watching?.Cancel();
-                _ = WatchAsync(folder, (_watching = new CancellationTokenSource()).Token);
+                _ = WatchAsync(permit, folder, (_watching = new CancellationTokenSource()).Token);
             }
             speaking.Reply(message);
             return ok;
@@ -69,16 +70,16 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
     }
 
     /// <summary>Claude wants to start a job that was talked about. The owner sees it, and clicks.</summary>
-    private (bool Ok, string Message) Offer(string description)
+    private (bool Ok, string Message) Offer(Ruling ruling, string description)
     {
         if (questions.AwaitingClick) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
         if (Privacy.Filter.Clean(description).Found) return (false, Privacy.SecretInQuestion);
-        _ = StartAsync(description, offered: true);
+        stop.Unwaited(StartAsync(ruling, description, offered: true));
         return (true, "VoiceDash is looking for the file, if there is one, and asks the user to click Approve. Don't ask again.");
     }
 
     /// <summary>Says when the result is there, and again when it's changed. It ends with the next job, or after a working day.</summary>
-    private async Task WatchAsync(string folder, CancellationToken ended)
+    private async Task WatchAsync(Permit permit, string folder, CancellationToken ended)
     {
         var file = Path.Combine(folder, Work.ResultFile);
         DateTime seen = default;
@@ -94,7 +95,7 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
                     if (!File.Exists(file) || written == seen || new FileInfo(file).Length is 0 or > 20_000) continue;
                     if (Work.ReadResult(await File.ReadAllTextAsync(file, ended)) is not { } result) continue;
                     seen = written;
-                    IsDone(folder, result.File, result.Summary);
+                    IsDone(permit, folder, result.File, result.Summary);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // still being written
             }
@@ -103,7 +104,7 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
         catch (Exception ex) { AppPaths.LogError("Waiting for a job", ex); }
     }
 
-    private void IsDone(string folder, string? name, string summary)
+    private void IsDone(Permit permit, string folder, string? name, string summary)
     {
         var place = $"It's {OwnersFolders.Work.Place}, in {Path.GetFileName(folder)}.";
         summary = Privacy.Clean(summary);
@@ -121,10 +122,11 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
                 var page = Website.Read(File.ReadAllText(file.FullName));
                 var safe = Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + " (opened).html");
                 File.WriteAllText(safe, page.Html);
-                (opened, problem) = desktop.OpenPage(safe);
+                (opened, problem) = desktop.OpenPage(permit.Also(PolicyAction.MakeWebsite), safe);
             }
-            else (opened, problem) = desktop.OpenFile(file.FullName);
+            else (opened, problem) = desktop.OpenFile(permit, file.FullName);
         }
+        catch (InputRefusedException) { problem = "I didn't open it."; } // by now the rules are others, or Stop was pressed
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException) { AppPaths.LogError("Opening a result", ex); problem = "I couldn't open it."; }
         speaking.Reply($"Your job is done. {summary} {(opened ? "" : problem + " " + place)}".Replace("  ", " ").TrimEnd());
     }

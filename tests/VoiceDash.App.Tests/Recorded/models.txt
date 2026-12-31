@@ -73,6 +73,7 @@ claude open_website my bank (Edge)
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude open_website Allow ok; Claude: answered (LocalOff)
+waits 3
 claude navigate_tab wikipedia
     on screen: You: hey claude, do it
     asks Claude: do it
@@ -82,11 +83,12 @@ claude navigate_tab wikipedia
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude navigate_tab Allow ok; Claude: answered (LocalOff)
+waits 3
 claude navigate_tab my bank
     on screen: You: hey claude, do it
     asks Claude: do it
     does: navigate https://duckduckgo.com/?q=%5Cmy bank
-    tells Claude: Done.
+    tells Claude: Going to the top result for my bank.
     aloud: Sure.
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
@@ -127,6 +129,7 @@ claude close_tab  (Edge)
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude close_tab Allow ok; Claude: answered (LocalOff)
+waits 3
 claude switch_tab next
     on screen: You: hey claude, do it
     asks Claude: do it
@@ -463,6 +466,55 @@ types yes please
     on screen: Claude: It's the air. Shall I say more?
     history: Typed command; parser: Confirm
 
+# Claude does something on the page it only just opened
+given page = http://garden.test/shop | Shop
+claude open_website youtube
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: open https://www.youtube.com/
+    tells Claude: Opening youtube.com.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude open_website Allow ok; Claude: answered (LocalOff)
+claude scroll down
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    now: Thinking, microphone on: Asking Claude… (The reply will be spoken as it arrives)
+    history: Typed command
+waits 2
+waits 1
+    does: scroll down
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Claude scroll Allow ok; Claude: answered (LocalOff)
+claude search cake
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    does: open https://duckduckgo.com/?q=cake
+    tells Claude: Searching for cake.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude search Allow ok; Claude: answered (LocalOff)
+claude find_in_page ferry
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    now: Thinking, microphone on: Asking Claude… (The reply will be spoken as it arrives)
+    history: Typed command
+waits 2
+waits 1
+    does: find ferry
+    tells Claude: Done.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Claude find_in_page Allow ok; Claude: answered (LocalOff)
+
 # Claude isn't there
 given claude is there = false
 types why is the sky blue
@@ -771,6 +823,7 @@ types search this site for tomatoes
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: SiteSearch
 given page = http://garden.test/ | Garden
+waits 3
 types search this site for tomatoes
     on screen: You: search this site for tomatoes
     answers: I couldn't find a search box I can use on garden.test. Click in it, then say “type tomatoes and press enter”.
@@ -805,6 +858,7 @@ claude open_website youtube (Edge)
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude open_website Allow ok; Claude: answered (LocalOff)
+waits 3
 claude switch_tab next (Edge)
     on screen: You: hey claude, do it
     asks Claude: do it
@@ -823,15 +877,17 @@ claude navigate_tab wikipedia (Edge)
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude navigate_tab Allow ok; Claude: answered (LocalOff)
+waits 3
 claude navigate_tab my bank (Edge)
     on screen: You: hey claude, do it
     asks Claude: do it
     does: navigate https://duckduckgo.com/?q=%5Cmy bank in Edge
-    tells Claude: Done.
+    tells Claude: Going to the top result for my bank.
     aloud: Sure.
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude navigate_tab Allow ok; Claude: answered (LocalOff)
+waits 3
 claude find_in_page ferry (Edge)
     on screen: You: hey claude, do it
     asks Claude: do it
@@ -1201,6 +1257,7 @@ types will my laptop make it through the flight
     Last request: the local model. Nothing left this PC.
     history: Typed command; LocalModel battery Allow ok; local: battery
 given the local model = {"kind":"tool","name":"site_search","args":{"target":"harbours"}}
+waits 3
 types see what they have about harbours
     on screen: You: see what they have about harbours
     asks the local model: see what they have about harbours

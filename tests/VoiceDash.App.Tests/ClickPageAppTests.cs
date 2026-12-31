@@ -12,6 +12,7 @@ public class ClickPageAppTests
         await rig.Until(() => rig.Actions.Any(), "the click");
         Assert.Equal(["click Sign in"], rig.Actions);
         Assert.Contains("Clicked “Sign in”", rig.Last);
+        await rig.Later(TimeSpan.FromSeconds(3)); // the page that the click may have opened is there by now
         await rig.Say("Dwayne, click goodbye");
         Assert.Contains("don't see “goodbye”", rig.Last);
         Assert.Single(rig.Actions);

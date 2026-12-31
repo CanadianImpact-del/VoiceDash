@@ -2,7 +2,8 @@ namespace VoiceDash.Core;
 
 public enum GateOutcome { NothingPending, Approved, Cancelled, Expired, Superseded }
 
-public sealed record GateResult(GateOutcome Outcome, VoiceCommand? Action = null);
+/// <param name="Yes">There when it was approved.</param>
+public sealed record GateResult(GateOutcome Outcome, VoiceCommand? Action = null, Approval? Yes = null);
 
 /// <summary>Holds a risky action (closing an app, anything Claude wants to run) until the user says yes or no.</summary>
 public sealed class ConfirmationGate
@@ -48,7 +49,7 @@ public sealed class ConfirmationGate
         {
             case CommandKind.Confirm:
                 _pending = null;
-                return new GateResult(GateOutcome.Approved, action);
+                return new GateResult(GateOutcome.Approved, action, new Approval(ActionPolicy.Of(action), PolicyDecision.AskByVoice));
             case CommandKind.Deny:
                 _pending = null;
                 return new GateResult(GateOutcome.Cancelled, action);

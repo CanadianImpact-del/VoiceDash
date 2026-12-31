@@ -16,7 +16,11 @@ public enum ApprovalOutcome
 
 /// <summary>A question that only a click can answer.</summary>
 /// <param name="Longest">How long the click may take, when there is more to read than usual.</param>
-public sealed record ApprovalTicket(Guid Id, DateTimeOffset AskedAt, TimeSpan? Longest = null);
+public sealed record ApprovalTicket(Guid Id, PolicyAction Action, DateTimeOffset AskedAt, TimeSpan? Longest = null)
+{
+    /// <summary>There once the owner has clicked Approve.</summary>
+    public Approval? Yes { get; internal set; }
+}
 
 /// <summary>
 /// Holds the question that waits for a click, and lets no simulated key or mouse input out while there is one,
@@ -34,9 +38,10 @@ public sealed class InputGate(TimeSpan? timeout = null)
     public bool Pending { get { lock (_lock) return _pending is not null; } }
 
     /// <summary>Starts waiting for a click. Null while another question is open: one at a time, so a button never changes meaning.</summary>
-    public ApprovalTicket? Begin(DateTimeOffset now, TimeSpan? longest = null)
+    /// <param name="action">What the click is for. The approval is good for nothing else.</param>
+    public ApprovalTicket? Begin(PolicyAction action, DateTimeOffset now, TimeSpan? longest = null)
     {
-        lock (_lock) return _pending is not null ? null : _pending = new ApprovalTicket(Guid.NewGuid(), now, longest);
+        lock (_lock) return _pending is not null ? null : _pending = new ApprovalTicket(Guid.NewGuid(), action, now, longest);
     }
 
     /// <summary>The user clicked a button on the card. The only way to an approval.</summary>
@@ -48,7 +53,10 @@ public sealed class InputGate(TimeSpan? timeout = null)
             var shown = now - ticket.AskedAt;
             if (approve && shown < MinimumShown) return ApprovalOutcome.TooSoon;
             _pending = null;
-            return shown > (ticket.Longest ?? _timeout) ? ApprovalOutcome.Expired : approve ? ApprovalOutcome.Approved : ApprovalOutcome.Cancelled;
+            if (shown > (ticket.Longest ?? _timeout)) return ApprovalOutcome.Expired;
+            if (!approve) return ApprovalOutcome.Cancelled;
+            ticket.Yes = new Approval(ticket.Action, PolicyDecision.AskPhysically);
+            return ApprovalOutcome.Approved;
         }
     }
 
@@ -64,10 +72,12 @@ public sealed class InputGate(TimeSpan? timeout = null)
     }
 
     /// <summary>Runs something that sends simulated input, unless a click is being waited for. No question can open while it runs.</summary>
-    public void Send(Action input)
+    /// <param name="permit">For what the input does. It's no good any more once the owner has pressed Stop.</param>
+    public void Send(Permit permit, Action input)
     {
         lock (_lock)
         {
+            permit.StillWanted();
             if (_pending is not null) throw new InputRefusedException("I'm waiting for your click in VoiceDash, so I can't do that yet.");
             input();
         }

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using VoiceDash.App.Features;
@@ -53,9 +54,9 @@ public class RecordedTests
         Assert.True(steps[0].StartsWith("# "), $"A conversation begins with a title, not with “{steps[0]}”.");
         var before = steps.Skip(1).TakeWhile(s => s.StartsWith("given ")).ToList(); // how things are when VoiceDash starts
         List<string> text = [steps[0], .. before];
-        var start = Processes.Start;
+        var start = Processes.Starter;
         try { Rig.Run(rig => PlayAsync(rig, steps.Skip(text.Count), text), rig => Prepare(rig, before)); }
-        finally { Processes.Start = start; ClearFolders(); }
+        finally { Processes.Starter = start; ClearFolders(); }
         return string.Join('\n', text);
     }
 
@@ -76,7 +77,7 @@ public class RecordedTests
     {
         await rig.Quiet();
         using var came = new WhatCame(rig);
-        Processes.Start = info => { rig.LetOthersFinish(); came.Note("does: start " + info.FileName); return null; };
+        Processes.Starter = info => { rig.LetOthersFinish(); came.Note("does: start " + info.FileName); return null; };
         came.Take(); // what the start says by itself isn't part of it
         foreach (var step in steps)
         {
@@ -137,6 +138,8 @@ public class RecordedTests
             case "link": rig.Desktop.Items.Add(new PageItem(value, PageItemKind.Link, "https://shop.test/in")); break;
             case "window": (rig.Desktop.Front, rig.Desktop.Box) = (new WindowInfo(1, parts[0], "Window", parts[1]), new FieldInfo(Enum.Parse<FieldKind>(parts[2]))); break; // the program, its title, and the box the cursor is in
             case "claude code's window": (rig.Features.BuildWindow, rig.Desktop.Front) = (new(1, value, "WindowsTerminal", ""), new WindowInfo(1, "WindowsTerminal", "CASCADIA_HOSTING_WINDOW_CLASS", value)); break;
+            case "copied" when value == "another program is busy with it": rig.Copied = () => throw new COMException(value); break;
+            case "copied": rig.Copied = () => value.Replace("\\n", "\r\n"); break;
             case "locked": rig.Windows.Locked = bool.Parse(value); break;
             case "do not disturb": rig.Windows.DoNotDisturb = bool.Parse(value); break;
             case "music": rig.Windows.Elsewhere = bool.Parse(value); break;
@@ -171,6 +174,10 @@ public class RecordedTests
             case "a skill": // its name, what starts it, the tools it may use, and maybe when it runs by itself
                 File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(CommandCenter.SkillsFolder, parts[0])).FullName, "SKILL.md"),
                     $"---\nname: {parts[0]}\ndescription: A test.\ntriggers: [\"{parts[1]}\"]\ntools: [{parts[2]}]\n{(parts.Length > 3 ? $"schedule: {parts[3]}\n" : "")}---\n1. Do it.\n");
+                break;
+            case "the organization approves": // which list, and what's on it
+                rig.Policy.Values[parts[0]] = parts[1].Split(", ");
+                rig.Center?.ApplySettings();
                 break;
             default:
                 var setting = typeof(AppSettings).GetProperty(name) ?? throw new ArgumentException($"There's no setting “{name}”.");

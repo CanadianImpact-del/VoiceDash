@@ -245,7 +245,7 @@ public class CommandTests
         await rig.Say("Dwayne, approve");
         Assert.Empty(rig.Features.Did);
         await rig.Click(approve: true);
-        Assert.Equal(["drive approve  True"], rig.Features.Did);
+        Assert.Equal(["drive approve"], rig.Features.Did);
     });
 
     [Fact]

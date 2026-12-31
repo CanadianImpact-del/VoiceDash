@@ -33,9 +33,9 @@ public static class FeatureBuilder
         Path.GetFullPath(AppContext.BaseDirectory).StartsWith(
             Path.GetFullPath(Path.Combine(source, "src", "VoiceDash.App", "bin")), StringComparison.OrdinalIgnoreCase);
 
-    public static (bool Ok, string Message) Start(string feature, string spoken)
+    public static (bool Ok, string Message) Start(Permit permit, string feature, string spoken)
     {
-        if (Policies.Current.Profile != PolicyProfile.Developer) return (false, "Building features is turned off on this PC.");
+        Policies.Check(permit, PolicyAction.StartFeatureBuild);
         if (SourceFolder() is not { } source) return (false, "I can't find VoiceDash's source code on this PC, so Claude Code has nothing to work on.");
         if (ClaudeCodeAssistant.Find() is not { } claude) return (false, "Claude Code isn't installed on this PC.");
 
@@ -71,13 +71,13 @@ public static class FeatureBuilder
                restart VoiceDash with it. They can say “Dwayne, show me the changes” to see the code first.
             """, Encoding.UTF8);
 
-        return Open(claude, source, $"Read {Brief} and do what it asks.")
+        return Open(permit, claude, source, $"Read {Brief} and do what it asks.")
             ? (true, "Opening Claude Code to build it. It'll show you a plan first. Say “scroll down” to read it, and “approve” when it looks right; I'll ask for a click then.")
             : (true, "Opening Claude Code to build it. Windows Terminal isn't installed, so please answer in that window with the keyboard.");
     }
 
     /// <summary>Opens Claude Code in a folder, in plan mode. False when it's a plain window, which voice commands can't find.</summary>
-    internal static bool Open(string claude, string folder, string prompt)
+    internal static bool Open(Permit permit, string claude, string folder, string prompt)
     {
         try
         {
@@ -86,7 +86,7 @@ public static class FeatureBuilder
             foreach (var arg in new[] { "-w", "new", "new-tab", "--title", WindowTitle, "--suppressApplicationTitle", "-d", folder,
                          claude, "--permission-mode", "plan", prompt })
                 wt.ArgumentList.Add(arg);
-            Processes.Start(wt);
+            Processes.Start(permit, wt);
             return true;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -94,7 +94,7 @@ public static class FeatureBuilder
             // No Windows Terminal: a plain console window.
             var plain = new ProcessStartInfo(claude) { UseShellExecute = false, WorkingDirectory = folder };
             foreach (var arg in new[] { "--permission-mode", "plan", prompt }) plain.ArgumentList.Add(arg);
-            Processes.Start(plain);
+            Processes.Start(permit, plain);
             return false;
         }
     }
@@ -107,36 +107,35 @@ public static class FeatureBuilder
         Desktop.Windows().FirstOrDefault(w => w.Title.Trim().Equals(WindowTitle, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Approve, reject, pick an option, show the changes or type a reply, in the Claude Code window.</summary>
-    /// <remarks>The one place that types into a terminal. The policy checks it's that window; the caller gets the approval.</remarks>
-    public static (bool Ok, string Message) Drive(string what, string? text, Asker by, bool approved)
+    /// <remarks>The one place that types into a terminal, which has to be that window.</remarks>
+    public static (bool Ok, string Message) Drive(Permit permit, string what, string? text)
     {
-        if (Window() is not { } w) return (false, "I don't see a Claude Code window that I opened. Ask me to build a feature first.");
-        var action = what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove;
-        var decision = ActionPolicy.Decide(new PolicyRequest(action, by, Desktop.Inspect(w.Hwnd)));
-        if (decision.Decision == PolicyDecision.Block || (decision.Decision != PolicyDecision.Allow && !approved)) return (false, decision.Reason);
+        var window = Window();
+        Policies.Check(permit, what is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove, window is null ? null : Desktop.Inspect(window.Hwnd));
+        if (window is not { } w) return (false, "I don't see a Claude Code window that I opened. Ask me to build a feature first.");
         if (text is not null) text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); // one line, so one message
-        if (!Desktop.Focus(w.Hwnd)) return (false, "Windows wouldn't let me switch to Claude Code. Click it and try again.");
+        if (!Desktop.Focus(permit, w.Hwnd)) return (false, "Windows wouldn't let me switch to Claude Code. Click it and try again.");
         Thread.Sleep(150);
         switch (what)
         {
             case "approve":
-                Desktop.Press(w.Hwnd, Desktop.VkReturn); // the menu's first choice is the yes
+                Desktop.Press(permit, w.Hwnd, Desktop.VkReturn); // the menu's first choice is the yes
                 return (true, "Approved.");
             case "reject":
-                Desktop.Press(w.Hwnd, Desktop.VkEscape);
+                Desktop.Press(permit, w.Hwnd, Desktop.VkEscape);
                 return (true, "Rejected. Say “tell Claude Code …” to say what to do instead.");
             case "option" when text is { Length: 1 } n:
-                Desktop.TypeText(w.Hwnd, n);
+                Desktop.TypeText(permit, w.Hwnd, n);
                 return (true, $"Chose option {n}.");
             case "changes":
-                Desktop.TypeText(w.Hwnd, "Show me every change you've made so far, file by file, as a diff.");
+                Desktop.TypeText(permit, w.Hwnd, "Show me every change you've made so far, file by file, as a diff.");
                 Thread.Sleep(80);
-                Desktop.Press(w.Hwnd, Desktop.VkReturn);
+                Desktop.Press(permit, w.Hwnd, Desktop.VkReturn);
                 return (true, "Asked Claude Code for the changes. Say “scroll down” or “scroll up” to read them.");
             case "tell" when !string.IsNullOrWhiteSpace(text):
-                Desktop.TypeText(w.Hwnd, text);
+                Desktop.TypeText(permit, w.Hwnd, text);
                 Thread.Sleep(80);
-                Desktop.Press(w.Hwnd, Desktop.VkReturn);
+                Desktop.Press(permit, w.Hwnd, Desktop.VkReturn);
                 return (true, "Told Claude Code.");
             default:
                 return (false, "I didn't catch what to tell Claude Code.");
@@ -148,9 +147,9 @@ public static class FeatureBuilder
     /// build is never left in place. Returns false (with why) when it can't; on true the
     /// caller quits so the build can replace the files.
     /// </summary>
-    public static (bool Ok, string Message) PrepareUpdate()
+    public static (bool Ok, string Message) PrepareUpdate(Permit permit)
     {
-        if (Policies.Current.Profile != PolicyProfile.Developer) return (false, "Updating VoiceDash by command is turned off on this PC.");
+        Policies.Check(permit, PolicyAction.UpdateSelf);
         if (SourceFolder() is not { } source) return (false, "I can't find VoiceDash's source code on this PC.");
         if (!RunningFromBuild(source)) return (false, "This copy of VoiceDash isn't the one built from the source folder, so a rebuild wouldn't change it.");
         var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "VoiceDash.exe");
@@ -158,7 +157,7 @@ public static class FeatureBuilder
         var script = Path.Combine(AppPaths.Folder, "update.cmd");
         var backup = Path.Combine(AppPaths.Folder, "previous-version");
         File.WriteAllText(script, UpdateScript.Create(source, AppContext.BaseDirectory, backup, exe, pid), new UTF8Encoding(false));
-        Processes.Start(new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", script }, UseShellExecute = false });
+        Processes.Start(permit, new ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", script }, UseShellExecute = false });
         return (true, "Updating. I'll test the new version first, so give me about three minutes.");
     }
 }

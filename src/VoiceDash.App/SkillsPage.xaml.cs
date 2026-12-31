@@ -23,6 +23,5 @@ public partial class SkillsPage : UserControl
         if ((sender as FrameworkElement)?.DataContext is SkillRow row) _ = Center?.RunSkillAsync(row.Skill, "", CommandSource.Typed);
     }
 
-    private void Folder_Click(object sender, RoutedEventArgs e) =>
-        Processes.Start(new ProcessStartInfo(Directory.CreateDirectory(CommandCenter.SkillsFolder).FullName) { UseShellExecute = true });
+    private void Folder_Click(object sender, RoutedEventArgs e) => Center?.OpenFolder(CommandCenter.SkillsFolder);
 }

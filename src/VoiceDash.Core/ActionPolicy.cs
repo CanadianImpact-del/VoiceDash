@@ -104,7 +104,8 @@ public sealed record FieldInfo(FieldKind Kind, string Label = "", string Value =
 /// <param name="FollowUp">Said, or asked for by a model, right after an answer, without the wake word.</param>
 /// <param name="Unattended">A skill running by itself, with nobody watching.</param>
 /// <param name="Untrusted">Asked for by a skill that has read words written by others, which could have led it there.</param>
-public sealed record Asker(CommandSource Source, PolicyRules Rules, bool FollowUp, bool Unattended, bool Untrusted);
+/// <param name="Stop">Cancelled when the owner presses Emergency stop. From then on nothing is allowed any more that was asked for before.</param>
+public sealed record Asker(CommandSource Source, PolicyRules Rules, bool FollowUp, bool Unattended, bool Untrusted, CancellationToken Stop);
 
 /// <summary>What is to be done. A fact about it that's missing counts like one that can't be found out, never as harmless.</summary>
 /// <param name="Text">What's typed, or the name of the button. Empty for a headline, whose words don't say what a click does.</param>
@@ -298,13 +299,6 @@ public static partial class ActionPolicy
         };
     }
 
-    /// <summary>
-    /// For words VoiceDash types as part of a web command (an address, words to find in the page), which has been decided on by then:
-    /// why they may not go into the box that has the keyboard. Null when they may.
-    /// </summary>
-    public static string? TypingProblem(WindowInfo? window, FieldInfo field, string text) =>
-        Keyboard(PolicyAction.TypeText, window, field, text, null) is { Decision: PolicyDecision.Block } no ? no.Reason : null;
-
     private static PolicyResult Keyboard(PolicyAction action, WindowInfo? window, FieldInfo? field, string? text, string? key)
     {
         if (WindowProblem(window) is { } problem) return Block(problem);
@@ -337,6 +331,13 @@ public static partial class ActionPolicy
     }
 
     // ---------- what each command and tool counts as ----------
+
+    /// <summary>A command, with all that the rules want to know about it.</summary>
+    public static PolicyRequest RequestFor(VoiceCommand c, Asker by) => new(Of(c), by, Text: c.Kind == CommandKind.FindInPage ? c.Target : null, Harmless: HarmlessChange(c));
+
+    /// <summary>The same for something a model asks for. Null for a tool without a rule, which must not run.</summary>
+    public static PolicyRequest? RequestFor(ActionTag tool, Asker by) =>
+        Of(tool) is { } action ? new(action, by, Text: tool.Action == "find_in_page" ? tool.Target : null, Harmless: HarmlessChange(tool)) : null;
 
     public static PolicyAction Of(VoiceCommand c) => c.Kind switch
     {
@@ -392,7 +393,6 @@ public static partial class ActionPolicy
 
     public static bool HarmlessChange(ActionTag tag) => (tag.Action, tag.Target) is ("spotify" or "media", "pause") or ("volume", "down" or "mute");
 
-    /// <summary>The same for something a model asks for. Null for a tool without a policy, which must not run.</summary>
     public static PolicyAction? Of(ActionTag tool) => tool.Action switch
     {
         "launch_app" or "store_search" => PolicyAction.Launch,

@@ -37,8 +37,8 @@ public sealed partial class CommandCenter
         _ = RefreshMemoryAsync();
     }
 
-    /// <summary>The owner at the Memory page, whatever is being said meanwhile.</summary>
-    private static Asker AtThePage => new(CommandSource.Typed, Rules, FollowUp: false, Unattended: false, Untrusted: false);
+    /// <summary>The owner's own click in VoiceDash's window, whatever is being said meanwhile.</summary>
+    private Asker AtTheScreen => new(CommandSource.Typed, Rules, FollowUp: false, Unattended: false, Untrusted: false, _stop.Token);
 
     /// <summary>Only reached by the owner's own words: voice with the wake word, or typed. A model has no way here.</summary>
     private async Task<bool> MemoryCommandAsync(VoiceCommand command, string text)
@@ -131,13 +131,13 @@ public sealed partial class CommandCenter
     /// <summary>Shows everything that will go, and deletes it after a click.</summary>
     public async Task<bool> ForgetAsync(IReadOnlyList<MemoryNote> notes, IReadOnlyList<string>? alsoIn = null)
     {
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, AtThePage)) is { Decision: PolicyDecision.Block } blocked) { Reply(blocked.Reason); return false; }
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, AtTheScreen)) is { Decision: PolicyDecision.Block } blocked) { Reply(blocked.Reason); return false; }
         var (folder, stop) = (_memory.Folder, _stop.Token);
         var plan = await _stop.UnlessPressed(Task.Run(() => folder.PlanForget(notes, alsoIn)));
         var card = $"Forget this for good?\n\n{string.Join('\n', plan.Notes.Select(n => $"{n.At.ToLocalTime():d MMM yyyy}  {n.Said}"))}" +
             (plan.Changes.Count > 0 ? "\n\nAnd where it's mentioned:\n" + string.Join("\n", plan.Changes.Select(c => c.Diff)) : "") +
             (plan.AlsoIn.Count > 0 ? $"\n\nWhat you wrote yourself stays: {string.Join(", ", plan.AlsoIn)}" : "");
-        if (!await _questions.ApproveAsync(PolicyAction.ChangeMemory, card, "Okay, I kept it.")) return false;
+        if (await _questions.ApproveAsync(PolicyAction.ChangeMemory, card, "Okay, I kept it.") is null) return false;
         var problems = await Task.Run(() => folder.Forget(plan));
         if (_lastSaved is { } last && plan.Notes.Any(n => n.Id == last.Id)) _lastSaved = null;
         await _memory.SyncAsync();
@@ -191,7 +191,7 @@ public sealed partial class CommandCenter
             if (State == MicState.Thinking) State = Resting;
         }
         if (changes.Count == 0) { Reply("Your notes are tidy already."); return true; }
-        if (!await _questions.ApproveAsync(PolicyAction.ChangeMemory, $"Tidy your notes like this? {(useLocal ? "The local model" : "Claude")} sorted them; the words are yours.\n\n{string.Join("\n\n", changes.Select(c => c.Diff))}", "Okay, I left them as they are.")) return false;
+        if (await _questions.ApproveAsync(PolicyAction.ChangeMemory, $"Tidy your notes like this? {(useLocal ? "The local model" : "Claude")} sorted them; the words are yours.\n\n{string.Join("\n\n", changes.Select(c => c.Diff))}", "Okay, I left them as they are.") is null) return false;
         var problems = new List<string>();
         await Task.Run(() => { foreach (var change in changes) try { folder.Apply(change); } catch (MemoryException ex) { problems.Add(ex.Message); } });
         Reply(problems.Count == 0 ? "Done. The earlier versions are kept." : string.Join(" ", problems), quiet);
@@ -203,7 +203,7 @@ public sealed partial class CommandCenter
 
     private async Task<IReadOnlyList<MemoryNote>> NotesForAsync(string question)
     {
-        if (!Directory.Exists(_memory.Folder.Root) || !MayRead(PolicyAction.ReadMemory, By(CommandSource.Voice))) return [];
+        if (!Directory.Exists(_memory.Folder.Root) || !MayRead(PolicyAction.ReadMemory, By(CommandSource.Voice, _stop.Token))) return [];
         try { return await LookBackAsync(() => _memory.ForQuestionAsync(question, Privacy.Filter)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Memory", ex); return []; }
     }
@@ -249,7 +249,7 @@ public sealed partial class CommandCenter
         var text = string.Join("\n\n", notes);
         if (Privacy.Filter.Clean(text).Found) { Reply(SecretInNote); return new("It had a secret in it, so it wasn't saved.", Ok: false); }
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        bool yes = await _questions.ApproveAsync(PolicyAction.ChangeMemory, $"Remember this?\n\n{text}", noReply: null).WaitAsync(ct);
+        bool yes = await _questions.ApproveAsync(PolicyAction.ChangeMemory, $"Remember this?\n\n{text}", noReply: null).WaitAsync(ct) is not null;
         State = MicState.Thinking;
         if (!yes) return new("The owner said no.", Ok: false, Waited: clock.Elapsed);
         try { foreach (var note in notes) _lastSaved = await Task.Run(() => _memory.Folder.Save(note, NoteSource.Owner, "", Now), ct); }
@@ -268,7 +268,7 @@ public sealed partial class CommandCenter
             var notes = about.Trim().Length > 0 ? (await _memory.SearchAsync(about)).Notes : await Task.Run(folder.Notes);
             MemoryRows.Clear();
             foreach (var n in notes.Take(200)) MemoryRows.Add(new(n));
-            bool may = MayRead(PolicyAction.ReadMemory, AtThePage);
+            bool may = MayRead(PolicyAction.ReadMemory, AtTheScreen);
             MemoryNotice = !may ? "Memory is turned off on this PC." : notes.Count > 200 ? $"The newest 200 of {notes.Count}." : notes.Count > 0 ? "" : about.Trim().Length > 0 ? "Nothing found." : $"Nothing yet. Say “{WakeDisplay}remember that…”.";
             if (!may) MemoryRows.Clear();
         }

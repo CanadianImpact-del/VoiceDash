@@ -359,10 +359,10 @@ public class EverydayTests
         var card = Assert.Single(rig.Center.Log, e => e.Text.StartsWith("Windows has your microphone muted."));
         Assert.True(card.AwaitingAnswer);
         var opened = new List<string>();
-        var real = Processes.Start;
-        Processes.Start = p => { opened.Add(p.FileName); return null; };
+        var real = Processes.Starter;
+        Processes.Starter = p => { opened.Add(p.FileName); return null; };
         try { rig.Center.AnswerConfirmation(yes: true); }
-        finally { Processes.Start = real; }
+        finally { Processes.Starter = real; }
         Assert.Equal(["ms-settings:sound"], opened);
         Assert.False(card.AwaitingAnswer);
         Assert.Equal((70, true), rig.Windows.Mic);

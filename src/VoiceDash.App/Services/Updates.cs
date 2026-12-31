@@ -1,6 +1,7 @@
 using System.Reflection;
 using Velopack;
 using Velopack.Sources;
+using VoiceDash.Core;
 
 namespace VoiceDash.App.Services;
 
@@ -22,9 +23,9 @@ public interface IUpdates
     /// <summary>The newest version if it's newer than this one, or the last one before this. Null when there's none.</summary>
     Task<PublishedVersion?> FindAsync(bool previous);
     /// <summary>Downloads it and checks it against the hash in the release.</summary>
-    Task DownloadAsync(PublishedVersion version);
+    Task DownloadAsync(Permit permit, PublishedVersion version);
     /// <summary>Has it installed once VoiceDash has quit, which has to happen within a minute, and starts it.</summary>
-    void InstallAfterExit(PublishedVersion version);
+    void InstallAfterExit(Permit permit, PublishedVersion version);
 }
 
 public sealed class PublishedReleases : IUpdates
@@ -56,7 +57,15 @@ public sealed class PublishedReleases : IUpdates
         return (await manager.AllAsync()).Where(a => a.Version < manager.CurrentVersion).MaxBy(a => a.Version) is { } older ? new(older.Version.ToString(), new UpdateInfo(older, isDowngrade: true)) : null;
     }
 
-    public Task DownloadAsync(PublishedVersion version) => _manager.Value.DownloadUpdatesAsync((UpdateInfo)version.Package!);
+    public Task DownloadAsync(Permit permit, PublishedVersion version)
+    {
+        Policies.Check(permit, PolicyAction.UpdateSelf);
+        return _manager.Value.DownloadUpdatesAsync((UpdateInfo)version.Package!);
+    }
 
-    public void InstallAfterExit(PublishedVersion version) => _manager.Value.WaitExitThenApplyUpdates(((UpdateInfo)version.Package!).TargetFullRelease, silent: false, restart: true);
+    public void InstallAfterExit(Permit permit, PublishedVersion version)
+    {
+        Policies.Check(permit, PolicyAction.UpdateSelf);
+        _manager.Value.WaitExitThenApplyUpdates(((UpdateInfo)version.Package!).TargetFullRelease, silent: false, restart: true);
+    }
 }

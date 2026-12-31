@@ -131,13 +131,13 @@ public sealed partial class CommandCenter
         var phrase = planned ? null : _history.Current; // others may come while it runs
         if (IsOff(skill)) { Reply($"The {skill.SpokenName} skill is turned off. Say “turn on the {skill.SpokenName} skill” first."); return false; }
         var trust = new SkillTrust(skill.BuiltIn, skill.Hash, _settings.ApprovedSkills.GetValueOrDefault(skill.Name) == skill.Hash);
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, By(source), Skill: trust));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, By(source, _stop.Token), Skill: trust));
         if (allowed.Decision == PolicyDecision.Block) { if (!planned) Reply(allowed.Reason); return false; }
         if (skill is { BuiltIn: true, Name: BriefName }) return await ReadBriefAsync(); // put together by code
         if (allowed.Decision != PolicyDecision.Allow)
         {
             if (planned) return false; // nobody is there to look at it
-            if (!await _questions.ApproveAsync(PolicyAction.RunSkill, $"Let the skill “{skill.SpokenName}” run? {allowed.Reason}\n\n{skill.ForApproval()}")) return false;
+            if (await _questions.ApproveAsync(PolicyAction.RunSkill, $"Let the skill “{skill.SpokenName}” run? {allowed.Reason}\n\n{skill.ForApproval()}") is null) return false;
             ApproveSkill(skill);
         }
 
@@ -222,9 +222,10 @@ public sealed partial class CommandCenter
     /// <summary>Everything a skill does goes through here: the policy decides, with what the run has read so far.</summary>
     private async Task<SkillToolResult> SkillToolAsync(SkillRun run, ActionTag action, CancellationToken ct)
     {
-        if (!run.Skill.Tools.Contains(action.Action) || ActionPolicy.Of(action) is not { } kind) return new("This skill may not use that.", Ok: false);
-        var by = new Asker(CommandSource.Skill, Rules, FollowUp: false, run.Planned, run.Untrusted); // no skill starts without the wake word
-        var decision = ActionPolicy.Decide(new PolicyRequest(kind, by, Text: action.Action == "find_in_page" ? action.Target : null));
+        var by = new Asker(CommandSource.Skill, Rules, FollowUp: false, run.Planned, run.Untrusted, ct); // no skill starts without the wake word
+        if (!run.Skill.Tools.Contains(action.Action) || ActionPolicy.RequestFor(action, by) is not { } request) return new("This skill may not use that.", Ok: false);
+        var ruling = Ruling.On(request);
+        var decision = ruling.Result;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var result = new SkillToolResult("That didn't work.", Ok: false);
         try
@@ -248,9 +249,10 @@ public sealed partial class CommandCenter
             TimeSpan waited = default;
             if (decision.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_skill" or "offer_feature" or "offer_website" or "offer_work" or "offer_note")) // these show a card of their own
             {
-                bool yes = await _questions.ApproveAsync(kind, $"The skill “{run.Skill.SpokenName}” wants to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. {decision.Reason}", noReply: null).WaitAsync(ct);
+                var yes = await _questions.ApproveAsync(request.Action, $"The skill “{run.Skill.SpokenName}” wants to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. {decision.Reason}", noReply: null).WaitAsync(ct);
                 waited = clock.Elapsed;
-                if (!yes) return new("The owner said no.", Ok: false, Waited: waited);
+                if (yes is null) return new("The owner said no.", Ok: false, Waited: waited);
+                ruling = Ruling.On(request, yes);
                 State = MicState.Thinking;
             }
             if (await FactAsync(run, action, ct) is { } fact)
@@ -259,7 +261,7 @@ public sealed partial class CommandCenter
                 return fact;
             }
             run.Asked.Add(action.Action);
-            var outcome = await _abilities.CarryOutAsync(new ToolRequest(action, ModelSpeaks: true, _lastAsked));
+            var outcome = await _abilities.CarryOutAsync(new ToolRequest(action, ModelSpeaks: true, _lastAsked), ruling);
             return new(outcome.Result, !outcome.IsError, Waited: waited);
         }
     }
@@ -367,7 +369,7 @@ public sealed partial class CommandCenter
     /// <summary>Has Claude write a skill, shows all of it, and saves it after a click. That click is also its approval.</summary>
     private async Task<bool> DraftSkillAsync(string wish, string? noReply, CancellationToken ct)
     {
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, By(CommandSource.Voice)));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, By(CommandSource.Voice, _stop.Token)));
         if (allowed.Decision == PolicyDecision.Block) { Reply(allowed.Reason); return false; }
         if (Privacy.Filter.Clean(wish).Found) { Reply(Privacy.SecretInQuestion); return false; }
         if (!Rules.Claude || !ClaudeConfigured) { Reply("I need Claude to write a skill, and it isn't set up."); return false; }
@@ -396,7 +398,7 @@ public sealed partial class CommandCenter
         catch (ClaudeCodeException ex) { Reply(ex.Message); return false; }
         catch (Exception ex) when (ex is not OperationCanceledException) { AppPaths.LogError("Writing a skill", ex); Reply("I couldn't write that skill."); return false; }
 
-        if (!await _questions.ApproveAsync(PolicyAction.MakeSkill, $"Save this new skill, “{draft.Skill.SpokenName}”?\n\n{draft.Skill.ForApproval()}", noReply).WaitAsync(ct)) return false;
+        if (await _questions.ApproveAsync(PolicyAction.MakeSkill, $"Save this new skill, “{draft.Skill.SpokenName}”?\n\n{draft.Skill.ForApproval()}", noReply).WaitAsync(ct) is null) return false;
         try { SkillLibrary.Save(SkillsFolder, draft.Skill, draft.File); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SkillException)
         {

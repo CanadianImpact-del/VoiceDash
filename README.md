@@ -94,7 +94,8 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 ## Layout
 
 - `src/VoiceDash.Core`: the logic that doesn't need a window or a microphone: understanding commands, the rules on what may
-  run (`ActionPolicy`), policy, the secret filter, checked downloads, page fetching and the history.
+  run (`ActionPolicy`) and the permits they give (`Permit`), policy, the secret filter, checked downloads, page fetching and
+  the history.
 - `src/VoiceDash.App`: the windows, microphone, speech, browser control, Claude and updates. What it can do for you is in
   `Features`, a class for each kind of thing, and `Abilities.cs` asks the rules before any of them gets to work.
   `Services/AppServices.cs` lists what the tests replace.

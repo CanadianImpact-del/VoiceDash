@@ -10,13 +10,13 @@ internal sealed class Folders(IDesktop desktop, Speaking speaking) : ICommandHan
 
     public IReadOnlyList<string> Tools { get; } = ["open_folder"];
 
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase)
+    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
     {
-        speaking.Reply((command.Kind == CommandKind.OpenFolder ? desktop.OpenFolder(command.Target!) : desktop.RecentDownloads()).Message);
+        speaking.Reply((command.Kind == CommandKind.OpenFolder ? desktop.OpenFolder(ruling.Permit, command.Target!) : desktop.RecentDownloads()).Message);
         return Task.FromResult(true);
     }
 
-    public Task<ToolOutcome> RunAsync(ToolRequest request) => Task.FromResult(desktop.OpenFolder(request.Action.Target.ToLowerInvariant() switch
+    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) => Task.FromResult(desktop.OpenFolder(ruling.Permit, request.Action.Target.ToLowerInvariant() switch
     {
         "download" => "downloads",
         "document" or "docs" => "documents",

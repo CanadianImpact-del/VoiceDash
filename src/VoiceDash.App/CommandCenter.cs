@@ -89,6 +89,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _questions = new Questions(_speaking, _history, Desktop.Gate, _services.Clock, () => Rules, _services.Hello) { StopSkill = StopSkill };
         _questions.YesNoChanged += UpdateMic;
         _questions.ClickNeeded += () => ShowRequested?.Invoke();
+        _windows = new WindowWork(_stop, _speaking, _services.Clock);
         (_abilities, _apps, _pc, _websites, _jobs, _builds) = MakeFeatures();
         _router = new LocalRouter(_local, source: _wikipedia);
         _local.WarmUp = () => _router.WarmUp(Apps);
@@ -712,6 +713,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private void Handle(string text, bool fromVoice, bool followUp = false)
     {
         try { HandleNow(text, fromVoice, followUp); }
+        catch (InputRefusedException refused) { Reply(refused.Message); }
         catch (Exception ex) { _speaking.DidntWork("Understanding a phrase", ex); }
     }
 
@@ -754,7 +756,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
         if (_questions.AnswerClosing(command) is var (yes, app))
         {
             LogRoute("parser", clock.Elapsed, command.Kind.ToString());
-            if (yes) _apps.Close(app);
+            if (yes is not null) _apps.Close(yes, app);
             else Reply("Okay, leaving it open.");
             return;
         }
@@ -774,7 +776,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
 
     /// <summary>The owner, or a model that was asked for them, in the phrase that's being carried out.</summary>
-    private static Asker By(CommandSource source) => new(source, Rules, InFollowUp.Value, Unattended: false, Untrusted: false);
+    /// <param name="stop">From when they asked: a permit is no good any more once it's cancelled.</param>
+    private static Asker By(CommandSource source, CancellationToken stop) => new(source, Rules, InFollowUp.Value, Unattended: false, Untrusted: false, stop);
 
     /// <summary>Runs the commands of one sentence in order. Each is checked when its turn comes; when one is refused, the rest don't run.</summary>
     private async Task RunSequenceAsync(IReadOnlyList<VoiceCommand> commands, string text, LogEntry said, CommandSource source, System.Diagnostics.Stopwatch clock, bool followUp)
@@ -783,30 +786,23 @@ public sealed partial class CommandCenter : Observable, IDisposable
         InFollowUp.Value = followUp; // for this phrase only: it goes away when this method returns
         var stop = _stop.Token;
         var started = _history.Current;
-        // After opening or switching to a page, later steps wait for it to load ("go to wikipedia and summarize the page").
-        bool pageChanging = false;
         _routedOn = false;
         var outcome = "";
         for (int i = 0; i < commands.Count; i++)
         {
             var c = commands[i];
-            // Without the wake word it's a question like any other: notes aren't read out because somebody nearby said something.
-            if (followUp && c is { Kind: CommandKind.Memory, Target: "recall" }) c = new VoiceCommand(CommandKind.AskClaude, Text: _parser.WithoutWakeWord(text));
             bool typesNext = i + 1 < commands.Count && commands[i + 1].Kind is CommandKind.TypeText or CommandKind.PressKey;
             var before = typesNext && c.Kind is CommandKind.Launch or CommandKind.FocusApp ? _desktop.Top()?.Hwnd ?? IntPtr.Zero : IntPtr.Zero;
             bool goOn;
             try
             {
-                goOn = await _abilities.RunAsync(c, new Phrase(text, source, said, pageChanging, stop));
+                goOn = await _abilities.RunAsync(c, new Phrase(text, source, said, stop));
                 // "open Notepad and type hello": Notepad's window takes a moment.
                 if (goOn && typesNext && c.Kind == CommandKind.Launch) await Task.Run(() => _desktop.WaitForNewTop(before, TimeSpan.FromSeconds(5)));
             }
             catch (Exception) when (stop.IsCancellationRequested) { goOn = false; }
-            catch (InputRefusedException ex) { Reply(ex.Message); goOn = false; }
             catch (Exception ex) { _speaking.DidntWork($"Command {c.Kind}", ex); goOn = false; }
             if (!goOn || stop.IsCancellationRequested) { outcome = " (stopped)"; break; }
-            pageChanging |= c.Kind is CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.SwitchTab or CommandKind.NavigateTab
-                or CommandKind.ClickPage;
         }
         if (!_routedOn) LogRoute("parser", clock.Elapsed, string.Join('+', commands.Select(c => c.Kind)) + outcome, started);
     }
@@ -824,7 +820,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     private async Task RouteAsync(string phrase, bool forClaude, Func<Task<string>> askClaude, bool again = false)
     {
         _routedOn = true;
-        var started = _history.Current;
+        var (started, stop) = (_history.Current, _stop.Token);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (!again && await FromEarlierAsync(phrase, forClaude, askClaude, clock, started)) return;
         _askedLast = (phrase, forClaude);
@@ -873,13 +869,13 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 _answeredHere = null;
                 _lastAsked = phrase;
                 ToolOutcome outcome;
-                try { outcome = await _abilities.RunAsync(decision.Action!, CommandSource.LocalModel, InFollowUp.Value, phrase); }
+                try { outcome = await _abilities.RunAsync(decision.Action!, CommandSource.LocalModel, InFollowUp.Value, phrase, stop); }
                 catch (Exception ex)
                 {
                     AppPaths.LogError($"Tool {decision.Action!.Action}", ex);
                     outcome = new ToolOutcome("That didn't work.", IsError: true);
                 }
-                if ((outcome.Spoken ?? outcome.Result) is { Length: > 0 } say) Reply(say);
+                if ((outcome.Spoken ?? outcome.Result) is { Length: > 0 } say) Reply(say, stop);
                 LogRoute("local", clock.Elapsed, $"{decision.Action!.Action}{(outcome.IsError ? " failed" : decision.NeedsConfirmation ? " (asks first)" : "")}", started);
                 break;
             case RouteKind.Answer:
@@ -917,7 +913,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
     /// <summary>A question, for whichever model it's meant for.</summary>
     /// <param name="said">All that was said.</param>
     private void Ask(string question, string said) => _stop.Unwaited(CommandParser.IsAboutPage(question)
-        ? AskAboutPageAsync(question, null, waitForLoad: false) // "Hey Claude, summarize this page"
+        ? AskAboutPageAsync(question, null) // "Hey Claude, summarize this page"
         : RouteAsync(question, _parser.IsForClaude(said), () => AskClaudeAsync(question)));
 
     /// <summary>"Open whatever I use for music": no app or website goes by that name, but a model may know what was meant.</summary>
@@ -954,8 +950,8 @@ public sealed partial class CommandCenter : Observable, IDisposable
         _before = "";
         _lastAsked = said ?? question;
         _claudeAsked = null;
-        bool followUp = InFollowUp.Value;
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, By(CommandSource.Voice))) is { Decision: PolicyDecision.Block } off)
+        var (followUp, stop) = (InFollowUp.Value, _stop.Token);
+        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, By(CommandSource.Voice, stop))) is { Decision: PolicyDecision.Block } off)
         {
             Reply(off.Reason);
             return "turned off";
@@ -990,7 +986,7 @@ public sealed partial class CommandCenter : Observable, IDisposable
                 {
                     cts.Token.ThrowIfCancellationRequested(); // here, where Stop is pressed too, so it can't come in between
                     acted = true;
-                    return allowActions ? await _abilities.RunAsync(action, CommandSource.Claude, followUp, _lastAsked) : ActionsOff;
+                    return allowActions ? await _abilities.RunAsync(action, CommandSource.Claude, followUp, _lastAsked, stop) : ActionsOff;
                 }).Task.Unwrap(),
                 text => OnUi(() => entry.Text += text),
                 sentence => OnUi(() => { if (!cts.IsCancellationRequested) _speaker.Say(sentence); }),
@@ -1047,32 +1043,32 @@ public sealed partial class CommandCenter : Observable, IDisposable
     public event Action? ExitRequested;
 
     /// <summary>For the tray menu.</summary>
-    public Task<bool> InstallPublishedAsync(bool previous) => _builds.InstallAsync(previous, CommandSource.Typed, phrase: null);
+    public Task<bool> InstallPublishedAsync(bool previous) => _builds.InstallAsync(Ruling.On(new(PolicyAction.UpdateSelf, AtTheScreen)), previous, phrase: null);
 
     // ---------- the page in the browser ----------
 
     /// <summary>Page questions always go to Claude, never to the local model.</summary>
-    private async Task AskAboutPageAsync(string question, string? browser, bool waitForLoad)
+    private async Task AskAboutPageAsync(string question, string? browser)
     {
         _routedOn = true;
         var started = _history.Current;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, By(CommandSource.Voice)));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, By(CommandSource.Voice, _stop.Token)));
         if (allowed.Decision != PolicyDecision.Allow) { Reply(allowed.Reason); return; }
-        var outcome = await AskPageAsync(question, browser, waitForLoad);
+        var outcome = await AskPageAsync(question, browser);
         LogRoute("Claude", clock.Elapsed, outcome, started);
     }
 
     private const string PageNotSent = "page not sent";
 
     /// <summary>A question about the page in the browser: its text goes to Claude with the question. Returns how it went, for the log.</summary>
-    private async Task<string> AskPageAsync(string question, string? browser, bool waitForLoad)
+    private async Task<string> AskPageAsync(string question, string? browser)
     {
         if (!Rules.Claude || !ClaudeConfigured) return await AskClaudeAsync(question); // explains what's missing
         var stop = _stop.Token;
-        if (waitForLoad) await Task.WhenAny(Task.Delay(3000, stop));
-
-        var page = await Task.Run(() => _desktop.CurrentPage(browser));
+        (Uri?, string, string)? page = null;
+        try { page = await _windows.RunAsync(() => _desktop.CurrentPage(browser), onPage: true); }
+        catch (OperationCanceledException) { } // Stop, while the page was loading
         if (stop.IsCancellationRequested) return "held back (no page)";
         if (page is null) { Reply("I don't see a browser window open."); return "held back (no page)"; }
         var (address, windowTitle, browserName) = page.Value;

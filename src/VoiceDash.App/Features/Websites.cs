@@ -15,13 +15,13 @@ internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking spea
 
     public IReadOnlyList<string> Tools { get; } = ["offer_website"];
 
-    public Task<ToolOutcome> RunAsync(ToolRequest request) => Task.FromResult(Offer(request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
+    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) => Task.FromResult(Offer(ruling, request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
 
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase) =>
-        command.Kind == CommandKind.PlanWebsite ? PlanAsync(command.Text!, command.Target) : Task.FromResult(Make(command.Text));
+    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling) =>
+        command.Kind == CommandKind.PlanWebsite ? PlanAsync(ruling, command.Text!, command.Target) : Task.FromResult(Make(ruling.Permit, command.Text));
 
     /// <summary>Starts it. The microphone keeps working meanwhile, since it takes a few minutes.</summary>
-    private bool Make(string? wish)
+    private bool Make(Permit permit, string? wish)
     {
         if (_making is not null) { speaking.Reply("I'm still making the last website. Say “stop” if you don't want it any more."); return false; }
         if (wish is null) { speaking.Reply("What should it be about? Say it in one go, like “make a website about my bakery”."); return true; }
@@ -29,25 +29,25 @@ internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking spea
         if (!host.ClaudeReady) { speaking.Reply("I need Claude to make a website, and it isn't set up."); return false; }
         speaking.Reply("Okay, I'm making it. That can take a few minutes, and I'll open it when it's done.");
         host.Handled("a website, with Claude", "what you asked for, to Claude");
-        _ = MakeAsync(wish);
+        _ = MakeAsync(permit, wish);
         return true;
     }
 
     /// <summary>"Plan a website for ...": a folder with the design template, and Claude Code in it, which asks the questions.</summary>
-    private async Task<bool> PlanAsync(string wish, string? about)
+    private async Task<bool> PlanAsync(Ruling ruling, string wish, string? about)
     {
         if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
         if (!host.ClaudeCodeAllowed) { speaking.Reply("Planning a website needs Claude Code, and that's turned off."); return false; }
         if (features.Window() is not null) { speaking.Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
-        if (!await questions.ApproveAsync(PolicyAction.PlanWebsite,
+        if (await questions.ApproveAsync(PolicyAction.PlanWebsite,
             $"Start planning a website?\n\nYou said: “{wish}”\n\nThis makes a new folder {OwnersFolders.Websites.Place}, " +
             "puts your design template and the UI UX Pro Max design helper in it (from GitHub, one fixed version, every file checked), and opens Claude Code there. " +
-            "Claude Code asks you questions and writes the design. It doesn't build the site until you say so. What you tell it goes to Claude."))
+            "Claude Code asks you questions and writes the design. It doesn't build the site until you say so. What you tell it goes to Claude.") is not { } yes)
             return false;
         try
         {
             speaking.Reply("Okay, I'm getting the folder ready.");
-            var (ok, message) = await features.PlanWebsiteAsync(wish, about, OwnersFolders.Websites.Path, stop.Token);
+            var (ok, message) = await features.PlanWebsiteAsync(ruling.With(yes), wish, about, OwnersFolders.Websites.Path, stop.Token);
             if (ok) host.Handled("a website plan, with Claude Code", "what you asked for, to Claude");
             speaking.Reply(message);
             return ok;
@@ -59,11 +59,11 @@ internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking spea
             return false;
         }
         catch (OperationCanceledException) { return false; }
-        catch (Exception ex) { AppPaths.LogError("Planning a website", ex); speaking.Reply("I couldn't start planning the website."); return false; }
+        catch (Exception ex) when (ex is not InputRefusedException) { AppPaths.LogError("Planning a website", ex); speaking.Reply("I couldn't start planning the website."); return false; }
     }
 
     /// <summary>Claude wants to make the website that was talked about. The owner sees what will be made, and clicks.</summary>
-    private (bool Ok, string Message) Offer(string description)
+    private (bool Ok, string Message) Offer(Ruling ruling, string description)
     {
         if (_making is not null) return (false, "VoiceDash is still making another website.");
         if (questions.AwaitingClick) return (false, "VoiceDash is still waiting for the user to click on an earlier question.");
@@ -73,11 +73,12 @@ internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking spea
 
         async Task AskAsync()
         {
-            if (await questions.ApproveAsync(PolicyAction.MakeWebsite, $"Make this website?\n\n{description}\n\nClaude writes one page. It's saved on this PC and opens in your browser.")) Make(description);
+            if (await questions.ApproveAsync(PolicyAction.MakeWebsite, $"Make this website?\n\n{description}\n\nClaude writes one page. It's saved on this PC and opens in your browser.") is { } yes)
+                Make(ruling.With(yes), description);
         }
     }
 
-    private async Task MakeAsync(string wish)
+    private async Task MakeAsync(Permit permit, string wish)
     {
         using var ending = _making = new CancellationTokenSource();
         host.RunningChanged();
@@ -97,7 +98,7 @@ internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking spea
             }
             var file = await Task.Run(() => page.Save(OwnersFolders.Websites.Path));
             ending.Token.ThrowIfCancellationRequested();
-            var (opened, problem) = desktop.OpenPage(file);
+            var (opened, problem) = ToolOutcomes.OrRefusal(() => desktop.OpenPage(permit, file));
             speaking.Reply($"Your website “{page.Title}” is ready. It's {OwnersFolders.Websites.Place}, and only on this PC. " +
                 (opened ? "Parts in square brackets are for you to fill in." : problem));
         }

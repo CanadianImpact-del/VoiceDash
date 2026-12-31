@@ -56,7 +56,20 @@ public sealed partial class CommandCenter
     /// <summary>A build, pull request or headline in the brief. The addresses came from GitHub and CBC, so only pages there are opened.</summary>
     public void OpenLink(string link)
     {
-        if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri is { Scheme: "https", Host: "github.com" } || NewsFeed.IsArticle(uri))) _desktop.Open(uri, null);
+        if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri is { Scheme: "https", Host: "github.com" } || NewsFeed.IsArticle(uri)))
+            Open(new(PolicyAction.OpenWebsite, AtTheScreen), permit => _desktop.Open(permit, uri, null));
+    }
+
+    /// <summary>One of VoiceDash's own folders, from its page.</summary>
+    public void OpenFolder(string path) => Open(new(PolicyAction.OpenFolder, AtTheScreen),
+        permit => Processes.Start(permit, new System.Diagnostics.ProcessStartInfo(Directory.CreateDirectory(path).FullName) { UseShellExecute = true }));
+
+    /// <summary>For a button in VoiceDash that opens something outside it. The rules are asked about that like about anything else.</summary>
+    private void Open(PolicyRequest request, Action<Permit> open)
+    {
+        try { open(Ruling.On(request).Permit); }
+        catch (InputRefusedException refused) { Reply(refused.Message); }
+        catch (Exception ex) { AppPaths.LogError("Opening something from a page", ex); Reply("I couldn't open that."); }
     }
 
     private const string ToWeather = "your city, to the weather service", ToBrowser = "what you asked for, to a website in your browser", ToGitHub = "your projects' names, to GitHub", ToCalendar = "your calendar link, to its own server", ToNews = "a request for the headlines, to CBC";
@@ -103,7 +116,7 @@ public sealed partial class CommandCenter
     }
 
     /// <summary>The brief, which is put together without anybody asking.</summary>
-    private static Asker ByItself => new(CommandSource.Skill, Rules, FollowUp: false, Unattended: true, Untrusted: false);
+    private Asker ByItself => new(CommandSource.Skill, Rules, FollowUp: false, Unattended: true, Untrusted: false, _stop.Token);
 
     private static bool MayRead(PolicyAction source, Asker by) => ActionPolicy.Decide(new PolicyRequest(source, by)).Decision == PolicyDecision.Allow;
 }

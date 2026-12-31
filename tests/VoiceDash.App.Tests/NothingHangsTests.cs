@@ -82,13 +82,22 @@ public class NothingHangsTests
         rig.Desktop.Items.Add(new PageItem("Sign in", PageItemKind.Link, "https://shop.test/in"));
         _answer.Set();
         rig.Center.HandleTyped("go to wikipedia and " + step);
-        await rig.Until(() => rig.Actions.Any(), "opening the page");
+        await rig.Until(() => rig.Last == "Opening en.wikipedia.org.", "opening the page");
         rig.Center.EmergencyStop();
         await TheEnd(rig);
         Assert.StartsWith("open https://", Assert.Single(rig.Actions));
         Assert.False(_asked.IsSet);
         Assert.StartsWith("Stopped.", rig.Last);
     }, pages: SlowSite);
+
+    [Fact]
+    public void Nothing_waits_longer_when_the_clock_is_set_back() => Rig.Run(async rig =>
+    {
+        await rig.Type("go to wikipedia");
+        rig.Clock.Time -= TimeSpan.FromHours(1);
+        await rig.Type("scroll down");
+        await rig.Until(() => rig.Actions.Count() == 2, "scrolling");
+    });
 
     [Fact]
     public void Stop_counts_even_when_something_goes_wrong_in_it() => Rig.Run(async rig =>
@@ -112,6 +121,17 @@ public class NothingHangsTests
         _answer.Set();
         await rig.Idle(200);
         Assert.Empty(rig.Code.Asked);
+    }, pages: Site(TimeSpan.FromMilliseconds(300)));
+
+    [Fact]
+    public void A_site_that_takes_too_long_is_not_searched() => Rig.Run(async rig =>
+    {
+        rig.Desktop.Page = Garden;
+        await rig.Type("search this site for tomatoes");
+        await rig.Until(() => rig.Last.StartsWith("I couldn't find a search box I can use on garden.test."), "giving up");
+        _answer.Set();
+        await rig.Idle();
+        Assert.Empty(rig.Actions);
     }, pages: Site(TimeSpan.FromMilliseconds(300)));
 
     public static TheoryData<string, string> Hostile => new()

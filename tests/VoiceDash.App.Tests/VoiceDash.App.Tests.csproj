@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\VoiceDash.Core.Tests\Asking.cs" />
     <Compile Include="..\VoiceDash.Core.Tests\Speed.cs" />
   </ItemGroup>
 

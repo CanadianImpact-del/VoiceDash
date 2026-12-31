@@ -6,20 +6,23 @@ namespace VoiceDash.App.Features;
 /// <summary>What was said or typed, for the steps it's made of.</summary>
 /// <param name="Text">All of the words.</param>
 /// <param name="Line">Where the conversation shows them.</param>
-/// <param name="PageLoads">A step before this one opened a page, which may still be loading.</param>
 /// <param name="Stop">Cancelled when the owner presses Emergency stop.</param>
-internal sealed record Phrase(string Text, CommandSource Source, LogEntry Line, bool PageLoads, CancellationToken Stop);
+internal sealed record Phrase(string Text, CommandSource Source, LogEntry Line, CancellationToken Stop);
 
 /// <summary>Something VoiceDash can do, in a class of its own.</summary>
 internal interface IFeature;
 
-/// <summary>The commands a feature carries out. The policy has already allowed the command when it gets here.</summary>
+/// <summary>
+/// The commands a feature carries out. What the rules don't allow never gets here, except typing and keys: those are decided on by the window
+/// that's in front.
+/// </summary>
 internal interface ICommandHandler : IFeature
 {
     IReadOnlyList<CommandKind> Kinds { get; }
 
-    /// <returns>False when it wasn't done, so the steps after it must not run.</returns>
-    Task<bool> RunAsync(VoiceCommand command, Phrase phrase);
+    /// <param name="ruling">What the rules said. It has the permit that everything outside VoiceDash asks for.</param>
+    /// <returns>False when it wasn't done, so the steps after it must not run. An <see cref="InputRefusedException"/> means that too, and is said.</returns>
+    Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling);
 }
 
 /// <summary>Something a model asks for.</summary>
@@ -27,19 +30,26 @@ internal interface ICommandHandler : IFeature
 /// <param name="Question">The owner's words that the model is answering.</param>
 internal sealed record ToolRequest(ActionTag Action, bool ModelSpeaks, string? Question);
 
-/// <summary>The tools a feature carries out for a model. The policy has already allowed the tool when it gets here.</summary>
+/// <summary>The tools a feature carries out for a model. What the rules don't allow never gets here.</summary>
 internal interface IToolHandler : IFeature
 {
     /// <summary>By their names in <see cref="ToolRegistry"/>.</summary>
     IReadOnlyList<string> Tools { get; }
 
-    Task<ToolOutcome> RunAsync(ToolRequest request);
+    Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling);
 }
 
 internal static class ToolOutcomes
 {
     /// <param name="spoken">What VoiceDash says itself, whichever model asked. Left out, it's up to the model.</param>
     public static ToolOutcome ForModel(this (bool Ok, string Message) result, string? spoken = null) => new(result.Message, IsError: !result.Ok, spoken);
+
+    /// <summary>For work that's done except for this last bit: a refusal is then one more thing to say about it.</summary>
+    public static (bool Ok, string Message) OrRefusal(Func<(bool Ok, string Message)> act)
+    {
+        try { return act(); }
+        catch (InputRefusedException refused) { return (false, refused.Message); }
+    }
 }
 
 /// <summary>What a feature may ask of the rest of VoiceDash, besides the parts it's given. It never gets the CommandCenter itself.</summary>
@@ -51,8 +61,6 @@ internal interface IFeatureHost
     /// <summary>Claude Code itself may be used, and not only an API key.</summary>
     bool ClaudeCodeAllowed { get; }
 
-    /// <summary>Who asks, for the policy.</summary>
-    Asker By(CommandSource source);
     /// <summary>For the line that says what handled the last request, and what left the PC.</summary>
     void Handled(string by, params IEnumerable<string> sent);
     /// <summary>What's running has changed.</summary>

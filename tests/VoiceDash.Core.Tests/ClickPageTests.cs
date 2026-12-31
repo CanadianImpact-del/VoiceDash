@@ -131,19 +131,24 @@ public class ClickPageTests
         public List<string> Clicked = [];
         public Action? Reading;
         public PageView? Read(string? browser) { Reading?.Invoke(); return browser == "Firefox" ? null : new(Window, "Edge", Address, [.. Items]); }
-        public bool Click(PageView page, PageItem item) { Clicked.Add(item.Name); return true; }
+        public bool Click(Permit permit, PageView page, PageItem item)
+        {
+            permit.Check(PolicyAction.ClickPage, permit.By.Rules, page.Window, item.IsTitle ? "" : item.Name);
+            Clicked.Add(item.Name);
+            return true;
+        }
     }
 
-    private static Func<WindowInfo?, StepResult> Prepare(Page page, string said, CommandSource source = CommandSource.Voice, PolicyRules? rules = null) =>
-        new PageClicker(page).Prepare(One(said), () => Asking.By(source, rules));
+    private static Func<ApprovedStep?, StepResult> Prepare(Page page, string said, CommandSource source = CommandSource.Voice, PolicyRules? rules = null, CancellationToken stop = default) =>
+        new PageClicker(page).Prepare(One(said), Asking.By(source, rules, stop: stop));
 
     [Fact]
     public void Stop_counts_until_the_click()
     {
         using var stop = new CancellationTokenSource();
         var page = new Page { Reading = stop.Cancel };
-        var click = new PageClicker(page).Prepare(One("click help"), () => Asking.By(CommandSource.Voice), stop.Token);
-        Assert.Throws<OperationCanceledException>(() => click(null));
+        var click = Prepare(page, "click help", stop: stop.Token);
+        Assert.Contains("you pressed Stop", Assert.Throws<InputRefusedException>(() => click(null)).Message);
         Assert.Empty(page.Clicked);
     }
 
@@ -164,7 +169,7 @@ public class ClickPageTests
         Assert.Equal((StepStatus.NeedsClick, PolicyAction.ClickPage), (ask.Status, ask.Action));
         Assert.Contains("“Buy now” on shop.test", ask.Message);
         Assert.Empty(page.Clicked);
-        Assert.Equal(StepStatus.Done, step(ask.Window).Status);
+        Assert.Equal(StepStatus.Done, step(Asking.Clicked(ask)).Status);
         Assert.Equal(["Buy now"], page.Clicked);
 
         Assert.Equal(StepStatus.Done, Prepare(page, "click buy now", CommandSource.Typed)(null).Status); // typing is a physical act already
@@ -179,11 +184,11 @@ public class ClickPageTests
             var step = Prepare(page, "click the first button");
             var ask = step(null);
             change(page);
-            Assert.Equal(StepStatus.Refused, step(ask.Window).Status);
+            Assert.Equal(StepStatus.Refused, step(Asking.Clicked(ask)).Status);
             Assert.Empty(page.Clicked);
         }
         var fresh = new Page();
-        Assert.Equal(StepStatus.Refused, Prepare(fresh, "click buy now")(fresh.Window).Status); // approved without having been asked
+        Assert.Equal(StepStatus.Refused, Prepare(fresh, "click buy now")(new(fresh.Window, Asking.Clicked(PolicyAction.ClickPage))).Status); // approved without having been asked
     }
 
     [Theory]

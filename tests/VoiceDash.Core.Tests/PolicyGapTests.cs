@@ -261,10 +261,30 @@ public class PolicyGapTests
     [InlineData("cmd", "Search", "tomatoes", "terminals or system windows")]
     public void What_a_web_command_types_is_checked_too(string process, string label, string text, string? problem)
     {
-        var why = ActionPolicy.TypingProblem(Window(process), new FieldInfo(FieldKind.Text, label), text);
-        if (problem is null) Assert.Null(why);
-        else Assert.Contains(problem, why);
-        Assert.Null(ActionPolicy.TypingProblem(Window("chrome"), new FieldInfo(FieldKind.Unreadable), "tomatoes")); // the page itself
+        var searching = Ruling.On(new(PolicyAction.BrowserControl, Asking.By(CommandSource.Voice))).Permit;
+        void Type(FieldKind box) => searching.Also(PolicyAction.TypeText, Window(process), new FieldInfo(box, label), text);
+        if (problem is null) Type(FieldKind.Text);
+        else Assert.Contains(problem, Assert.Throws<InputRefusedException>(() => Type(FieldKind.Text)).Message);
+        Assert.Throws<InputRefusedException>(() => Type(FieldKind.Unreadable)); // whoever says the words themselves needs a click there too
+    }
+
+    [Fact]
+    public void What_is_said_and_what_a_model_wants_are_the_same_question_to_the_rules()
+    {
+        var by = Asking.By(CommandSource.Voice);
+        foreach (var (command, tool, text, harmless) in new (VoiceCommand, ActionTag, string?, bool)[]
+        {
+            (new(CommandKind.FindInPage, "tomatoes"), new("find_in_page", "tomatoes"), "tomatoes", false), // the find bar is typed into
+            (new(CommandKind.Scroll, "down"), new("scroll", "down"), null, false),
+            (new(CommandKind.Media, "pause"), new("media", "pause"), null, true),
+            (new(CommandKind.Media, "next"), new("media", "next"), null, false),
+            (new(CommandKind.Volume, "mute"), new("volume", "mute"), null, true),
+        })
+        {
+            var request = ActionPolicy.RequestFor(command, by);
+            Assert.Equal((text, harmless), (request.Text, request.Harmless));
+            Assert.Equal(request, ActionPolicy.RequestFor(tool, by));
+        }
     }
 
     [Fact]

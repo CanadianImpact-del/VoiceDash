@@ -30,7 +30,7 @@ public interface IPageTarget
     /// <summary>Null when that browser has no window.</summary>
     PageView? Read(string? browser);
     /// <summary>Clicks it. False when that didn't work. Throws <see cref="InputRefusedException"/> when it may not.</summary>
-    bool Click(PageView page, PageItem item);
+    bool Click(Permit permit, PageView page, PageItem item);
 }
 
 /// <summary>Finds what the user means on a page, asks the policy about it by its real name, and clicks it.</summary>
@@ -38,13 +38,11 @@ public sealed class PageClicker(IPageTarget target)
 {
     private static readonly string[] Ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
 
-    /// <summary>One click, which may first need the user's approval. Call the result again with the approved window.</summary>
-    /// <param name="by">Asked again for each step, because the rules may have changed by then.</param>
-    /// <param name="stop">Emergency stop. It counts until the moment before the click.</param>
-    public Func<WindowInfo?, StepResult> Prepare(VoiceCommand what, Func<Asker> by, CancellationToken stop = default)
+    /// <summary>One click, which may first need the user's approval. Call the result again when it has that.</summary>
+    public Func<ApprovedStep?, StepResult> Prepare(VoiceCommand what, Asker by)
     {
         (PageItem Item, Uri Address)? asked = null;
-        return approvedFor =>
+        return approved =>
         {
             if (what is { Target: null, Text: null, Detail: null })
                 return new(StepStatus.Failed, "What should I click? Say its name, like “click Sign in”, or “click the first link”.");
@@ -53,19 +51,18 @@ public sealed class PageClicker(IPageTarget target)
             if (page.Address is null) return new(StepStatus.Failed, $"I can only click on websites, and I don't see one in {page.Browser}.");
 
             var (item, problem) = Find(page.Items, what);
-            if (approvedFor is not null && (item is null || asked is not { } was || page.Window.Handle != approvedFor.Handle || page.Address != was.Address || !item.SameAs(was.Item)))
+            if (approved is not null && (item is null || asked is not { } was || page.Window.Handle != approved.Window.Handle || page.Address != was.Address || !item.SameAs(was.Item)))
                 return new(StepStatus.Refused, "The page changed in the meantime, so I didn't click.");
             if (item is null) return new(StepStatus.Failed, problem);
 
-            var decision = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ClickPage, by(), page.Window, Text: item.IsTitle ? "" : item.Name));
-            if (decision.Decision == PolicyDecision.Block) return new(StepStatus.Refused, decision.Reason);
-            if (decision.Decision != PolicyDecision.Allow && approvedFor is null)
+            var ruling = Ruling.On(new(PolicyAction.ClickPage, by, page.Window, Text: item.IsTitle ? "" : item.Name), approved?.Yes);
+            if (ruling.Refused) return new(StepStatus.Refused, ruling.Result.Reason);
+            if (ruling.Given is not { } permit)
             {
                 asked = (item, page.Address);
-                return new(StepStatus.NeedsClick, $"Click “{Short(item.Name)}” on {PageRules.SiteName(page.Address)}. {decision.Reason}", page.Window, Action: PolicyAction.ClickPage);
+                return new(StepStatus.NeedsClick, $"Click “{Short(item.Name)}” on {PageRules.SiteName(page.Address)}. {ruling.Result.Reason}", page.Window, Action: PolicyAction.ClickPage);
             }
-            stop.ThrowIfCancellationRequested(); // reading the page took a moment
-            return target.Click(page, item) ? new(StepStatus.Done, $"Clicked “{Short(item.Name)}”.") : new(StepStatus.Failed, $"I found “{Short(item.Name)}”, but clicking it didn't work.");
+            return target.Click(permit, page, item) ? new(StepStatus.Done, $"Clicked “{Short(item.Name)}”.") : new(StepStatus.Failed, $"I found “{Short(item.Name)}”, but clicking it didn't work.");
         };
     }
 

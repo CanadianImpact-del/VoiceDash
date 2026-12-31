@@ -1,3 +1,5 @@
+using VoiceDash.Core;
+
 namespace VoiceDash.App;
 
 /// <summary>Emergency stop. When the owner presses it, nothing that was still to come is done or said.</summary>
@@ -35,6 +37,7 @@ internal sealed class StopSwitch(Speaking speaking)
         var stop = Token;
         try { await work; }
         catch (Exception) when (stop.IsCancellationRequested) { }
+        catch (InputRefusedException refused) { speaking.Reply(refused.Message); }
         catch (Exception ex) { speaking.DidntWork("Answering", ex); }
     }
 }

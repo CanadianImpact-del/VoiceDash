@@ -12,14 +12,29 @@ public class GuardedKeyboardTests
         public WindowInfo? Current = Notepad;
         public FieldInfo Box = new(FieldKind.Text);
         public List<string> Sent = [];
-        public List<WindowInfo> SentTo = [];
+        public List<WindowInfo> SentTo = [], ToFront = [];
         public Action? WhileReadingField, AfterTyping;
         public WindowInfo? Top() => Current;
         public WindowInfo? Foreground() => Current;
-        public bool Focus(WindowInfo window) { Current = window; return true; }
+        public bool Focus(Permit permit, WindowInfo window)
+        {
+            permit.Check(PolicyAction.WindowControl, permit.By.Rules, window);
+            ToFront.Add(window);
+            Current = window;
+            return true;
+        }
         public FieldInfo Field() { WhileReadingField?.Invoke(); return Box; }
-        public void Type(WindowInfo window, string text) { Gate.Send(() => { Sent.Add(text); SentTo.Add(window); }); AfterTyping?.Invoke(); }
-        public void Press(WindowInfo window, string key) => Gate.Send(() => { Sent.Add($"<{key}>"); SentTo.Add(window); });
+        public void Type(Permit permit, WindowInfo window, string text)
+        {
+            permit.Check(PolicyAction.TypeText, permit.By.Rules, window, text);
+            Gate.Send(permit, () => { Sent.Add(text); SentTo.Add(window); });
+            AfterTyping?.Invoke();
+        }
+        public void Press(Permit permit, WindowInfo window, string key)
+        {
+            permit.Check(key == "enter" ? PolicyAction.PressEnter : PolicyAction.PressKey, permit.By.Rules, window, key: key);
+            Gate.Send(permit, () => { Sent.Add($"<{key}>"); SentTo.Add(window); });
+        }
     }
 
     [Fact]
@@ -36,6 +51,7 @@ public class GuardedKeyboardTests
             Assert.Equal(StepStatus.Refused, keyboard.Press("enter", Asking.By(source)).Status);
         }
         Assert.Empty(pc.Sent);
+        Assert.Empty(pc.ToFront); // it doesn't need to come forward for that
     }
 
     [Fact]
@@ -49,7 +65,7 @@ public class GuardedKeyboardTests
         Assert.Contains("Untitled - Notepad", enter.Message);
         Assert.Equal(["hello"], pc.Sent);
 
-        Assert.Equal(StepStatus.Done, keyboard.Press("enter", Asking.By(CommandSource.Voice), enter.Window).Status);
+        Assert.Equal(StepStatus.Done, keyboard.Press("enter", Asking.By(CommandSource.Voice), Asking.Clicked(enter)).Status);
         Assert.Equal(["hello", "<enter>"], pc.Sent);
     }
 
@@ -58,11 +74,12 @@ public class GuardedKeyboardTests
     {
         using var stop = new CancellationTokenSource();
         var pc = new FakePc { WhileReadingField = stop.Cancel };
-        Assert.Throws<OperationCanceledException>(() => new GuardedKeyboard(pc).Type("hello", Asking.By(CommandSource.Voice), stop: stop.Token));
+        var by = Asking.By(CommandSource.Voice, stop: stop.Token);
+        Assert.Contains("you pressed Stop", Assert.Throws<InputRefusedException>(() => new GuardedKeyboard(pc).Type("hello", by)).Message);
         Assert.Empty(pc.Sent);
 
         pc.Current = PowerShell;
-        Assert.Throws<OperationCanceledException>(() => new GuardedKeyboard(pc).Press("tab", Asking.By(CommandSource.Voice), approvedFor: Notepad, stop.Token));
+        Assert.Throws<InputRefusedException>(() => new GuardedKeyboard(pc).Press("tab", by, new(Notepad, Asking.Clicked(PolicyAction.PressKey))));
         Assert.Equal(PowerShell, pc.Current); // Notepad doesn't even come to the front
         Assert.Empty(pc.Sent);
     }
@@ -74,7 +91,7 @@ public class GuardedKeyboardTests
         var keyboard = new GuardedKeyboard(pc);
         var enter = keyboard.Press("enter", Asking.By(CommandSource.Voice));
         pc.Current = Chrome; // on top by the time of the click
-        Assert.Equal(StepStatus.Done, keyboard.Press("enter", Asking.By(CommandSource.Voice), enter.Window).Status);
+        Assert.Equal(StepStatus.Done, keyboard.Press("enter", Asking.By(CommandSource.Voice), Asking.Clicked(enter)).Status);
         Assert.Equal([Notepad], pc.SentTo);
     }
 
@@ -110,7 +127,7 @@ public class GuardedKeyboardTests
         var asked = keyboard.Type("hello", Asking.By(CommandSource.Voice));
         Assert.Equal(StepStatus.NeedsClick, asked.Status);
         pc.Box = new(FieldKind.Password); // by the time of the click
-        var result = keyboard.Type("hello", Asking.By(CommandSource.Voice), asked.Window);
+        var result = keyboard.Type("hello", Asking.By(CommandSource.Voice), Asking.Clicked(asked));
         Assert.Equal(StepStatus.Refused, result.Status);
         Assert.True(result.Secret);
         Assert.Empty(pc.Sent);
@@ -132,7 +149,7 @@ public class GuardedKeyboardTests
     public void Nothing_is_sent_while_a_click_is_awaited()
     {
         var pc = new FakePc();
-        var ticket = pc.Gate.Begin(DateTimeOffset.Now)!;
+        var ticket = pc.Gate.Begin(PolicyAction.PressEnter, DateTimeOffset.Now)!;
         Assert.Throws<InputRefusedException>(() => new GuardedKeyboard(pc).Type("hello", Asking.By(CommandSource.Typed)));
         Assert.Throws<InputRefusedException>(() => new GuardedKeyboard(pc).Press("tab", Asking.By(CommandSource.Voice)));
         Assert.Empty(pc.Sent);
@@ -157,7 +174,7 @@ public class InputGateTests
     public void Only_a_click_approves_and_only_once()
     {
         var gate = new InputGate();
-        var ticket = gate.Begin(T0)!;
+        var ticket = gate.Begin(PolicyAction.PressEnter, T0)!;
         Assert.Equal(ApprovalOutcome.Approved, gate.Click(ticket, true, T0.AddSeconds(5)));
         Assert.Equal(ApprovalOutcome.NotPending, gate.Click(ticket, true, T0.AddSeconds(6)));
         Assert.False(gate.Pending);
@@ -168,7 +185,7 @@ public class InputGateTests
     {
         // The spoken gate and this one don't know each other: a yes resolves nothing here.
         var gate = new InputGate();
-        gate.Begin(T0);
+        gate.Begin(PolicyAction.PressEnter, T0);
         Assert.Equal(GateOutcome.NothingPending, new ConfirmationGate().Resolve(new VoiceCommand(CommandKind.Confirm), T0.AddSeconds(2)).Outcome);
         Assert.True(gate.Pending);
     }
@@ -186,20 +203,32 @@ public class InputGateTests
     private static ApprovalOutcome Click(bool approve, TimeSpan after)
     {
         var gate = new InputGate();
-        return gate.Click(gate.Begin(T0)!, approve, T0 + after);
+        return gate.Click(gate.Begin(PolicyAction.PressEnter, T0)!, approve, T0 + after);
     }
 
     [Fact]
     public void One_question_at_a_time_and_an_old_button_does_nothing()
     {
         var gate = new InputGate();
-        var first = gate.Begin(T0)!;
-        Assert.Null(gate.Begin(T0.AddSeconds(1)));
+        var first = gate.Begin(PolicyAction.PressEnter, T0)!;
+        Assert.Null(gate.Begin(PolicyAction.PressEnter, T0.AddSeconds(1)));
         Assert.True(gate.Cancel(first));
-        gate.Begin(T0.AddSeconds(2));
+        gate.Begin(PolicyAction.PressEnter, T0.AddSeconds(2));
         Assert.Equal(ApprovalOutcome.NotPending, gate.Click(first, true, T0.AddSeconds(3)));
+        Assert.Null(first.Yes);
         Assert.False(gate.Cancel(first));
         Assert.True(gate.Pending);
+    }
+
+    [Fact]
+    public void Only_an_approving_click_in_time_leaves_a_yes()
+    {
+        foreach (var (approve, after) in from approve in new[] { true, false } from after in new[] { 0.1, 5, 31 } select (approve, TimeSpan.FromSeconds(after)))
+        {
+            var gate = new InputGate();
+            var ticket = gate.Begin(PolicyAction.PressEnter, T0)!;
+            Assert.Equal(gate.Click(ticket, approve, T0 + after) == ApprovalOutcome.Approved, ticket.Yes is not null);
+        }
     }
 
     [Fact]
@@ -208,7 +237,7 @@ public class InputGateTests
         ApprovalOutcome After(TimeSpan time)
         {
             var gate = new InputGate();
-            return gate.Click(gate.Begin(T0, longest: TimeSpan.FromMinutes(3))!, true, T0 + time);
+            return gate.Click(gate.Begin(PolicyAction.RunSkill, T0, longest: TimeSpan.FromMinutes(3))!, true, T0 + time);
         }
         Assert.Equal(ApprovalOutcome.Approved, After(InputGate.DefaultTimeout + TimeSpan.FromSeconds(1)));
         Assert.Equal(ApprovalOutcome.Approved, After(TimeSpan.FromMinutes(3)));

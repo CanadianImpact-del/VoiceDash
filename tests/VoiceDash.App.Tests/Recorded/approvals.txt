@@ -367,7 +367,7 @@ says Dwayne, tell claude code to continue
 waits 1
 clicks Approve
     the card says: Approved
-    does: drive tell continue True
+    does: drive tell continue
     answers: Told it.
     Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
@@ -392,13 +392,13 @@ types no
 given claude code's window = VoiceDash build
 says Dwayne, reject the changes
     on screen, heard: You: Dwayne, reject the changes
-    does: drive reject  False
+    does: drive reject
     answers: Told it.
     Last request: a command, without a model. Nothing left this PC.
     history: Voice command; parser: CodeWindow
 says Dwayne, show me the changes
     on screen, heard: You: Dwayne, show me the changes
-    does: drive changes  False
+    does: drive changes
     answers: Told it.
     Last request: a command, without a model. Nothing left this PC.
     history: Voice command; parser: CodeWindow
@@ -412,7 +412,7 @@ says Dwayne, approve the changes
 waits 1
 clicks Approve
     the card says: Approved
-    does: drive approve  True
+    does: drive approve
     answers: Told it.
     Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)

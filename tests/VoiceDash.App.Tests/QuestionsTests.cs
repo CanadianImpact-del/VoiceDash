@@ -1,5 +1,6 @@
 using VoiceDash.App.Services;
 using VoiceDash.Core;
+using VoiceDash.Core.Tests;
 
 namespace VoiceDash.App.Tests;
 
@@ -51,32 +52,44 @@ public sealed class QuestionsTests : IDisposable
 
     [Theory]
     [InlineData(1, true)]
-    [InlineData(16, null)] // nobody remembers any more what the yes was for
-    public void Closing_an_app_needs_a_yes_in_time(double seconds, bool? closes)
+    [InlineData(16, false)] // nobody remembers any more what the yes was for
+    public void Closing_an_app_needs_a_yes_in_time(double seconds, bool closes)
     {
-        _questions.AskToClose(_paint);
+        _questions.AskToClose(_paint, Closing);
         Assert.True(_questions.AwaitingYesNo);
         Wait(seconds);
-        Assert.Equal(closes, _questions.AnswerClosing(new VoiceCommand(CommandKind.Confirm))?.Yes);
+        var answer = _questions.AnswerClosing(new VoiceCommand(CommandKind.Confirm));
+        Assert.Equal((closes, closes), (answer is not null, answer?.Yes is not null));
         Assert.False(_questions.AwaitingYesNo);
-        Assert.Equal(closes is null ? "Timed out" : "Yes", _lines[0].Answer);
+        Assert.Equal(closes ? "Yes" : "Timed out", _lines[0].Answer);
     }
+
+    [Fact]
+    public void A_no_leaves_the_app_open()
+    {
+        _questions.AskToClose(_paint, Closing);
+        Assert.Equal((null, _paint), _questions.AnswerClosing(new VoiceCommand(CommandKind.Deny)));
+        Assert.Equal("No", _lines[0].Answer);
+        Assert.Null(_questions.AnswerClosing(new VoiceCommand(CommandKind.Confirm))); // the question is gone
+    }
+
+    private static Ruling Closing => Ruling.On(new(PolicyAction.CloseApp, Asking.By(CommandSource.Voice)));
 
     [Fact]
     public async Task Only_a_click_on_the_card_itself_approves()
     {
         var first = _questions.ApproveAsync(PolicyAction.StartWork, "Start?");
-        Assert.False(await _questions.ApproveAsync(PolicyAction.StartWork, "Another?")); // one at a time, so that a button never changes its meaning
+        Assert.Null(await _questions.ApproveAsync(PolicyAction.StartWork, "Another?")); // one at a time, so that a button never changes its meaning
         Assert.False(_questions.TryAnswer("yes", "yes", fromVoice: true));
         Assert.Null(_questions.AnswerClosing(new VoiceCommand(CommandKind.Confirm)));
         var card = _lines[0];
         await _questions.ClickAsync(card, approve: true, IntPtr.Zero); // it has only just appeared
         Assert.False(first.IsCompleted);
         Wait(1);
-        await _questions.ClickAsync(new LogEntry(Who.VoiceDash, "Start?", false) { Ticket = new ApprovalTicket(Guid.NewGuid(), _clock.Time) }, approve: true, IntPtr.Zero);
+        await _questions.ClickAsync(new LogEntry(Who.VoiceDash, "Start?", false) { Ticket = new ApprovalTicket(Guid.NewGuid(), PolicyAction.StartWork, _clock.Time) }, approve: true, IntPtr.Zero);
         Assert.False(first.IsCompleted);
         await _questions.ClickAsync(card, approve: true, IntPtr.Zero);
-        Assert.True(await first);
+        Assert.NotNull(Ruling.On(new(PolicyAction.StartWork, Asking.By(CommandSource.Voice)), await first).Given);
         Assert.False(_questions.AwaitingClick);
     }
 

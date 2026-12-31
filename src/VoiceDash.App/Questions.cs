@@ -108,13 +108,16 @@ internal sealed class Questions
     // ---------- a yes or no before an app is closed ----------
 
     private LogEntry? _closeCard;
+    private Ruling? _closeFor;
     private (long? Event, DateTimeOffset At) _closeAsked;
 
     public bool AwaitingYesNo => _closing.Pending is not null;
 
-    public void AskToClose(AppEntry app)
+    /// <param name="ruling">What the rules said about closing it. A yes makes that a permit.</param>
+    public void AskToClose(AppEntry app, Ruling ruling)
     {
         _closing.Request(new VoiceCommand(CommandKind.Close, app.Name), Now);
+        _closeFor = ruling;
         _closeCard = new LogEntry(Who.VoiceDash, $"Close {app.Name}? Say “yes” or “no”, or click below.", _speaking.OutLoud) { ConfirmFor = app, AwaitingAnswer = true };
         _speaking.Show(_closeCard);
         _speaking.Say($"Close {app.Name}? Say yes or no.");
@@ -124,13 +127,14 @@ internal sealed class Questions
         YesNoChanged?.Invoke();
     }
 
-    /// <summary>Whether the owner said yes or no to closing the app. Null when it was neither: then the question no longer stands.</summary>
-    public (bool Yes, AppEntry App)? AnswerClosing(VoiceCommand command)
+    /// <summary>What the owner said to closing the app. Null when it was neither yes nor no: then the question no longer stands.</summary>
+    /// <returns>With the permit to close it when they said yes, and without when they said no.</returns>
+    public (Permit? Yes, AppEntry App)? AnswerClosing(VoiceCommand command)
     {
-        var outcome = _closing.Resolve(command, Now).Outcome;
+        var (outcome, _, yes) = _closing.Resolve(command, Now);
         if (outcome == GateOutcome.NothingPending || _closeCard is not { ConfirmFor: { } app }) return null;
         FinishClosing(outcome switch { GateOutcome.Approved => "Yes", GateOutcome.Cancelled => "No", GateOutcome.Expired => "Timed out", _ => "Skipped" });
-        return outcome is GateOutcome.Approved or GateOutcome.Cancelled ? (outcome == GateOutcome.Approved, app) : null;
+        return outcome is GateOutcome.Approved or GateOutcome.Cancelled ? (yes is null ? null : _closeFor!.With(yes), app) : null;
     }
 
     public void DropClosing(string why)
@@ -160,15 +164,15 @@ internal sealed class Questions
 
     public bool AwaitingClick => _clicks.Pending;
 
-    /// <summary>Shows a card saying exactly what will happen and waits for a click on it. False when it's cancelled or nobody clicks.</summary>
-    public async Task<bool> ApproveAsync(PolicyAction action, string what, string? noReply = "Okay, I won't.")
+    /// <summary>Shows a card saying exactly what will happen and waits for a click on it. Null when it's cancelled or nobody clicks.</summary>
+    public async Task<Approval?> ApproveAsync(PolicyAction action, string what, string? noReply = "Okay, I won't.")
     {
         // A whole skill takes a while to read.
         TimeSpan longest = action is PolicyAction.RunSkill or PolicyAction.MakeSkill or PolicyAction.ChangeMemory ? TimeSpan.FromMinutes(3) : _clicks.Timeout;
-        if (_clicks.Begin(Now, longest) is not { } ticket)
+        if (_clicks.Begin(action, Now, longest) is not { } ticket)
         {
             _speaking.Reply("I'm still waiting for your click on the last question.");
-            return false;
+            return null;
         }
         _cardFor = (action, _history.Current, Now);
         var answer = _clicked = new TaskCompletionSource<bool>();
@@ -181,7 +185,7 @@ internal sealed class Questions
             if (!_checkingHello) { CancelClick("Timed out"); break; }
         bool approved = await answer.Task;
         if (!approved && card.Answer == "Cancelled" && noReply is not null) _speaking.Reply(noReply);
-        return approved;
+        return approved ? ticket.Yes : null;
     }
 
     /// <summary>The Approve and Cancel buttons. Only a real click may lead here.</summary>

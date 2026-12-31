@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows.Automation;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
+using VoiceDash.Core.Tests;
 
 namespace VoiceDash.App.Tests;
 
@@ -247,35 +248,38 @@ public class SettingsAndStartTests
             rig.Policy.Values[name] = value;
     });
 
+    /// <summary>Everything here was allowed when it was asked for. By the time it's done, stricter rules are in force.</summary>
     [Fact]
     public void The_rules_are_checked_where_things_really_open()
     {
         TestData.Clear();
         var started = new List<ProcessStartInfo>();
-        var before = Processes.Start;
-        Processes.Start = psi => { started.Add(psi); return null; };
+        var before = Processes.Starter;
+        Processes.Starter = psi => { started.Add(psi); return null; };
+        static Permit For(PolicyAction action) => Ruling.On(new(action, Asking.By(CommandSource.Typed))).Permit;
+        static void Refused(Action act) => Assert.Throws<InputRefusedException>(act);
         try
         {
             Policies.Source = () => new NoPolicy();
             Policies.Refresh(new AppSettings { Profile = "restricted", ApprovedApps = [@"C:\ok.exe"], ApprovedSites = ["ok.test"] });
-            Assert.Throws<InputRefusedException>(() => Launcher.Launch(new AppEntry("Ok", @"C:\evil.exe")));
-            Assert.False(Browser.Open(new Uri("https://evil.test/"), null).Ok);
-            Assert.False(Browser.Navigate(new Uri("https://evil.test/"), null).Ok);
-            Assert.False(Desktop.StoreSearch("x").Ok);
-            Assert.False(Spotify.Do("open", null).Ok);
-            Assert.False(FeatureBuilder.Start("x", "x").Ok);
-            Assert.False(FeatureBuilder.PrepareUpdate().Ok);
+            Refused(() => Launcher.Launch(For(PolicyAction.Launch), new AppEntry("Ok", @"C:\evil.exe")));
+            Refused(() => Browser.Open(For(PolicyAction.OpenWebsite), new Uri("https://evil.test/"), null));
+            Refused(() => Browser.Navigate(For(PolicyAction.OpenWebsite), new Uri("https://evil.test/"), null));
+            Refused(() => Desktop.StoreSearch(For(PolicyAction.Launch), "x"));
+            Refused(() => Spotify.Do(For(PolicyAction.Media), "open", null));
+            Refused(() => FeatureBuilder.Start(For(PolicyAction.StartFeatureBuild), "x", "x"));
+            Refused(() => FeatureBuilder.PrepareUpdate(For(PolicyAction.UpdateSelf)));
             Assert.True(NaturalVoice.Find(NaturalVoice.All[0].Name) is { NewFormat: false });
             Assert.Empty(started);
-            Launcher.Launch(new AppEntry("Whatever", @"C:\ok.exe"));
+            Launcher.Launch(For(PolicyAction.Launch), new AppEntry("Whatever", @"C:\ok.exe"));
             Assert.Equal(@"C:\ok.exe", Assert.Single(started).FileName);
-            Assert.False(Browser.Open(new Uri("file:///C:/x"), null).Ok);
+            Assert.False(Browser.Open(For(PolicyAction.OpenWebsite), new Uri("file:///C:/x"), null).Ok);
 
             Policies.Refresh(new AppSettings());
-            Launcher.Launch(new AppEntry("Evil", @"C:\evil.exe"));
+            Launcher.Launch(For(PolicyAction.Launch), new AppEntry("Evil", @"C:\evil.exe"));
             Assert.Equal(2, started.Count);
         }
-        finally { Processes.Start = before; }
+        finally { Processes.Starter = before; }
     }
 
     [Fact]

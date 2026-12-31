@@ -23,7 +23,6 @@ public class StructureTests
     [
         "Alarms, Conversations, Database, History, Memory, Reuse, Schedules", // the database makes the tables of all who use it
         "AppPaths, Privacy, VoiceLog",
-        "Desktop, DesktopKeyboard",
         "LocalRouter, LookUp",
         "MemoryFolder, WikiTidy",
         "ToolCheck, ToolDefinition, ToolRegistry, ToolTarget",
@@ -33,7 +32,7 @@ public class StructureTests
     [
         "Desktop.Gate", "InstalledApps._apps", "InstalledApps._loaded", "InstalledApps._matcher", "KeyStore.Calendar", "KeyStore.Claude",
         "LocalFiles.Checked", "LocalFiles.Downloader", "LocalFiles.Notice", "OwnersFolders.Websites", "OwnersFolders.Work", "Policies.Source",
-        "Policies._current", "Privacy.Filter", "Processes.Start", "SkillRunner.Failed", "SpeechWorker._stop",
+        "Policies._current", "Privacy.Filter", "Processes.Starter", "SkillRunner.Failed", "SpeechWorker._stop",
     ];
 
     // Besides AppServices, which makes the parts, and the main class, which makes the features: these make something small of their own.
@@ -47,10 +46,10 @@ public class StructureTests
 
     private static readonly string[] KnownDirectUse =
     [
-        "CompareVoicesWindow uses LocalSpeechEngine", "CompareVoicesWindow uses PiperVoice", "Desktop uses DesktopKeyboard",
-        "FeatureBuilder uses ClaudeCodeAssistant", "MicInput uses WindowsControls", "SettingsWindow uses ClaudeCodeAssistant",
-        "SettingsWindow uses LocalModelServer", "SettingsWindow uses LocalSpeechEngine", "SettingsWindow uses WikipediaServer",
-        "WebsitePlanner uses ClaudeCodeAssistant", "WikipediaServer uses LocalModelServer", "WorkStarter uses ClaudeCodeAssistant",
+        "CompareVoicesWindow uses LocalSpeechEngine", "CompareVoicesWindow uses PiperVoice", "FeatureBuilder uses ClaudeCodeAssistant",
+        "MicInput uses WindowsControls", "SettingsWindow uses ClaudeCodeAssistant", "SettingsWindow uses LocalModelServer",
+        "SettingsWindow uses LocalSpeechEngine", "SettingsWindow uses WikipediaServer", "WebsitePlanner uses ClaudeCodeAssistant",
+        "WikipediaServer uses LocalModelServer", "WorkStarter uses ClaudeCodeAssistant",
     ];
 
     [Fact]
@@ -111,11 +110,11 @@ public class StructureTests
         where user.Value.Contains(part) && !Made().Contains((user.Key.Name, part))
         select $"{user.Key.Name} uses {part.Name}");
 
-    private static void Only(IEnumerable<string> known, string rule, IEnumerable<string> found)
+    internal static void Only(IEnumerable<string> known, string rule, IEnumerable<string> found)
     {
         var now = found.Distinct().Order(StringComparer.Ordinal).ToList();
         Assert.True(now.Except(known).Count() == 0, $"{rule}:\n{string.Join('\n', now.Except(known))}");
-        Assert.True(known.Except(now).Count() == 0, $"Solved, so take it off the list in {nameof(StructureTests)}:\n{string.Join('\n', known.Except(now))}");
+        Assert.True(known.Except(now).Count() == 0, $"Solved, so take it off the list:\n{string.Join('\n', known.Except(now))}");
     }
 
     /// <param name="step">When something listed is smaller than its limit by this much, the limit has to follow.</param>

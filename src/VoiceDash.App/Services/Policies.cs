@@ -23,14 +23,12 @@ public static class Policies
             .Concat(PolicyRules.Lists.Select(l => Try(() => source.List(l) is { } list ? string.Join('|', list) : null))));
     }
 
-    /// <summary>Asks the policy about an app or a site, at the point where it would be opened. Null when it may.</summary>
-    public static string? AppProblem(string key) => Problem(new PolicyRequest(PolicyAction.Launch, Anybody, App: key));
-    public static string? SiteProblem(Uri address) => Problem(new PolicyRequest(PolicyAction.OpenWebsite, Anybody, Site: address));
-
-    /// <summary>Whoever it was has been decided on by then. This is only about the app or the site.</summary>
-    private static Asker Anybody => new(CommandSource.Voice, Current, FollowUp: false, Unattended: false, Untrusted: false);
-
-    private static string? Problem(PolicyRequest request) => ActionPolicy.Decide(request) is { Decision: PolicyDecision.Block } no ? no.Reason : null;
+    /// <summary>
+    /// The first thing that everything does that changes something outside VoiceDash. Throws <see cref="InputRefusedException"/> when the permit
+    /// isn't for this, when the owner has pressed Stop, or when the rules in force by now don't allow it for this window, words, app or site.
+    /// </summary>
+    public static void Check(Permit permit, PolicyAction action, WindowInfo? window = null, string? text = null, string? key = null, string? app = null, Uri? site = null) =>
+        permit.Check(action, Current, window, text, key, app, site);
 }
 
 /// <summary>HKLM\Software\Policies\VoiceDash, which only administrators can write to.</summary>

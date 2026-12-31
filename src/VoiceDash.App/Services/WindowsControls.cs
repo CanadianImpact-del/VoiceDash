@@ -16,17 +16,17 @@ public interface IWindowsControls
 {
     /// <summary>0 to 100 and whether it's muted. Null without a speaker.</summary>
     (int Percent, bool Muted)? Volume();
-    bool SetVolume(int percent);
-    bool Mute(bool on);
+    bool SetVolume(Permit permit, int percent);
+    bool Mute(Permit permit, bool on);
     /// <summary>Presses a button of whatever is playing. Null when there's no player.</summary>
-    Task<(bool Ok, string Player)?> MediaAsync(string action);
+    Task<(bool Ok, string Player)?> MediaAsync(Permit permit, string action);
     /// <summary>Is something other than Spotify playing, and Spotify not?</summary>
     Task<bool> PlayingElsewhereAsync();
     /// <summary>0 to 100, or null when the screen can't be controlled.</summary>
     int? Brightness();
-    bool SetBrightness(int percent);
+    bool SetBrightness(Permit permit, int percent);
     BatteryLevel? Battery();
-    bool Lock();
+    bool Lock(Permit permit);
     bool Locked { get; }
     bool DoNotDisturb { get; }
     bool MicUsedByOtherApp { get; }
@@ -42,15 +42,23 @@ public sealed class WindowsControls : IWindowsControls
     public (int Percent, bool Muted)? Volume() => Endpoint(capture: false, Read);
     public (int Percent, bool Muted)? MicLevel() => Endpoint(capture: true, Read);
 
-    public bool SetVolume(int percent) => Endpoint<bool?>(false, v =>
+    public bool SetVolume(Permit permit, int percent)
     {
-        var none = Guid.Empty;
-        Check(v.SetMasterVolumeLevelScalar(Math.Clamp(percent, 0, 100) / 100f, ref none));
-        if (percent > 0) Check(v.SetMute(false, ref none)); // "volume to 40" while muted means to hear something
-        return true;
-    }) == true;
+        Policies.Check(permit, PolicyAction.Media);
+        return Endpoint<bool?>(false, v =>
+        {
+            var none = Guid.Empty;
+            Check(v.SetMasterVolumeLevelScalar(Math.Clamp(percent, 0, 100) / 100f, ref none));
+            if (percent > 0) Check(v.SetMute(false, ref none)); // "volume to 40" while muted means to hear something
+            return true;
+        }) == true;
+    }
 
-    public bool Mute(bool on) => Endpoint<bool?>(false, v => { var none = Guid.Empty; Check(v.SetMute(on, ref none)); return true; }) == true;
+    public bool Mute(Permit permit, bool on)
+    {
+        Policies.Check(permit, PolicyAction.Media);
+        return Endpoint<bool?>(false, v => { var none = Guid.Empty; Check(v.SetMute(on, ref none)); return true; }) == true;
+    }
 
     private static (int, bool)? Read(IAudioEndpointVolume v)
     {
@@ -98,8 +106,9 @@ public sealed class WindowsControls : IWindowsControls
 
     // ---------- players ----------
 
-    public async Task<(bool Ok, string Player)?> MediaAsync(string action)
+    public async Task<(bool Ok, string Player)?> MediaAsync(Permit permit, string action)
     {
+        Policies.Check(permit, PolicyAction.Media);
         var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
         var sessions = manager.GetSessions().ToList();
         // The one that's playing, or else the one Windows would control with the media keys.
@@ -135,8 +144,9 @@ public sealed class WindowsControls : IWindowsControls
         return now[OnMains ? 1 : 2];
     }
 
-    public bool SetBrightness(int percent)
+    public bool SetBrightness(Permit permit, int percent)
     {
+        Policies.Check(permit, PolicyAction.System);
         using var screen = OpenScreen();
         var levels = new byte[256];
         if (screen.IsInvalid || !DeviceIoControl(screen, SupportedBrightness, null, 0, levels, levels.Length, out int count, IntPtr.Zero) || count == 0) return false;
@@ -155,7 +165,11 @@ public sealed class WindowsControls : IWindowsControls
             ? new BatteryLevel(p.Percent, p.Line == 1, p.Line == 1 || p.SecondsLeft < 0 ? null : p.SecondsLeft / 60)
             : null;
 
-    public bool Lock() => LockWorkStation();
+    public bool Lock(Permit permit)
+    {
+        Policies.Check(permit, PolicyAction.System);
+        return LockWorkStation();
+    }
 
     public bool Locked
     {

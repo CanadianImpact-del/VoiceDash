@@ -283,11 +283,8 @@ public sealed partial class CommandCenter
         var level = _services.Windows.MicLevel();
         var why = level is { Muted: true } ? "Windows has your microphone muted." : level is { Percent: < QuietMicrophone.LowInput } low
             ? $"Windows has your microphone turned down to {low.Percent} percent." : "Your microphone is very quiet, so I may miss words.";
-        var asked = _questions.Ask(why + " Open the Windows sound settings?", YesNo(() =>
-        {
-            try { Processes.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })?.Dispose(); }
-            catch (Exception ex) { AppPaths.LogError("Opening the sound settings", ex); Reply("I couldn't open them."); }
-        }), speak: false, buttons: true);
+        var asked = _questions.Ask(why + " Open the Windows sound settings?", YesNo(() => Open(new(PolicyAction.Launch, By(CommandSource.Voice, _stop.Token), App: "ms-settings:"),
+            permit => Processes.Start(permit, new System.Diagnostics.ProcessStartInfo("ms-settings:sound") { UseShellExecute = true }))), speak: false, buttons: true);
         asked.Heard = true; // answered with a click or by name; nothing listens for it
     }
 }

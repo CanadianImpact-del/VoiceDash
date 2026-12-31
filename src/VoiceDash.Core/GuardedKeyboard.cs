@@ -8,12 +8,12 @@ public interface IKeyboardTarget
     /// <summary>The window with the keyboard right now.</summary>
     WindowInfo? Foreground();
     /// <summary>Brings a window to the front. False when Windows didn't allow it.</summary>
-    bool Focus(WindowInfo window);
+    bool Focus(Permit permit, WindowInfo window);
     /// <summary>The control with the keyboard right now.</summary>
     FieldInfo Field();
-    /// <summary>Types into the window. Throws <see cref="InputRefusedException"/> when it isn't in front anymore.</summary>
-    void Type(WindowInfo window, string text);
-    void Press(WindowInfo window, string key);
+    /// <summary>Types into the window. Throws <see cref="InputRefusedException"/> when it isn't in front anymore, or when the permit is no good any more.</summary>
+    void Type(Permit permit, WindowInfo window, string text);
+    void Press(Permit permit, WindowInfo window, string key);
 }
 
 public enum StepStatus { Done, Failed, Refused, NeedsClick }
@@ -22,6 +22,10 @@ public enum StepStatus { Done, Failed, Refused, NeedsClick }
 /// <param name="Window">For NeedsClick: the window the approval is for.</param>
 /// <param name="Secret">The words were meant for a password or code box: remove them from the screen too.</param>
 public sealed record StepResult(StepStatus Status, string Message, WindowInfo? Window = null, bool Secret = false, PolicyAction Action = PolicyAction.PressKey);
+
+/// <summary>The owner clicked Approve on the card of a step.</summary>
+/// <param name="Window">The window the card was about.</param>
+public sealed record ApprovedStep(WindowInfo Window, Approval Yes);
 
 /// <summary>
 /// Types and presses keys one step at a time. Each step asks the policy when it runs, about the window and box that
@@ -32,32 +36,27 @@ public sealed class GuardedKeyboard(IKeyboardTarget target)
     public static readonly IReadOnlyList<string> Keys =
         ["enter", "tab", "escape", "backspace", "space", "delete", "up", "down", "left", "right"];
 
-    /// <param name="approvedFor">The window the user clicked Approve for, from an earlier NeedsClick.</param>
-    /// <param name="stop">Emergency stop. It counts until the moment before the first key.</param>
-    public StepResult Type(string text, Asker by, WindowInfo? approvedFor = null, CancellationToken stop = default) =>
-        Step(PolicyAction.TypeText, by, text, null, approvedFor, stop, w => $"Type “{text}” in {w.DisplayName}.", $"Typed “{text}”.");
+    /// <param name="approved">When the owner had to click for this step, and did.</param>
+    public StepResult Type(string text, Asker by, ApprovedStep? approved = null) =>
+        Step(PolicyAction.TypeText, by, text, null, approved, w => $"Type “{text}” in {w.DisplayName}.", $"Typed “{text}”.");
 
-    public StepResult Press(string key, Asker by, WindowInfo? approvedFor = null, CancellationToken stop = default)
+    public StepResult Press(string key, Asker by, ApprovedStep? approved = null)
     {
         if (!Keys.Contains(key)) return new(StepStatus.Failed, $"I don't know the {key} key.");
         var name = char.ToUpperInvariant(key[0]) + key[1..];
-        return Step(key == "enter" ? PolicyAction.PressEnter : PolicyAction.PressKey, by, null, key, approvedFor, stop,
+        return Step(key == "enter" ? PolicyAction.PressEnter : PolicyAction.PressKey, by, null, key, approved,
             w => $"Press {name} in {w.DisplayName}.", $"Pressed {name}.");
     }
 
-    private StepResult Step(PolicyAction action, Asker by, string? text, string? key, WindowInfo? approvedFor, CancellationToken stop,
-        Func<WindowInfo, string> describe, string done)
+    private StepResult Step(PolicyAction action, Asker by, string? text, string? key, ApprovedStep? approved, Func<WindowInfo, string> describe, string done)
     {
-        PolicyResult Ask(WindowInfo? window, FieldInfo? field) =>
-            ActionPolicy.Decide(new PolicyRequest(action, by, window, field, text, key));
         static StepResult Refuse(PolicyResult why) => new(StepStatus.Refused, why.Reason, Secret: why.Secret);
 
-        var window = approvedFor ?? target.Top();
+        var window = approved?.Window ?? target.Top();
         if (window is null) return new(StepStatus.Failed, "I don't see a window to type in.");
         // Before switching to it: a window that's never typed into doesn't need to come forward.
-        if (Ask(window, null) is { Decision: PolicyDecision.Block } blocked) return Refuse(blocked);
-        stop.ThrowIfCancellationRequested();
-        if (!target.Focus(window)) return new(StepStatus.Failed, $"Windows wouldn't let me switch to {window.DisplayName}. Click it and try again.");
+        if (Ruling.On(new(action, by, window, Text: text, Key: key)) is { Refused: true } blocked) return Refuse(blocked.Result);
+        if (!target.Focus(Ruling.On(new(PolicyAction.WindowControl, by)).Permit, window)) return new(StepStatus.Failed, $"Windows wouldn't let me switch to {window.DisplayName}. Click it and try again.");
 
         var field = target.Field();
         // Looked at again after the box was read, which takes a moment.
@@ -65,14 +64,12 @@ public sealed class GuardedKeyboard(IKeyboardTarget target)
         if (now is null || now.Handle != window.Handle || !now.Process.Equals(window.Process, StringComparison.OrdinalIgnoreCase))
             return new(StepStatus.Refused, "Another window came to the front, so I stopped.");
 
-        var decision = Ask(now, field);
-        if (decision.Decision == PolicyDecision.Block) return Refuse(decision);
-        if (decision.Decision != PolicyDecision.Allow && approvedFor is null)
-            return new(StepStatus.NeedsClick, $"{describe(now)} {decision.Reason}", now, Action: action);
+        var ruling = Ruling.On(new(action, by, now, field, text, key), approved?.Yes);
+        if (ruling.Refused) return Refuse(ruling.Result);
+        if (ruling.Given is not { } permit) return new(StepStatus.NeedsClick, $"{describe(now)} {ruling.Result.Reason}", now, Action: action);
 
-        stop.ThrowIfCancellationRequested(); // getting to the window and looking at its box took a moment
-        if (text is not null) target.Type(now, text);
-        else target.Press(now, key!);
+        if (text is not null) target.Type(permit, now, text);
+        else target.Press(permit, now, key!);
         return new(StepStatus.Done, done);
     }
 }

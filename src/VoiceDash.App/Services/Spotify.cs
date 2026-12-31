@@ -13,41 +13,41 @@ namespace VoiceDash.App.Services;
 public static class Spotify
 {
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30), PageTimeout = TimeSpan.FromSeconds(10), PressTimeout = TimeSpan.FromSeconds(5);
-    private const string NotOpen = "Spotify isn't open.";
+    private const string App = "spotify:", NotOpen = "Spotify isn't open.";
     private const string NoControls = "I can't find Spotify's play controls. Make sure Spotify is signed in, then try again.";
 
     /// <param name="action">"play", "pause", "next", "previous" or "playlist".</param>
     /// <param name="playlist">For "playlist": its name, or null for the last one played.</param>
-    public static (bool Ok, string Message) Do(string action, string? playlist)
+    public static (bool Ok, string Message) Do(Permit permit, string action, string? playlist)
     {
-        if (Policies.AppProblem("spotify:") is { } problem) return (false, problem);
+        Policies.Check(permit, PolicyAction.Media, app: App);
         try
         {
             bool mayOpen = action is "play" or "playlist";
             if (Window() == IntPtr.Zero)
             {
                 if (!mayOpen) return (false, NotOpen);
-                Processes.Start(new ProcessStartInfo("spotify:") { UseShellExecute = true })?.Dispose();
+                Processes.Start(permit.Also(PolicyAction.Launch, app: App), new ProcessStartInfo(App) { UseShellExecute = true });
             }
             if (WaitFor(PlayerButtons, StartTimeout) is null) return (false, NoControls);
 
             return action switch
             {
-                "playlist" => PlayPlaylist(playlist),
-                "play" => PressPlayer("Play", "Pause") switch
+                "playlist" => PlayPlaylist(permit, playlist),
+                "play" => PressPlayer(permit, "Play", "Pause") switch
                 {
                     Pressed.Yes => (true, "Playing Spotify."),
                     Pressed.Already => (true, "Spotify is already playing."),
                     _ => (false, "Spotify didn't start playing. Try picking a playlist, like “play my latest playlist”."),
                 },
-                "pause" => PressPlayer("Pause", "Play") switch
+                "pause" => PressPlayer(permit, "Pause", "Play") switch
                 {
                     Pressed.Yes => (true, "Paused."),
                     Pressed.Already => (true, "Spotify is already paused."),
                     _ => (false, "I couldn't pause Spotify."),
                 },
-                "next" => PressPlayer("Next", null) == Pressed.Yes ? (true, "Next song.") : (false, CantSkip("skip")),
-                "previous" => PressPlayer("Previous", null) == Pressed.Yes ? (true, "Going back.") : (false, CantSkip("go back")),
+                "next" => PressPlayer(permit, "Next", null) == Pressed.Yes ? (true, "Next song.") : (false, CantSkip("skip")),
+                "previous" => PressPlayer(permit, "Previous", null) == Pressed.Yes ? (true, "Going back.") : (false, CantSkip("go back")),
                 _ => (false, $"I don't know how to {action} in Spotify."),
             };
         }
@@ -63,7 +63,7 @@ public static class Spotify
         }
     }
 
-    private static (bool Ok, string Message) PlayPlaylist(string? name)
+    private static (bool Ok, string Message) PlayPlaylist(Permit permit, string? name)
     {
         // The library fills in a moment after the rest of the window.
         var rows = WaitFor(() => LibraryRows() is { Count: > 0 } r ? r : null, PageTimeout);
@@ -71,14 +71,14 @@ public static class Spotify
         if (SpotifyLibrary.Pick(rows.Select(r => r.Name).ToList(), name) is not { } pick)
             return (false, name is null ? "I don't see any playlists in your Spotify library." : $"I don't see a playlist called {name} in your Spotify library.");
 
-        if (!Invoke(rows[pick.Row].Element)) return (false, $"I couldn't open {pick.Title} in Spotify.");
+        if (!Invoke(permit, rows[pick.Row].Element)) return (false, $"I couldn't open {pick.Title} in Spotify.");
 
         // The playlist's page has a button named after it: "Play Discover Weekly", or "Pause …" while it's playing.
         string play = "Play " + pick.Title, pause = "Pause " + pick.Title;
         var button = WaitFor(() => Button(play) ?? Button(pause), PageTimeout);
         if (button is null) return (false, $"I opened {pick.Title}, but I can't find its play button.");
         if (button.Current.Name == pause) return (true, $"{pick.Title} is already playing.");
-        if (!Invoke(button)) return (false, $"I opened {pick.Title}, but couldn't press play.");
+        if (!Invoke(permit, button)) return (false, $"I opened {pick.Title}, but couldn't press play.");
         // On the free plan an ad finishes first; the playlist's button only changes once its music starts.
         var started = WaitFor(() => Button(pause) is not null ? "music" : AdPlaying() ? "ad" : null, PressTimeout);
         return started == "ad" ? (true, $"{pick.Title} comes on after this ad.")
@@ -89,12 +89,12 @@ public static class Spotify
     private enum Pressed { Yes, Already, No }
 
     /// <summary>Presses a player button. With an opposite (Play and Pause), waits until Spotify shows it, so success is real.</summary>
-    private static Pressed PressPlayer(string name, string? opposite)
+    private static Pressed PressPlayer(Permit permit, string name, string? opposite)
     {
         var buttons = PlayerButtons() ?? [];
         if (buttons.FirstOrDefault(b => b.Name == name) is not { Element: not null } button)
             return opposite is not null && buttons.Any(b => b.Name == opposite) ? Pressed.Already : Pressed.No;
-        if (!button.Element.Current.IsEnabled || !Invoke(button.Element)) return Pressed.No;
+        if (!button.Element.Current.IsEnabled || !Invoke(permit, button.Element)) return Pressed.No;
         if (opposite is null) return Pressed.Yes;
         return WaitFor(() => PlayerButtons()?.Any(b => b.Name == opposite) == true ? "" : null, PressTimeout) is not null ? Pressed.Yes : Pressed.No;
     }
@@ -139,9 +139,10 @@ public static class Spotify
 
     private static List<Named>? LibraryRows() => ButtonsIn(ControlType.DataGrid, "Your Library");
 
-    private static bool Invoke(AutomationElement element)
+    private static bool Invoke(Permit permit, AutomationElement element)
     {
         if (!element.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern)) return false;
+        permit.StillWanted(); // until its window and its page were there, half a minute may have gone by
         ((InvokePattern)pattern).Invoke();
         return true;
     }

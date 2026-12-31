@@ -7,6 +7,7 @@ namespace VoiceDash.App;
 /// <summary>The features that live in classes of their own, what they can ask for besides the parts they get, and what's still done here.</summary>
 public sealed partial class CommandCenter
 {
+    private readonly WindowWork _windows;
     internal readonly Abilities _abilities; // the tests look at what there is
     private readonly Apps _apps;
     private readonly PcControls _pc;
@@ -17,19 +18,19 @@ public sealed partial class CommandCenter
     private (Abilities, Apps, PcControls, Websites, Jobs, Builds) MakeFeatures()
     {
         var host = new FeatureHost(this);
-        var windows = new WindowWork(_stop, _speaking);
-        var web = new Web(_desktop, _pages, windows, _stop, _speaking);
-        var apps = new Apps(host, _appList, _programs, _desktop, web.Open, windows, _questions, _speaking);
-        var pc = new PcControls(_services.Windows, _desktop, windows, _stop, _speaking);
-        var typing = new Typing(host, _desktop, windows, _stop, _questions, _speaking);
+        var web = new Web(_desktop, _pages, _services.Copied, _windows, _speaking);
+        var apps = new Apps(host, _appList, _programs, _desktop, (permit, site) => web.Open(permit, site, null), _windows, _questions, _speaking);
+        var pc = new PcControls(_services.Windows, _desktop, _windows, _stop, _speaking);
+        var typing = new Typing(_desktop, _windows, _questions, _speaking);
         typing.SecretFound += () => { _heardText = ""; Raise(nameof(StatusText)); };
         var websites = new Websites(host, _stop, _speaking, _questions, _features, _desktop);
         var jobs = new Jobs(host, _stop, _speaking, _questions, _features, _desktop);
         var builds = new Builds(host, _stop, _speaking, _questions, _history, _features, _services.Updates);
-        var abilities = new Abilities(host, _history, _speaking,
+        Task SearchAsync(Asker by, string words) => _windows.RunAsync(() => web.Search(Ruling.On(new(PolicyAction.OpenWebsite, by)).Permit, words));
+        var abilities = new Abilities(By, _history, _speaking,
         [
-            web, apps, pc, typing, websites, jobs, builds, new Folders(_desktop, _speaking), new CodeWindow(host, _features, _desktop, windows, _questions, _speaking),
-            new QuickAnswers(host, _settings, _services.Weather, words => web.Search(words), _tokens, _stop, _speaking), new Rest(this),
+            web, apps, pc, typing, websites, jobs, builds, new Folders(_desktop, _speaking), new CodeWindow(_features, _desktop, _windows, _questions, _speaking),
+            new QuickAnswers(host, _settings, _services.Weather, SearchAsync, _tokens, _stop, _speaking), new Rest(this),
         ]);
         return (abilities, apps, pc, websites, jobs, builds);
     }
@@ -39,7 +40,6 @@ public sealed partial class CommandCenter
         public DateTimeOffset Now => center.Now;
         public bool ClaudeReady => Rules.Claude && center.ClaudeConfigured;
         public bool ClaudeCodeAllowed => Rules.Claude && center.ViaClaudeCode;
-        public Asker By(CommandSource source) => CommandCenter.By(source);
         public void Handled(string by, params IEnumerable<string> sent) => center.Handled(by, sent);
         public void RunningChanged() => center.Raise(nameof(RunningNow));
         public ISkillTalk BeginClaude(bool longReply) => center.BeginClaude(longReply);
@@ -59,9 +59,9 @@ public sealed partial class CommandCenter
 
         public IReadOnlyList<string> Tools { get; } = ["timer", "reminder"];
 
-        public Task<ToolOutcome> RunAsync(ToolRequest request) => Task.FromResult(center.SetAlarm(request.Action));
+        public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) => Task.FromResult(center.SetAlarm(request.Action));
 
-        public Task<bool> RunAsync(VoiceCommand command, Phrase phrase) => center.RunAsync(command, phrase);
+        public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling) => center.RunAsync(command, phrase);
     }
 
     private async Task<bool> RunAsync(VoiceCommand command, Phrase phrase)
@@ -89,7 +89,7 @@ public sealed partial class CommandCenter
             case CommandKind.Confirm when _claudeAsked is { } at && Now - at < TimeSpan.FromMinutes(2): _stop.Unwaited(AskClaudeAsync(_parser.WithoutWakeWord(text))); break;
             case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
             case CommandKind.AskClaude: Ask(command.Text ?? text, text); break;
-            case CommandKind.AskPage: _stop.Unwaited(AskAboutPageAsync(command.Text ?? text, command.Browser, phrase.PageLoads)); break;
+            case CommandKind.AskPage: _stop.Unwaited(AskAboutPageAsync(command.Text ?? text, command.Browser)); break;
         }
         return true;
     }
