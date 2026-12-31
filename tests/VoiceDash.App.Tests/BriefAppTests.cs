@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -15,12 +16,12 @@ public class BriefAppTests
         try
         {
             // Before the clock moves: what is set after its time isn't missed.
-            await rig.Until(() => { rig.Center.ClockTick(); return rig.Center.SchedulesSet; }, "the schedules");
+            await rig.Until(() => { rig.Center.ClockTick(); return rig.Center._planner.Ready; }, "the schedules");
             await test(rig);
         }
         finally
         {
-            foreach (var folder in new[] { CommandCenter.SkillsFolder, Path.Combine(AppPaths.Folder, "memory") })
+            foreach (var folder in new[] { SkillList.Folder, Path.Combine(AppPaths.Folder, "memory") })
                 if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }, rig =>
@@ -93,7 +94,7 @@ public class BriefAppTests
 
     private static void Put(string tools)
     {
-        var folder = Directory.CreateDirectory(Path.Combine(CommandCenter.SkillsFolder, "night-check")).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(SkillList.Folder, "night-check")).FullName;
         File.WriteAllText(Path.Combine(folder, "SKILL.md"), $"---\nname: night-check\ndescription: A test.\ntriggers: [\"run my night check\"]\ntools: [{tools}]\nmodel: claude\nschedule: daily 15:00\n---\n1. Do it.\n");
     }
 

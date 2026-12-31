@@ -16,7 +16,7 @@ public class StructureTests
 {
     private const int MostLines = 500, MostMembers = 10;
 
-    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandCenter)] = 1970, [nameof(CommandParser)] = 900 };
+    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandCenter)] = 1260, [nameof(CommandParser)] = 900 };
     private static readonly Dictionary<string, int> LargeInterfaces = new() { [nameof(IDesktop)] = 23, [nameof(ISpeaker)] = 16, [nameof(IWindowsControls)] = 14 };
 
     private static readonly string[] KnownCircles =
@@ -38,7 +38,7 @@ public class StructureTests
     private static readonly string[] KnownMakers =
     [
         "App makes RegistryRunKey", "ClaudeAssistant makes ClaudeSkillTalk", "ClaudeCodeAssistant makes ClaudeSkillTalk",
-        "CommandCenter makes DatabaseKey", "CommandCenter makes FeatureHost", "CommandCenter makes LocalSkillTalk", "Policies makes RegistryPolicy",
+        "CommandCenter makes DatabaseKey", "CommandCenter makes FeatureHost", "Models makes LocalSkillTalk", "Policies makes RegistryPolicy",
         "Program makes RegistryRunKey", "RealDesktop makes BrowserPage", "RealDesktop makes DesktopKeyboard", "Speaker makes LocalSpeechEngine",
         "Speaker makes PiperVoice", "Speaker makes SpeechOutput", "Speaker makes WindowsVoices",
     ];

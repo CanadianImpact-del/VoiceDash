@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -48,7 +49,7 @@ public class EmergencyStopTests
             Rig.Run(async rig =>
             {
                 try { over = await StopAfterAsync(rig, steps, phrase, last, before); }
-                finally { _go.Set(); if (Directory.Exists(CommandCenter.SkillsFolder)) Directory.Delete(CommandCenter.SkillsFolder, recursive: true); }
+                finally { _go.Set(); if (Directory.Exists(SkillList.Folder)) Directory.Delete(SkillList.Folder, recursive: true); }
             }, rig =>
             {
                 _ours.Value = true;
@@ -221,8 +222,8 @@ public class EmergencyStopTests
     public void A_skill_that_runs_by_itself() => Rig.Run(async rig =>
     {
         rig.Windows.Charge = new(50, PluggedIn: true, null); // on battery none does
-        await rig.Center.RefreshSkillsAsync();
-        var run = rig.Center.RunSkillAsync(rig.Center.SkillRows.Single(r => r.Skill.Name == "standup").Skill, "", CommandSource.Skill, planned: true);
+        await rig.Center.Skills.RefreshAsync();
+        var run = rig.Center.RunSkillAsync(rig.Center.Skills.Rows.Single(r => r.Skill.Name == "standup").Skill, "", CommandSource.Skill, planned: true);
         await rig.Until(() => rig.Code.SkillHeard.Count == 1, "asking Claude"); // who doesn't answer
         rig.Center.EmergencyStop();
         Assert.False(await run);

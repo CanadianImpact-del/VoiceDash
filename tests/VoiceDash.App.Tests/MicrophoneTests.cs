@@ -1,6 +1,7 @@
 using System.IO;
 using NAudio;
 using NAudio.Wave;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -304,7 +305,7 @@ public class LostMicrophoneTests
             Assert.Contains((MicState.Speaking, false), shown);
             Assert.Empty(rig.Code.SkillReplies);
         }
-        finally { if (Directory.Exists(CommandCenter.SkillsFolder)) Directory.Delete(CommandCenter.SkillsFolder, recursive: true); }
+        finally { if (Directory.Exists(SkillList.Folder)) Directory.Delete(SkillList.Folder, recursive: true); }
     }, rig =>
     {
         rig.Speaker.Lifelike = true;

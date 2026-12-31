@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using VoiceDash.App.Services;
+using VoiceDash.App.Features;
 using VoiceDash.Core;
 
 namespace VoiceDash.App;
@@ -13,7 +13,7 @@ public partial class SkillsPage : UserControl
     public SkillsPage()
     {
         InitializeComponent();
-        IsVisibleChanged += (_, _) => { if (IsVisible) _ = Center?.RefreshSkillsAsync(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) _ = Center?.Skills.RefreshAsync(); };
     }
 
     private CommandCenter? Center => DataContext as CommandCenter;
@@ -23,5 +23,5 @@ public partial class SkillsPage : UserControl
         if ((sender as FrameworkElement)?.DataContext is SkillRow row) _ = Center?.RunSkillAsync(row.Skill, "", CommandSource.Typed);
     }
 
-    private void Folder_Click(object sender, RoutedEventArgs e) => Center?.Opener.Folder(CommandCenter.SkillsFolder);
+    private void Folder_Click(object sender, RoutedEventArgs e) => Center?.Opener.Folder(SkillList.Folder);
 }

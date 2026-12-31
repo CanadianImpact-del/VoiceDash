@@ -1,4 +1,5 @@
 using System.IO;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -14,7 +15,7 @@ public class StarterSkillAppTests
         try { await test(rig); }
         finally
         {
-            foreach (var folder in new[] { CommandCenter.SkillsFolder, Path.Combine(AppPaths.Folder, "memory") })
+            foreach (var folder in new[] { SkillList.Folder, Path.Combine(AppPaths.Folder, "memory") })
                 if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }, prepare);

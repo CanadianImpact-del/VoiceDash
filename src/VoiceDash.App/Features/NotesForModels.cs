@@ -16,6 +16,9 @@ internal sealed class NotesForModels(Notebook notebook, ILocalServer local, Loca
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Memory", ex); return []; }
     }
 
+    /// <summary>The same, unless the notes have to stay on this PC.</summary>
+    public async Task<IReadOnlyList<MemoryNote>> ForClaudeAsync(string question) => notebook.KeepHere ? [] : await ForAsync(question);
+
     public void ShowUsed(IReadOnlyList<MemoryNote> notes, string how) =>
         speaking.Show($"{how}: {string.Join("; ", notes.Select(n => $"“{n.Text}” ({n.At.ToLocalTime():d MMM})"))}");
 

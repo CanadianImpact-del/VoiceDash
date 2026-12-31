@@ -39,10 +39,10 @@
                         <Button DockPanel.Dock="Right" Content="Read it" FontSize="12" MinHeight="26" Padding="8,0" Margin="0,0,6,0" Click="Read_Click"/>
                         <TextBlock Text="Today's brief" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding NextUp, Mode=OneWay}" Style="{StaticResource Small}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Brief.NextUp, Mode=OneWay}" Style="{StaticResource Small}"/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <ItemsControl ItemsSource="{Binding TodaysBrief.Sections, Mode=OneWay}" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Brief.Today.Sections, Mode=OneWay}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="0,0,6,4">
@@ -64,7 +64,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <ItemsControl ItemsSource="{Binding TodaysBrief.NotChecked, Mode=OneWay}" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Brief.Today.NotChecked, Mode=OneWay}" Focusable="False">
                                 <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
@@ -99,7 +99,7 @@
                         <TextBlock Text="Skills" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
                     </DockPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding SkillRows}" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Skills.Rows}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,0,6,4">

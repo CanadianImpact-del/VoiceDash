@@ -5,7 +5,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Work on my sales spreadsheet": Claude Code does it on a copy, and VoiceDash says when it's done.</summary>
-internal sealed class Jobs(IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : IFeature
+internal sealed class Jobs(Models models, IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : IFeature
 {
     private CancellationTokenSource? _watching;
 
@@ -18,7 +18,7 @@ internal sealed class Jobs(IFeatureHost host, LastRequest lastRequest, StopSwitc
     private async Task<bool> StartAsync(Ruling ruling, string wish, bool offered = false)
     {
         if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
-        if (!host.ClaudeCodeAllowed) { speaking.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
+        if (!models.ClaudeCodeAllowed) { speaking.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
         if (features.Window() is not null) { speaking.Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
 
         var pressed = stop.Token;

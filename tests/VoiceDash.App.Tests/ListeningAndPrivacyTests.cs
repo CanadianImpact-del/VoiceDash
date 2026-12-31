@@ -139,8 +139,8 @@ public class ListeningAndPrivacyTests
     public void A_skill_that_runs_by_itself_belongs_to_no_phrase() => Rig.Run(async rig =>
     {
         rig.Windows.Charge = new(50, PluggedIn: true, null); // on battery none does
-        await rig.Center.RefreshSkillsAsync();
-        var standup = rig.Center.SkillRows.Single(r => r.Skill.Name == "standup").Skill;
+        await rig.Center.Skills.RefreshAsync();
+        var standup = rig.Center.Skills.Rows.Single(r => r.Skill.Name == "standup").Skill;
         int runs = 0;
         foreach (var planned in new[] { true, false, true }) // the first one before anything was said
         {

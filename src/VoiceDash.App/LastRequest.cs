@@ -13,6 +13,20 @@ internal sealed class LastRequest(History history)
 
     public string Text { get; private set; } = "";
 
+    /// <summary>The words of the last question for a model, for a feature it offers to build.</summary>
+    public string? Asked { get; set; }
+
+    /// <summary>The phrase that's being handled went on to a model.</summary>
+    public bool PassedOn { get; set; }
+
+    /// <summary>It goes on to a model, and whoever sees to that calls <see cref="Route"/> when it's over.</summary>
+    /// <returns>Its number in the history, since others may come before that.</returns>
+    public long? PassOn()
+    {
+        PassedOn = true;
+        return history.Current;
+    }
+
     /// <param name="phrase">Its number in the history. Left out, it's the one that's being handled.</param>
     public void Route(string route, TimeSpan took, string outcome, long? phrase = null)
     {

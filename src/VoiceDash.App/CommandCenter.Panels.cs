@@ -28,26 +28,15 @@ internal sealed partial class CommandCenter
 
     /// <summary>What VoiceDash works on now, and with which model.</summary>
     public string RunningNow =>
-        _skillRun is { } run ? $"Running: {run.Skill.SpokenName}{(run.Model is { } m ? $", with {m}" : "")}"
-        : _preparing ? "Running: morning brief, without a model"
+        _skillRuns.Current is { } run ? $"Running: {run.Skill.SpokenName}{(run.Model is { } m ? $", with {m}" : "")}"
+        : Brief.Preparing ? "Running: morning brief, without a model"
         : _websites.Making ? "Making a website, with Claude"
         : State == MicState.Thinking ? _thinking.Local ? "Asking the local model" : _thinking.Busy ? "Asking Claude" : "Working"
         : "Nothing is running";
 
+    /// <summary>For the Skills page and the panel.</summary>
+    public Task<bool> RunSkillAsync(Skill skill, string words, CommandSource source, bool planned = false) => _skillStarter.RunAsync(skill, words, source, planned);
+
     /// <summary>Which model handled the last request, and what left the PC for it.</summary>
     public string LastHandled => _lastRequest.Text;
-
-    private void SkillHandled(SkillRun run, SkillResult result) =>
-        _lastRequest.Handled($"{run.Skill.SpokenName}{(run.Model is { } m ? $", with {m}" : "")}{(result.Outcome == SkillOutcome.Done ? "" : ", not finished")}",
-            [.. run.Asked.SelectMany(LastRequest.SentBy), .. run.WentToClaude ? ["what it found, to Claude"] : Array.Empty<string>()]);
-
-    private void BriefHandled(Brief brief)
-    {
-        var sent = new List<string>();
-        if (KeyStore.Calendar.Load() is { Length: > 0 } && WhoAsks.May(PolicyAction.ReadCalendar, _who.ByItself)) sent.Add(ToolRegistry.ToCalendar);
-        if (!string.IsNullOrWhiteSpace(_settings.HomeCity) && WhoAsks.May(PolicyAction.ReadWeather, _who.ByItself)) sent.Add(ToolRegistry.ToWeather);
-        if (_settings.BriefNews && WhoAsks.May(PolicyAction.ReadNews, _who.ByItself)) sent.Add("a request for the headlines, to CBC");
-        if (_settings.ProjectFolders.Count > 0 && WhoAsks.May(PolicyAction.ReadGitHub, _who.ByItself) && !brief.NotChecked.Contains(GitHubSource.Missing)) sent.Add(ToolRegistry.ToGitHub);
-        _lastRequest.Handled("morning brief, without a model", sent);
-    }
 }

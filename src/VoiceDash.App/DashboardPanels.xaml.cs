@@ -12,7 +12,7 @@ public partial class DashboardPanels : UserControl
     public DashboardPanels()
     {
         InitializeComponent();
-        IsVisibleChanged += (_, _) => { if (IsVisible && Center is { } center) { _ = center.RefreshSkillsAsync(); _ = center.Notebook.RefreshAsync(About.Text); } };
+        IsVisibleChanged += (_, _) => { if (IsVisible && Center is { } center) { _ = center.Skills.RefreshAsync(); _ = center.Notebook.RefreshAsync(About.Text); } };
     }
 
     private CommandCenter? Center => DataContext as CommandCenter;

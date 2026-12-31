@@ -4,7 +4,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Do you support X?", having Claude Code build it, and updating to another version.</summary>
-internal sealed class Builds(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
+internal sealed class Builds(IFeatureHost host, Models models, ClaudeTalk claude, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
     : IFeature
 {
     /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
@@ -22,10 +22,10 @@ internal sealed class Builds(IFeatureHost host, StopSwitch stop, Speaking speaki
     private async Task CheckAsync(Ruling ruling, string feature, string? howToSay, string spoken)
     {
         if (howToSay is not null) { speaking.Reply($"Yes, I can do that. Just say “Dwayne, {howToSay}”."); return; }
-        if (!host.ClaudeReady) { Offer(Ruling.On(new(PolicyAction.StartFeatureBuild, ruling.By)), feature, spoken, alreadyAsked: false); return; }
-        await host.AskClaudeAsync(
+        if (!models.ClaudeReady) { Offer(Ruling.On(new(PolicyAction.StartFeatureBuild, ruling.By)), feature, spoken, alreadyAsked: false); return; }
+        await claude.AskAsync(
             $"Can VoiceDash already do this: “{feature}”? If it can, say yes and exactly what to say. " +
-            "If it can't, say so in one short sentence and add the feature tag for it.", spoken);
+            "If it can't, say so in one short sentence and add the feature tag for it.", said: spoken);
     }
 
     /// <summary>Asks "send it to Claude Code?"; yes opens Claude Code in plan mode on VoiceDash's source.</summary>

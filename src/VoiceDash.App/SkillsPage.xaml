@@ -10,7 +10,7 @@
                    Text="A skill is a routine that a model carries out with only the tools it lists. Say “make a skill for…” and what it should do, or write a SKILL.md yourself."/>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <ItemsControl ItemsSource="{Binding SkillRows}">
+                <ItemsControl ItemsSource="{Binding Skills.Rows}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,8,10">
@@ -35,7 +35,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <ItemsControl ItemsSource="{Binding SkillProblems}">
+                <ItemsControl ItemsSource="{Binding Skills.Problems}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock TextWrapping="Wrap" Margin="0,0,8,6" Foreground="{StaticResource WarningBrush}"><Run Text="{Binding Skill, Mode=OneWay}"/>: <Run Text="{Binding Message, Mode=OneWay}"/></TextBlock>

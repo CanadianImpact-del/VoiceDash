@@ -5,11 +5,13 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Make a website about ...": Claude writes one page, VoiceDash saves it in a new folder and opens it. "Plan a website": Claude Code designs one.</summary>
-internal sealed class Websites(IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : IFeature
+internal sealed class Websites(Models models, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : IFeature
 {
     private CancellationTokenSource? _making;
 
     public bool Making => _making is not null;
+    /// <summary>One is being made, or none any more.</summary>
+    public event Action? Changed;
 
     public IReadOnlyList<Ability> Abilities =>
     [
@@ -23,7 +25,7 @@ internal sealed class Websites(IFeatureHost host, LastRequest lastRequest, StopS
         if (_making is not null) { speaking.Reply("I'm still making the last website. Say “stop” if you don't want it any more."); return false; }
         if (wish is null) { speaking.Reply("What should it be about? Say it in one go, like “make a website about my bakery”."); return true; }
         if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
-        if (!host.ClaudeReady) { speaking.Reply("I need Claude to make a website, and it isn't set up."); return false; }
+        if (!models.ClaudeReady) { speaking.Reply("I need Claude to make a website, and it isn't set up."); return false; }
         speaking.Reply("Okay, I'm making it. That can take a few minutes, and I'll open it when it's done.");
         lastRequest.Handled("a website, with Claude", "what you asked for, to Claude");
         _ = MakeAsync(permit, wish);
@@ -34,7 +36,7 @@ internal sealed class Websites(IFeatureHost host, LastRequest lastRequest, StopS
     private async Task<bool> PlanAsync(Ruling ruling, string wish, string? about)
     {
         if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
-        if (!host.ClaudeCodeAllowed) { speaking.Reply("Planning a website needs Claude Code, and that's turned off."); return false; }
+        if (!models.ClaudeCodeAllowed) { speaking.Reply("Planning a website needs Claude Code, and that's turned off."); return false; }
         if (features.Window() is not null) { speaking.Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
         if (await questions.ApproveAsync(PolicyAction.PlanWebsite,
             $"Start planning a website?\n\nYou said: “{wish}”\n\nThis makes a new folder {OwnersFolders.Websites.Place}, " +
@@ -78,11 +80,11 @@ internal sealed class Websites(IFeatureHost host, LastRequest lastRequest, StopS
     private async Task MakeAsync(Permit permit, string wish)
     {
         using var ending = _making = new CancellationTokenSource();
-        host.RunningChanged();
+        Changed?.Invoke();
         try
         {
             Website page;
-            using (var claude = host.BeginClaude(longReply: true))
+            using (var claude = models.BeginClaude(longReply: true))
             {
                 var lines = new List<SkillLine> { new(false, "The owner's wish: " + System.Text.Json.JsonSerializer.Serialize(wish)) };
                 for (int attempt = 0; ; attempt++)
@@ -107,7 +109,7 @@ internal sealed class Websites(IFeatureHost host, LastRequest lastRequest, StopS
         finally
         {
             _making = null;
-            host.RunningChanged();
+            Changed?.Invoke();
         }
     }
 

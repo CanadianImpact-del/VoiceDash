@@ -64,7 +64,7 @@ internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IFeatureHos
         if (found.Notes.Count == 0 && found.Files.Count == 0)
         {
             // "What do you know about black holes" isn't about memory.
-            if (orAsk) host.Ask(understanding.WithoutName(text), text);
+            if (orAsk) host.Ask(text);
             else speaking.Reply($"I have no notes about {about}.");
             return;
         }

@@ -61,7 +61,7 @@ public class RecordedTests
     }
 
     /// <summary>Of what a conversation, or another test, leaves behind.</summary>
-    private static void ClearFolders() { foreach (var folder in new[] { CommandCenter.SkillsFolder, OwnersFolders.Websites.Path }) if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+    private static void ClearFolders() { foreach (var folder in new[] { SkillList.Folder, OwnersFolders.Websites.Path }) if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
 
     private static void Prepare(Rig rig, IEnumerable<string> before)
     {
@@ -172,7 +172,7 @@ public class RecordedTests
             case "the local model is ready": rig.Local.Ready = bool.Parse(value); break;
 
             case "a skill": // its name, what starts it, the tools it may use, and maybe when it runs by itself
-                File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(CommandCenter.SkillsFolder, parts[0])).FullName, "SKILL.md"),
+                File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(SkillList.Folder, parts[0])).FullName, "SKILL.md"),
                     $"---\nname: {parts[0]}\ndescription: A test.\ntriggers: [\"{parts[1]}\"]\ntools: [{parts[2]}]\n{(parts.Length > 3 ? $"schedule: {parts[3]}\n" : "")}---\n1. Do it.\n");
                 break;
             case "the organization approves": // which list, and what's on it

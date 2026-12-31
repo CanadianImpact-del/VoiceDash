@@ -6,8 +6,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Tidy my notes": a model sorts them. Code copies their words into the topics, and nothing changes before a click.</summary>
-/// <param name="beginLocal">A conversation of its own with the model on this PC.</param>
-internal sealed class TidyNotes(Notebook notebook, ILocalServer local, Func<ISkillTalk> beginLocal, IFeatureHost host, Thinking thinking, StopSwitch stop, Questions questions, Speaking speaking)
+internal sealed class TidyNotes(Notebook notebook, Models models, Thinking thinking, StopSwitch stop, Questions questions, Speaking speaking)
 {
     private static readonly JsonObject Schema = (JsonObject)JsonNode.Parse("""
         {"type":"object","properties":{"topics":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"title":{"type":"string","maxLength":40},"notes":{"type":"array","maxItems":80,"items":{"type":"integer"}}},
@@ -16,10 +15,8 @@ internal sealed class TidyNotes(Notebook notebook, ILocalServer local, Func<ISki
 
     public async Task<bool> RunAsync()
     {
-        bool mayLocal = local.Enabled && Policies.Current.LocalModel;
-        if (mayLocal && !local.Ready) local.BeginLoading();
-        bool useLocal = mayLocal && local.Ready, claude = host.ClaudeReady && !notebook.KeepHere;
-        if (!useLocal && !claude) { speaking.Reply(mayLocal ? "The local model is still loading. Try again in a moment." : notebook.KeepHere ? "Your notes stay on this PC, so tidying them needs the local model." : "Tidying notes needs Claude or the local model, and neither is set up."); return false; }
+        bool useLocal = models.LocalReady(), claude = models.ClaudeReady && !notebook.KeepHere;
+        if (!useLocal && !claude) { speaking.Reply(models.LocalAllowed ? "The local model is still loading. Try again in a moment." : notebook.KeepHere ? "Your notes stay on this PC, so tidying them needs the local model." : "Tidying notes needs Claude or the local model, and neither is set up."); return false; }
         var (folder, pressed) = (notebook.Folder, stop.Token);
         var (notes, sorted, topics) = await stop.UnlessPressed(Task.Run(() =>
         {
@@ -37,7 +34,7 @@ internal sealed class TidyNotes(Notebook notebook, ILocalServer local, Func<ISki
         IReadOnlyList<WikiChange> changes;
         try
         {
-            using ISkillTalk talk = useLocal ? beginLocal() : host.BeginClaude(longReply: false);
+            using ISkillTalk talk = useLocal ? models.BeginLocal() : models.BeginClaude();
             var reply = await talk.NextAsync(WikiTidy.SystemPrompt, [new SkillLine(false, WikiTidy.Question(notes, sorted, topics))], (JsonObject)Schema.DeepClone(), job.Token);
             changes = await Task.Run(() => WikiTidy.Plan(folder, WikiTidy.Read(reply, notes, sorted, topics)));
             job.Token.ThrowIfCancellationRequested();

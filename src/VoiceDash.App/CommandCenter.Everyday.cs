@@ -101,8 +101,7 @@ internal sealed partial class CommandCenter
     private async Task StartClockAsync()
     {
         await Timers.LoadAsync();
-        await _schedules.LoadAsync();
-        _schedulesLoaded = true;
+        await _planner.LoadAsync();
         ClockTick();
         _clockTimer.Start();
     }
@@ -110,8 +109,12 @@ internal sealed partial class CommandCenter
     internal void ClockTick()
     {
         Timers.Tick();
-        ScheduleTick();
+        _planner.Tick();
     }
+
+    /// <summary>Nothing is being said, asked, answered or carried out.</summary>
+    private bool Idle => _skillRuns.Current is null && !_thinking.Busy && !_questions.Pending && !InWindow && !_pushToTalk && !FollowUpOpen
+        && !_speaker.IsSpeaking && _listener?.InSpeech != true && State is not (MicState.Thinking or MicState.Heard or MicState.Speaking);
 
     // ---------- a microphone that's turned down ----------
 
