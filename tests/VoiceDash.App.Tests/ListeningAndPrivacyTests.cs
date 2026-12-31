@@ -261,6 +261,18 @@ public class ListeningAndPrivacyTests
     });
 
     [Fact]
+    public void Words_for_a_password_box_are_gone_before_the_answer() => Rig.Run(async rig =>
+    {
+        (rig.Desktop.Front, rig.Desktop.Box) = (new WindowInfo(1, "keepass", "Window", "Sign in"), new FieldInfo(FieldKind.Password));
+        string status = "", onScreen = "";
+        rig.Center.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(rig.Center.StatusText)) status = rig.Center.StatusText; }; // as the window does it
+        rig.Speaker.Said.Added += _ => onScreen = status + string.Concat(rig.Texts);
+        await rig.Say("Dwayne, type hunter22");
+        await rig.Until(() => onScreen.Length > 0, "the answer");
+        Assert.DoesNotContain("hunter22", onScreen);
+    });
+
+    [Fact]
     public void VoiceDashs_own_key_never_leaves() => Rig.Run(async rig =>
     {
         KeyStore.Save("odd-looking-own-key");

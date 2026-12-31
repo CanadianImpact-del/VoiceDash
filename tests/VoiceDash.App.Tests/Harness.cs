@@ -212,6 +212,8 @@ internal sealed class FakeClaude : IClaude
     public List<ActionTag> Actions { get; } = [];
     public Exception? Fault;
     public TaskCompletionSource? Hold;
+    /// <summary>What it wants done comes from a thread that knows nothing of the phrase.</summary>
+    public bool FromElsewhere;
     public Notes<(string Question, bool OneOff)> Asked { get; } = [];
     public Notes<ToolOutcome> Outcomes { get; } = [];
     public void Configure(string? apiKey) => Key = apiKey;
@@ -227,11 +229,12 @@ internal sealed class FakeClaude : IClaude
         await Task.Run(() => { }); // a line of its answer comes from another thread
         if (Hold is not null) await Hold.Task.WaitAsync(ct);
         if (Fault is not null) throw Fault;
-        foreach (var action in Actions) Outcomes.Add(await runTool(action));
+        foreach (var action in Actions) Outcomes.Add(await (FromElsewhere ? Elsewhere(() => runTool(action)) : runTool(action)));
         onText(Reply);
         onSentence(Reply);
         onTokens?.Invoke(10);
     }
+    private static Task<T> Elsewhere<T>(Func<Task<T>> call) { using (ExecutionContext.SuppressFlow()) return Task.Run(call); }
 }
 
 internal sealed class FakeLocal : ILocalServer
@@ -275,7 +278,8 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
     public Action NewWindow = () => { }; // what goes on until the window of a new app is there
     public Action Typing = () => { };    // and while words are being typed
 
-    private (bool Ok, string Message) Do(string what) { if (Fault is not null) throw Fault; Did.Add(what); return Result; }
+    public Action<string> Doing = _ => { };
+    private (bool Ok, string Message) Do(string what) { Doing(what); if (Fault is not null) throw Fault; Did.Add(what); return Result; }
     private static string In(string? browser) => browser is null ? "" : " in " + browser;
     private static string With(string? more) => more is null ? "" : ", " + more;
     private Desktop.AppWindow Window => new((IntPtr)Front.Handle, Front.Title, Front.Process, "");
@@ -293,7 +297,7 @@ internal sealed class FakeDesktop : IDesktop, IKeyboardTarget, IPageTarget
     public void Press(WindowInfo window, string key) => Do("press " + key);
 
     public Desktop.AppWindow? Top() => Window;
-    public Desktop.AppWindow? Find(string spoken) => Front.Title.Contains(spoken, StringComparison.OrdinalIgnoreCase) ? Window : null;
+    public Desktop.AppWindow? Find(string spoken) => spoken.Length > 0 && Front.Title.Contains(spoken, StringComparison.OrdinalIgnoreCase) ? Window : null;
     public WindowInfo? Inspect(IntPtr window) => Front;
     public void WaitForNewTop(IntPtr before, TimeSpan timeout) => NewWindow();
     public (bool Ok, string Message) BringToFront(Desktop.AppWindow window) => Do("front " + window.Process);
@@ -323,7 +327,8 @@ internal sealed class FakePrograms : IPrograms
     public AppEntry? Installed;
     public void Preload() { }
     public AppEntry? FindInstalled(string spoken) => Installed is { } app && app.Name.Equals(spoken, StringComparison.OrdinalIgnoreCase) ? app : null;
-    public bool CanTellIfRunning(AppEntry app) => true;
+    public bool CanTell = true;
+    public bool CanTellIfRunning(AppEntry app) => CanTell;
     public bool IsRunning(AppEntry app) => Running.Contains(app.Name);
     public void Launch(AppEntry app) { if (Fault is not null) throw Fault; Did.Add("launch " + app.Name); }
     public CloseOutcome Closing = CloseOutcome.Closed;

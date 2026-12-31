@@ -861,6 +861,14 @@ claude fullscreen
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude fullscreen Allow ok; Claude: answered (LocalOff)
+claude fullscreen blender
+    on screen: You: hey claude, do it
+    asks Claude: do it
+    tells Claude that it failed: I don't see blender open.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude fullscreen Allow failed; Claude: answered (LocalOff)
 claude exit_fullscreen untitled
     on screen: You: hey claude, do it
     asks Claude: do it
@@ -1208,3 +1216,22 @@ types it's too noisy in here
     does: spotify pause
     answers: Done.
     history: Typed command; LocalModel spotify Allow ok; local: spotify
+
+# The local model offers to have something built
+given the local model = {"kind":"tool","name":"offer_feature","args":{"target":"water the plants"}}
+types my garden is so dry
+    on screen: You: my garden is so dry
+    asks the local model: my garden is so dry
+    on screen: I can't water the plants yet. Open Claude Code to build this: “water the plants”?  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    Last request: the local model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; LocalModel offer_feature AskPhysically ok; local: offer_feature
+waits 1
+clicks Approve
+    the card says: Approved
+    does: build water the plants
+    answers: Opening Claude Code.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: StartFeatureBuild by click: Approved; FeatureBuild ok

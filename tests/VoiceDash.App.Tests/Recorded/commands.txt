@@ -129,6 +129,22 @@ types search this site for tomatoes
     Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
     history: Typed command; parser: SiteSearch
 
+# Already on that site, at another of its addresses
+given page = https://m.youtube.com/watch?v=1 | Boats
+types search youtube for cats
+    on screen: You: search youtube for cats
+    does: navigate https://www.youtube.com/results?search_query=cats
+    answers: Searching youtube.com for cats.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+given page = https://notyoutube.com/ | Something else
+types search youtube for cats
+    on screen: You: search youtube for cats
+    does: open https://www.youtube.com/results?search_query=cats
+    answers: Searching youtube.com for cats.
+    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    history: Typed command; parser: SiteSearch
+
 # Tabs and the page
 given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
 types new tab
@@ -836,6 +852,59 @@ types open my downloads folder
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: OpenFolder
 
+# A tab, or an app with that name
+given window = notepad | The next steps of the previous plan 2 | Text
+given the browser says no = I don't see a browser window open.
+types next tab
+    on screen: You: next tab
+    does: tab next
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types previous tab
+    on screen: You: previous tab
+    does: tab previous
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types go to tab 2
+    on screen: You: go to tab 2
+    does: tab 2
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types switch to the plan
+    on screen: You: switch to the plan
+    does: tab plan
+    does: front notepad
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+types switch to the plan in edge
+    on screen: You: switch to the plan in edge
+    does: tab plan in Edge
+    answers: I don't see a browser window open.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: SwitchTab
+
+# Closing an app when nobody can tell whether it runs
+given which apps run = nobody knows
+types close notepad
+    on screen: You: close notepad
+    on screen: Close Notepad? Say “yes” or “no”, or click below.  [Yes] [No]
+    aloud: Close Notepad? Say yes or no.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: Close
+types yes
+    on screen: You: yes
+    the card says: Yes
+    Last request: a command, without a model. Nothing left this PC.
+    does: close Notepad
+    answers: Closing Notepad.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: Typed command; CloseApp by yes or no: Yes; parser: Confirm
+
 # The last page isn't a website
 given page = chrome://settings/letters | Settings
 types search this site for tomatoes
@@ -1182,3 +1251,53 @@ types volume down
     answers: Volume at 40 percent.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Volume
+
+# A player that doesn't do it
+given player = VLC
+types pause the video
+    on screen: You: pause the video
+    does: media pause
+    answers: That player didn't do it.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Media
+types next song
+    on screen: You: next song
+    does: spotify next
+    answers: Done.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Spotify
+
+# Can it do that
+types do you support playing my latest playlist
+    on screen: You: do you support playing my latest playlist
+    answers: Yes, I can do that. Just say “Dwayne, play my latest playlist”.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: FeatureCheck
+types do you support watering the plants
+    on screen: You: do you support watering the plants
+    asks Claude: Can VoiceDash already do this: “watering the plants”? If it can, say yes and exactly what to say. If it can't, say so in one short sentence and add the feature tag for it.
+    Last request: a command, without a model. Nothing left this PC.
+    aloud: Sure.
+    on screen: Claude: Sure.
+    history: Typed command; parser: FeatureCheck
+
+# What Claude would do, with Claude turned off
+given ClaudeEnabled = false
+types make a website about my bakery
+    on screen: You: make a website about my bakery
+    answers: I need Claude to make a website, and it isn't set up.
+    history: Typed command; parser: MakeWebsite (stopped)
+types do you support watering the plants
+    on screen: You: do you support watering the plants
+    on screen: I can't watering the plants yet. Open Claude Code to build this: “watering the plants”?  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    Last request: a command, without a model. Nothing left this PC.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command; parser: FeatureCheck
+waits 1
+clicks Cancel
+    the card says: Cancelled
+    answers: Okay, I won't.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: StartFeatureBuild by click: Cancelled

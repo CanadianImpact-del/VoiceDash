@@ -50,8 +50,9 @@ public class NothingHangsTests
         await rig.Type(phrase);
         await rig.Until(() => _asked.IsSet, "asking the site");
         rig.Center.EmergencyStop();
+        await TheEnd(rig); // although the site hasn't answered
         _answer.Set();
-        await TheEnd(rig);
+        await rig.Idle();
         Assert.Empty(rig.Actions);
         Assert.StartsWith("Stopped.", rig.Last);
     }, pages: SlowSite);
@@ -63,8 +64,9 @@ public class NothingHangsTests
         rig.Center.HandleTyped("summarize this page");
         await rig.Until(() => _asked.IsSet, "asking the site");
         rig.Center.EmergencyStop();
-        _answer.Set();
         await TheEnd(rig);
+        _answer.Set();
+        await rig.Idle();
         Assert.Equal("Last request: no model. Left this PC: at most a request for the page, to its website.", rig.Center.LastHandled);
         Assert.Empty(rig.Code.Asked);
         Assert.StartsWith("Stopped.", rig.Last);

@@ -128,6 +128,7 @@ public class RecordedTests
         switch (name)
         {
             case "running": rig.Programs.Running.Add(value); break;
+            case "which apps run": rig.Programs.CanTell = value != "nobody knows"; break;
             case "installed": rig.Programs.Installed = new AppEntry(value, value + ".exe"); break;
             case "programs fail": rig.Programs.Fault = bool.Parse(value) ? new Win32Exception(2) : null; break;
             case "programs refuse": rig.Programs.Fault = new InputRefusedException(value); break;

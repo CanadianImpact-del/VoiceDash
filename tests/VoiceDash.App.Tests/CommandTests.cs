@@ -159,6 +159,22 @@ public class CommandTests
         Assert.Contains(rig.Texts, t => t == "(hidden)");
     });
 
+    /// <summary>Two at once would get in each other's way: each needs the keyboard, or its window in front.</summary>
+    [Fact]
+    public void One_thing_at_a_time_in_the_windows() => Rig.Run(async rig =>
+    {
+        using ManualResetEventSlim scrolling = new(), go = new();
+        rig.Desktop.Doing = what => { if (what == "scroll down") { scrolling.Set(); go.Wait(TimeSpan.FromSeconds(30)); } };
+        rig.Center.HandleTyped("scroll down");
+        await rig.Until(() => scrolling.IsSet, "scrolling");
+        rig.Center.HandleTyped("next tab");
+        await rig.Idle();
+        Assert.Empty(rig.Actions);
+        go.Set();
+        await rig.Until(() => rig.Actions.Count() == 2, "both");
+        Assert.Equal(["scroll down", "tab next"], rig.Actions);
+    });
+
     [Fact]
     public void Building_and_updating_need_a_click() => Rig.Run(async rig =>
     {
