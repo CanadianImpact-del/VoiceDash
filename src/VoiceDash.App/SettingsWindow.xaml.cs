@@ -21,7 +21,7 @@ public partial class SettingsWindow : Window
         _autoStart = autoStart;
 
         WakeWord.Text = settings.WakeWord;
-        FollowUpEnabled.IsChecked = _followUpShown = center.FollowUpOn;
+        FollowUpEnabled.IsChecked = _followUpShown = center.FollowUp.On;
         FollowUpEnabled.IsEnabled = Policies.Current.MayWakeWord;
         FollowUpSeconds.Text = settings.FollowUpSeconds.ToString();
         SpeakReplies.IsChecked = settings.SpeakReplies;

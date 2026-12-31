@@ -123,9 +123,9 @@ public class DashboardTests
                 Assert.Equal((button, resume, resume), (System.Windows.Automation.AutomationProperties.GetName(window.MuteButton), window.ResumeButton.IsVisible, window.MicIcon.Opacity < 1));
             }
             await Shows("Mute microphone", resume: false);
-            rig.Center.ToggleMute();
+            rig.Center.Listening.ToggleMute();
             await Shows("Unmute microphone", resume: true);
-            rig.Center.PushToTalk();
+            rig.Center.Listening.PushToTalk();
             await Shows("Mute microphone", resume: false);
             rig.Center.EmergencyStop();
             await Shows("Unmute microphone", resume: true);

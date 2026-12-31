@@ -16,7 +16,7 @@ public class StructureTests
 {
     private const int MostLines = 500, MostMembers = 10;
 
-    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandCenter)] = 840, [nameof(CommandParser)] = 900 };
+    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandParser)] = 900 };
     private static readonly Dictionary<string, int> LargeInterfaces = new() { [nameof(IDesktop)] = 23, [nameof(ISpeaker)] = 16, [nameof(IWindowsControls)] = 14 };
 
     private static readonly string[] KnownCircles =

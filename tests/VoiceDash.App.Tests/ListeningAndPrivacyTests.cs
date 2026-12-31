@@ -12,10 +12,10 @@ public class ListeningAndPrivacyTests
     public void The_microphone_starts_only_after_the_notice() => Rig.Run(async rig =>
     {
         int asked = 0;
-        rig.Center.NoticeRequested += () => asked++;
+        rig.Center.Listening.NoticeRequested += () => asked++;
         Assert.False(rig.Mic.Started);
-        rig.Center.PushToTalk();
-        rig.Center.ToggleMute();
+        rig.Center.Listening.PushToTalk();
+        rig.Center.Listening.ToggleMute();
         await rig.Say("Dwayne, what time is it");
         Assert.Equal(2, asked);
         Assert.False(rig.Mic.Started || rig.Center.Listening.MicLive);
@@ -23,7 +23,7 @@ public class ListeningAndPrivacyTests
         await rig.Type("what time is it"); // typing works
         Assert.StartsWith("It's", rig.Last);
 
-        rig.Center.AcceptNotice();
+        rig.Center.Listening.AcceptNotice();
         await rig.Idle();
         Assert.True(rig.Mic.Started && rig.Center.Listening.MicLive);
         await rig.Say("Dwayne, open notepad");
@@ -40,7 +40,7 @@ public class ListeningAndPrivacyTests
         await rig.Say("Dwayne.");
         await rig.Say("Open notepad.");
         Assert.Equal(["launch Notepad"], rig.Programs.Did);
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         Assert.False(rig.Center.Listening.MicLive);
         await rig.Say("Dwayne, open paint");
         Assert.Single(rig.Programs.Did);
@@ -54,7 +54,7 @@ public class ListeningAndPrivacyTests
         await rig.Say("Dwayne, open notepad and here is my private life");
         Assert.Empty(rig.Transcriber.Heard);
 
-        rig.Center.PushToTalk();
+        rig.Center.Listening.PushToTalk();
         Assert.True(!rig.Mic.Paused && rig.Center.Listening.MicLive);
         await rig.Say("open notepad");
         Assert.Equal(["launch Notepad"], rig.Programs.Did);

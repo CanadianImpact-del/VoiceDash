@@ -59,7 +59,7 @@ public partial class App : Application
         _window = new MainWindow(_center, _settings, () => new SettingsWindow(_settings, _center, _autoStart));
         _center.ShowRequested += ShowDashboard;
         _center.HideRequested += () => _window.Hide();
-        _center.NoticeRequested += ShowNotice;
+        _center.Listening.NoticeRequested += ShowNotice;
         _center.ExitRequested += ExitApp;
         _center.NotificationRequested += (title, text) => _tray?.ShowBalloonTip(8000, title, text.Length > 200 ? text[..200] + "…" : text, Forms.ToolTipIcon.Info);
         _center.Listening.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(Listening.MicLive)) ShowMicOnTray(); };
@@ -74,25 +74,25 @@ public partial class App : Application
         // The hotkey needs a window handle even while the window is hidden.
         var handle = new WindowInteropHelper(_window).EnsureHandle();
         _hotkey = new HotkeyManager(handle);
-        _hotkey.Pressed += () => _center.PushToTalk();
+        _hotkey.Pressed += () => _center.Listening.PushToTalk();
         _center.Dashboard.HotkeyAvailable = _hotkey.Registered;
         _window.RefreshHints();
 
         CreateTray();
 
         var minimized = e.Args.Contains("--minimized", StringComparer.OrdinalIgnoreCase) && _settings.StartMinimized;
-        if (!minimized || !_center.NoticeAccepted) ShowDashboard();
-        if (!_center.NoticeAccepted) Dispatcher.BeginInvoke(ShowNotice, DispatcherPriority.ApplicationIdle);
+        if (!minimized || !_center.Listening.NoticeAccepted) ShowDashboard();
+        if (!_center.Listening.NoticeAccepted) Dispatcher.BeginInvoke(ShowNotice, DispatcherPriority.ApplicationIdle);
     }
 
     private bool _noticeOpen;
 
     private void ShowNotice()
     {
-        if (_noticeOpen || _center is null || _center.NoticeAccepted) return;
+        if (_noticeOpen || _center is null || _center.Listening.NoticeAccepted) return;
         ShowDashboard();
         _noticeOpen = true;
-        try { if (new NoticeWindow(_settings) { Owner = _window }.ShowDialog() == true) _center.AcceptNotice(); }
+        try { if (new NoticeWindow(_settings) { Owner = _window }.ShowDialog() == true) _center.Listening.AcceptNotice(); }
         finally { _noticeOpen = false; }
     }
 
@@ -123,7 +123,7 @@ public partial class App : Application
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Show dashboard", null, (_, _) => ShowDashboard());
-        menu.Items.Add("Mute / unmute microphone", null, (_, _) => _center?.ToggleMute());
+        menu.Items.Add("Mute / unmute microphone", null, (_, _) => _center?.Listening.ToggleMute());
         menu.Items.Add("Settings", null, (_, _) => { ShowDashboard(); _window?.Dispatcher.BeginInvoke(OpenSettings); });
         if (_center?.CanInstallUpdates == true)
         {

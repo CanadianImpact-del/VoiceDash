@@ -96,9 +96,10 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 - `src/VoiceDash.Core`: the logic that doesn't need a window or a microphone: understanding commands, the rules on what may
   run (`ActionPolicy`) and the permits they give (`Permit`), policy, the secret filter, checked downloads, page fetching and
   the history.
-- `src/VoiceDash.App`: the windows, microphone, speech, browser control, Claude and updates. What it can do for you is in
-  `Features`, a class for each kind of thing, and `Abilities.cs` asks the rules before any of them gets to work.
-  `Services/AppServices.cs` lists what the tests replace.
+- `src/VoiceDash.App`: the windows, microphone, speech, browser control, Claude and updates. `CommandCenter.cs` makes the parts
+  and connects them. What's said goes from `Transcribing` to `Listening` and on to `Phrases`, which has commands carried out;
+  what's no command goes to `Answering`. What VoiceDash can do for you is in `Features`, a class for each kind of thing, and
+  `Abilities.cs` asks the rules before any of them gets to work. `Services/AppServices.cs` lists what the tests replace.
 - `tests/VoiceDash.Core.Tests`, `tests/VoiceDash.App.Tests`: the tests. The App tests run a whole VoiceDash with a made-up PC
   around it, and one opens the real window with a data folder of its own. `tests/FakeClaude` stands in for Claude Code.
 - `tools/SpeechCheck`: measures word accuracy and missed and false wake-ups. See the top of its `Program.cs`.

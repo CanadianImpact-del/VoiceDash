@@ -115,7 +115,7 @@ public class FollowUpWindowTests
         rig.Settings.FollowUp = true;
         rig.Policy.Values[PolicyRules.AllowWakeWord] = 0; // an organization that doesn't want an open microphone
         rig.Center.ApplySettings();
-        rig.Center.PushToTalk();
+        rig.Center.Listening.PushToTalk();
         await rig.Say("what time is it");
         await rig.Spoken();
         Assert.False(rig.Center.FollowUp.Open);

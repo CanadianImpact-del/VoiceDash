@@ -147,7 +147,7 @@ public class EmergencyStopTests
     {
         rig.Mic.Say("Dwayne, open notepad");
         await rig.Until(() => rig.Center.Listening.Draft.Contains("notepad"), "the words on screen");
-        if (muted) rig.Center.ToggleMute();
+        if (muted) rig.Center.Listening.ToggleMute();
         rig.Center.EmergencyStop();
         Assert.False(rig.Center.Handling);
         Assert.Equal("", rig.Center.Listening.Draft);
@@ -163,7 +163,7 @@ public class EmergencyStopTests
         rig.Mic.Say("Dwayne, open notepad");
         await rig.Until(() => rig.Transcriber.Heard.Count == 1, "recognizing the words");
         rig.Center.EmergencyStop();
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         Assert.False(rig.Center.Listening.Muted);
         recognized.SetResult();
         await rig.Idle(200);
@@ -173,7 +173,7 @@ public class EmergencyStopTests
     [Fact]
     public void A_question_also_when_the_microphone_is_off() => Rig.Run(async rig =>
     {
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         await rig.Type("start a timer");
         Assert.Equal("For how long?", rig.Last);
         rig.Center.EmergencyStop();

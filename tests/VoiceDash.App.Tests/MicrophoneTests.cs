@@ -319,24 +319,24 @@ public class LostMicrophoneTests
     {
         rig.Mic.Loud(70);
         await rig.Idle();
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         Assert.Equal(0, rig.Center.Listening.Level);
         await Lose(rig);
         Assert.Equal(MicState.Muted, rig.Center.Listening.State);
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         Assert.Equal((MicState.Unavailable, false), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         rig.Mic.Plug("Desk microphone");
         await rig.Idle();
         Assert.Equal((MicState.Muted, false), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
     });
 
     [Fact]
     public void Muted_it_never_says_it_listens_either() => Rig.Run(async rig =>
     {
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         var shown = Watch(rig);
         await rig.Type("why is the sky blue");
         await Spoken(rig, MicState.Muted);
@@ -353,7 +353,7 @@ public class LostMicrophoneTests
         await Spoken(rig, MicState.NotAccepted);
         NeverListened(shown);
         Assert.False(rig.Mic.Started);
-        rig.Center.AcceptNotice();
+        rig.Center.Listening.AcceptNotice();
         await rig.Idle();
         Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
     }, rig => { rig.Settings.NoticeAccepted = 0; rig.Speaker.Lifelike = true; });

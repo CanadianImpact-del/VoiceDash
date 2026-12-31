@@ -164,10 +164,10 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Escape && IsFullScreen && !CommandBox.IsKeyboardFocused) { SetFullScreen(false); e.Handled = true; }
         base.OnPreviewKeyDown(e);
     }
-    private void Talk_Click(object sender, RoutedEventArgs e) => _center.PushToTalk();
+    private void Talk_Click(object sender, RoutedEventArgs e) => _center.Listening.PushToTalk();
     private void Downloads_Click(object sender, RoutedEventArgs e) => _center.HandleTyped("open my downloads");
     private void Stop_Click(object sender, RoutedEventArgs e) => _center.EmergencyStop();
-    private void Resume_Click(object sender, RoutedEventArgs e) { if (_center.Listening.Muted) _center.ToggleMute(); }
+    private void Resume_Click(object sender, RoutedEventArgs e) { if (_center.Listening.Muted) _center.Listening.ToggleMute(); }
 
     public void RefreshHints()
     {
@@ -258,7 +258,7 @@ public partial class MainWindow : Window
 
     private void NewConversation_Click(object sender, RoutedEventArgs e) => _center.HandleTyped("new conversation");
 
-    private void Mute_Click(object sender, RoutedEventArgs e) => _center.ToggleMute();
+    private void Mute_Click(object sender, RoutedEventArgs e) => _center.Listening.ToggleMute();
 
     private void UpdateMuteIcon()
     {

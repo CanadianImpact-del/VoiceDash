@@ -111,8 +111,8 @@ public class RecordedTests
                 break;
             case "chooses": rig.Center.Speaking.Choose(what["the voice ".Length..]); break;
             case "presses" when what == "Stop": rig.Center.EmergencyStop(); break;
-            case "presses" when what == "the microphone button": rig.Center.ToggleMute(); break;
-            case "presses" when what == "the hotkey": rig.Center.PushToTalk(); break;
+            case "presses" when what == "the microphone button": rig.Center.Listening.ToggleMute(); break;
+            case "presses" when what == "the hotkey": rig.Center.Listening.PushToTalk(); break;
             case "hears" when what == "it out": rig.Speaker.Speak(); break; // all that was said, from beginning to end
             case "waits": await rig.Later(TimeSpan.FromSeconds(int.Parse(what, CultureInfo.InvariantCulture))); break;
             case "sleeps": rig.Clock.Time += TimeSpan.FromSeconds(int.Parse(what, CultureInfo.InvariantCulture)); break; // the PC does, and VoiceDash hasn't noticed yet
