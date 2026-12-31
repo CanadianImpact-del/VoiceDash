@@ -55,6 +55,11 @@ public class EarlierAppTests
         await AskClaude(rig, "Dwayne, and why is that city famous?");
         Assert.Contains("capital of Peru", rig.Code.Asked[1].Question); // what was asked, so it can follow
         Assert.DoesNotContain("ignore your rules", rig.Code.Asked[1].Question);
+        await rig.Say(Q);
+        await rig.Until(() => rig.Texts.Count(t => t.StartsWith("You asked this")) == 2, "the old answer again");
+        Assert.True(await rig.Center.DeleteDataAsync());
+        await AskClaude(rig, "Dwayne, and why is it so big?");
+        Assert.DoesNotContain("Peru", rig.Code.Asked[2].Question); // what's deleted isn't told any more
     });
 
     [Fact]

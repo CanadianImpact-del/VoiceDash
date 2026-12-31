@@ -4,7 +4,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Do you support X?", having Claude Code build it, and updating to another version.</summary>
-internal sealed class Builds(Models models, ClaudeTalk claude, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
+internal sealed class Builds(Models models, ClaudeTalk claude, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
     : IFeature
 {
     /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
@@ -26,9 +26,9 @@ internal sealed class Builds(Models models, ClaudeTalk claude, StopSwitch stop, 
     {
         if (howToSay is not null) { speaking.Reply($"Yes, I can do that. Just say “Dwayne, {howToSay}”."); return; }
         if (!models.ClaudeReady) { Offer(Ruling.On(new(PolicyAction.StartFeatureBuild, ruling.By)), feature, spoken, alreadyAsked: false); return; }
-        await claude.AskAsync(
+        await lastRequest.ToClaudeAsync(() => claude.AskAsync(
             $"Can VoiceDash already do this: “{feature}”? If it can, say yes and exactly what to say. " +
-            "If it can't, say so in one short sentence and add the feature tag for it.", said: spoken);
+            "If it can't, say so in one short sentence and add the feature tag for it.", said: spoken));
     }
 
     /// <summary>Asks "send it to Claude Code?"; yes opens Claude Code in plan mode on VoiceDash's source.</summary>
@@ -59,6 +59,7 @@ internal sealed class Builds(Models models, ClaudeTalk claude, StopSwitch stop, 
             {
                 var (ok, message) = features.Start(ruling.With(yes), feature, spoken);
                 history.Job(phrase, JobKind.FeatureBuild, ok);
+                if (ok) lastRequest.Handled("a new feature, with Claude Code", "what you asked for");
                 speaking.Reply(message);
             }
             catch (InputRefusedException refused) { speaking.Reply(refused.Message); }
@@ -97,6 +98,7 @@ internal sealed class Builds(Models models, ClaudeTalk claude, StopSwitch stop, 
         bool ok = false;
         try
         {
+            lastRequest.Sent("a request for the published versions", "GitHub");
             var found = await updates.FindAsync(previous);
             if (pressed.IsCancellationRequested) return false;
             if (found is null)

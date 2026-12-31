@@ -174,10 +174,12 @@ types what's on my schedule
 types turn off the morning brief
     on screen: You: turn off the morning brief
     answers: The morning brief is off. You can still say “give me my brief”.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brief
 types turn on the morning brief at 7:30 AM
     on screen: You: turn on the morning brief at 7:30 AM
     answers: Okay, I'll have your brief ready every day at 7:30 AM.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brief
     saves the setting BriefOn = true
     saves the setting BriefSchedule = "daily 07:30"
@@ -237,6 +239,7 @@ types start over
 types what skills do you have
     on screen: You: what skills do you have
     answers: I have 5 skills: learn my week, say “learn my week”; morning brief, say “give me my brief”; project status, say “how is something going”; standup, say “run my standup”; wrap up, say “wrap up my day”.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Skill
 types run my standup
     on screen: You: run my standup
@@ -245,6 +248,7 @@ types run my standup
 types turn off the week review skill
     on screen: You: turn off the week review skill
     answers: I don't have a skill called week review.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Skill (stopped)
 
 # The morning brief is ready by itself
@@ -252,6 +256,7 @@ given BriefNews = false
 types turn on the morning brief at 7:30 AM
     on screen: You: turn on the morning brief at 7:30 AM
     answers: Okay, I'll have your brief ready every day at 7:30 AM.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brief
     saves the setting BriefOn = true
     saves the setting BriefSchedule = "daily 07:30"
@@ -278,6 +283,7 @@ types tell me more about the weather
 types what's scheduled
     on screen: You: what's scheduled
     answers: Morning brief: every day at 7:30 AM, next 7:30 AM tomorrow.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brief
 
 # The morning brief can wait
@@ -285,6 +291,7 @@ given BriefNews = false
 types turn on the morning brief at 7:30 AM
     on screen: You: turn on the morning brief at 7:30 AM
     answers: Okay, I'll have your brief ready every day at 7:30 AM.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brief
     saves the setting BriefOn = true
     saves the setting BriefSchedule = "daily 07:30"
@@ -311,6 +318,7 @@ given running = Notepad
 types turn on the morning brief at 7:30 AM
     on screen: You: turn on the morning brief at 7:30 AM
     answers: Okay, I'll have your brief ready every day at 7:30 AM.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brief
     saves the setting BriefOn = true
     saves the setting BriefSchedule = "daily 07:30"
@@ -385,6 +393,7 @@ types skip
 types tell me more about the weather
     on screen: You: tell me more about the weather
     answers: Weather. It's sunny.
+    Last request: a command, without a model. Nothing left this PC.
     now: Speaking, microphone off: Speaking (Mic paused so it doesn’t hear itself)
     history: Typed command; parser: Brief
 types tell me more about black holes
@@ -413,6 +422,7 @@ given a skill = night-check | run my night check | battery, open_website | daily
 types what's scheduled
     on screen: You: what's scheduled
     answers: Night check: every day at 3 PM, next 3 PM.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Brief
 waits 1800
     on screen only: The skill “night check” was due, but it's new or has changed. Run it once to see what it may do.
@@ -466,7 +476,7 @@ waits 1
 clicks Approve
     the card says: Approved
     looks up: the weather in Paris
-    Last request: day, with Claude. Left this PC: your calendar link, to its own server; your city, to the weather service; what it found, to Claude.
+    Last request: day, with Claude. Left this PC: your city, to the weather service; what it found, to Claude.
     answers: A quiet day.
     on screen only: Day, worded by Claude, with weather_today, history_summary, memory_search. What it found went to Claude.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
@@ -478,20 +488,24 @@ given a skill = tea | time for tea | timer
 types turn off the tea skill
     on screen: You: turn off the tea skill
     answers: The tea skill is off.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Skill
     saves the setting SkillsOff = ["tea"]
 types time for tea
     on screen: You: time for tea
     answers: The tea skill is turned off. Say “turn on the tea skill” first.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Skill (stopped)
 types turn on the tea skill
     on screen: You: turn on the tea skill
     answers: The tea skill is on.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Skill
     saves the setting SkillsOff = []
 types run the nonsense skill
     on screen: You: run the nonsense skill
     answers: I don't have a skill called nonsense.
+    Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Skill (stopped)
 
 # A website is being made, and is stopped
@@ -518,6 +532,7 @@ types remember that my car is a Golf
 given claude writes = {"topics":[{"title":"Car","notes":[1],"summary":"A Golf"}],"conflicts":[]}
 types tidy my notes
     on screen: You: tidy my notes
+    Last request: tidying your notes, with Claude. Left this PC: some of your notes, to Claude.
     on screen: Tidy your notes like this? Claude sorted them; the words are yours. /  / wiki\Car.md (new) / + --- / + voicedash: topic / + --- / + # Car / + - my car is a Golf [[2026-12-27 143000 my car is a golf|27 Dec 2026]]  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
@@ -527,7 +542,6 @@ waits 1
 clicks Approve
     the card says: Approved
     answers: Done. The earlier versions are kept.
-    Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: ChangeMemory by click: Approved; parser: Memory
 types tidy my notes

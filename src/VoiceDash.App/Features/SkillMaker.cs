@@ -5,19 +5,15 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Make a skill for my tea": Claude writes one, the owner is shown all of it, and a click saves it. That click is also its approval.</summary>
-internal sealed class SkillMaker(SkillList skills, Models models, WhoAsks who, Thinking thinking, Questions questions, Speaking speaking)
+internal sealed class SkillMaker(SkillList skills, Models models, LastRequest lastRequest, WhoAsks who, Thinking thinking, Questions questions, Speaking speaking)
 {
     public async Task<bool> MakeAsync(string wish)
     {
         using var job = thinking.Begin();
-        thinking.Show();
+        thinking.Show(local: false);
         try { return await DraftAsync(wish, "Okay, I won't save it.", job.Token); }
         catch (OperationCanceledException) { return false; }
-        finally
-        {
-            thinking.End(job);
-            thinking.Hide();
-        }
+        finally { thinking.End(job); }
     }
 
     /// <summary>For a skill that thinks the owner could use another one.</summary>
@@ -39,6 +35,7 @@ internal sealed class SkillMaker(SkillList skills, Models models, WhoAsks who, T
         try
         {
             using var claude = models.BeginClaude();
+            lastRequest.Handled("a new skill, with Claude", "what you asked for");
             var lines = new List<SkillLine> { new(false, "The owner's wish: " + System.Text.Json.JsonSerializer.Serialize(wish)) };
             for (int attempt = 0; ; attempt++)
             {

@@ -59,7 +59,7 @@ internal sealed class LocalAnswers(Models models, NotesForModels notes, KeptAnsw
         catch (OperationCanceledException) { Ended(question, "cancelled"); return null; }
         finally
         {
-            if (job is not null && thinking.End(job)) { thinking.Local = false; thinking.Hide(); }
+            if (job is not null) thinking.End(job);
         }
     }
 
@@ -67,7 +67,6 @@ internal sealed class LocalAnswers(Models models, NotesForModels notes, KeptAnsw
     {
         var action = decision.Action!;
         unheard.Over();
-        lastRequest.Asked = question.Words;
         ToolOutcome outcome;
         try { outcome = await act(action, question.Words, question.Stop); }
         catch (Exception ex)

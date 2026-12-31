@@ -874,7 +874,7 @@ clicks No
     asks Claude: (Just before, the user asked "what is the capital of Peru" and got an answer from their history.) what is the capital of Peru called
     aloud: Lima.
     on screen: Claude: Lima.
-    Last request: Claude. Left this PC: your question, to Claude.
+    Last request: Claude. Left this PC: your question and what came before it, to Claude.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: Typed answer; Claude: answered (LocalOff)
 says Dwayne, what is the capital of Peru called

@@ -59,7 +59,7 @@ internal sealed class Answering(ClaudeTalk claude, Func<string, Task> askPage, M
     /// <summary>"Would you like me to suggest wording?" - "Yes please."</summary>
     private void Yes(string text)
     {
-        if (claude.AskedBack) stop.Unwaited(claude.AskAsync(understanding.WithoutName(text)));
+        if (claude.AskedBack) stop.Unwaited(lastRequest.ToClaudeAsync(() => claude.AskAsync(understanding.WithoutName(text))));
         else speaking.Reply(NothingAsked);
     }
 
@@ -75,7 +75,7 @@ internal sealed class Answering(ClaudeTalk claude, Func<string, Task> askPage, M
     public void Unknown(string name, string said)
     {
         // The local model gets it only as a whole phrase: one part of several would have it redo the others.
-        stop.Unwaited(understanding.Parser.ParseAll(said).Count > 1 ? Otherwise() : AnswerAsync(understanding.WithoutName(said), forClaude: false, Otherwise));
+        stop.Unwaited(understanding.Parser.ParseAll(said).Count > 1 ? lastRequest.ToClaudeAsync(Otherwise) : AnswerAsync(understanding.WithoutName(said), forClaude: false, Otherwise));
 
         Task<string> Otherwise()
         {

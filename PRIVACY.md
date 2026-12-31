@@ -34,7 +34,7 @@ The line above the dashboard's panels says what left the PC for the last request
 | CBC | A normal request for its public list of headlines, without anything about you | The morning brief is made, and "Include the top news headlines" is on |
 | Your calendar's provider | A request for your private calendar link | A skill or the morning brief uses your calendar, at most every 10 minutes |
 | GitHub, through your own `gh` | Requests for runs, pull requests and reviews | A skill or the morning brief uses GitHub |
-| The site you name, or DuckDuckGo | Your search words, or what you copied | You ask for a search, or say "search this"; it opens in your browser |
+| The site you name, DuckDuckGo, or the Microsoft Store | Your search words, or what you copied | You ask for a search, or say "search this"; it opens in your browser, or in the Store |
 | Hugging Face, GitHub, PyPI | A download request | A speech model, voice or program is needed for the first time |
 | GitHub | A request for the list of releases, and the download | You ask an installed copy to update or go back. It never checks by itself |
 

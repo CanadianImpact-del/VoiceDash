@@ -95,7 +95,7 @@ internal sealed class Steps(Abilities abilities, IDesktop desktop, History histo
         who.FollowUp = followUp; // for this phrase only: it goes away when this method returns
         var pressed = stop.Token;
         var started = history.Current;
-        lastRequest.PassedOn = false;
+        lastRequest.Begin();
         var outcome = "";
         for (int i = 0; i < commands.Count; i++)
         {

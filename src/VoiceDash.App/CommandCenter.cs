@@ -20,7 +20,7 @@ internal sealed class CommandCenter : IDisposable
     private readonly Understanding _understanding;
     private readonly Questions _questions;
     private readonly Thinking _thinking = new();
-    private readonly UnheardByClaude _unheard;
+    private readonly ClaudeTalk _claude;
     private readonly IMicrophone? _microphone;
     private readonly TokenCounter _tokens = new();
     private readonly Models _models;
@@ -76,8 +76,8 @@ internal sealed class CommandCenter : IDisposable
         _database = new Database(AppPaths.History, new DatabaseKey(AppPaths.HistoryKey), DatabaseTables.All, DatabaseFault);
         _history = new History(_database, settings.HistoryDays);
         _history.ImportRoutingLog(AppPaths.RoutingLog);
-        var lastRequest = new LastRequest(_history);
-        _unheard = new UnheardByClaude(_services.Clock);
+        var lastRequest = new LastRequest(_history, ui);
+        var unheard = new UnheardByClaude(_services.Clock);
         _speaker = _services.Speaker();
         Speaking = new Speaking(Log, _speaker, settings);
         _stop = new StopSwitch(Speaking);
@@ -94,35 +94,35 @@ internal sealed class CommandCenter : IDisposable
         var notes = new NotesForModels(Notebook, _local, router, _who, _thinking, _questions, Speaking, _services.Clock);
         Kept = new KeptAnswers(_database, settings, _who, _thinking, _stop, _questions, Speaking, _services.Clock);
         Kept.Turned += ApplySettings;
-        var claude = new ClaudeTalk(_models, _unheard, notes, Kept, lastRequest, _who, _thinking, _stop, Speaking, _services.Clock,
+        _claude = new ClaudeTalk(_models, unheard, notes, Kept, lastRequest, _who, _thinking, _stop, Speaking, _services.Clock,
             (action, followUp, words, pressed) => _abilities!.RunAsync(action, CommandSource.Claude, followUp, words, pressed));
-        claude.Ended += () => Listening!.AnswerEnded();
-        var pages = new PageQuestions(claude, _models, desktop, _pages, windows, lastRequest, _who, _stop, Speaking);
-        var answering = new Answering(claude, question => pages.AskAsync(question), _models, _understanding, lastRequest, _stop, Speaking);
+        _claude.Ended += () => Listening!.AnswerEnded();
+        var pages = new PageQuestions(_claude, _models, desktop, _pages, windows, lastRequest, _who, _stop, Speaking);
+        var answering = new Answering(_claude, question => pages.AskAsync(question), _models, _understanding, lastRequest, _stop, Speaking);
 
-        var web = new Web(desktop, _pages, _services.Copied, windows, Speaking);
-        var apps = new Apps(answering, Apps, programs, desktop, (permit, site) => web.Open(permit, site, null), windows, _questions, Speaking);
+        var web = new Web(desktop, _pages, _services.Copied, windows, lastRequest, Speaking);
+        var apps = new Apps(answering, Apps, programs, desktop, (permit, site) => web.Open(permit, site, null), windows, lastRequest, _questions, Speaking);
         var pc = new PcControls(_services.Windows, desktop, windows, _stop, Speaking);
         var typing = new Typing(desktop, windows, _questions, Speaking);
         typing.SecretFound += () => Listening!.Forget();
         _websites = new Websites(_models, lastRequest, _stop, Speaking, _questions, features, desktop);
         _jobs = new Jobs(_models, lastRequest, _stop, Speaking, _questions, features, desktop, _services.Clock);
-        _builds = new Builds(_models, claude, _stop, Speaking, _questions, _history, features, _services.Updates);
+        _builds = new Builds(_models, _claude, lastRequest, _stop, Speaking, _questions, _history, features, _services.Updates);
         _builds.Leave += () => ExitRequested?.Invoke();
-        Task SearchAsync(Asker by, string words) => windows.RunAsync(() => web.Search(Ruling.On(new(PolicyAction.OpenWebsite, by)).Permit, words));
+        Task<(bool, string)> SearchAsync(Asker by, string words) => windows.RunAsync(() => web.Search(Ruling.On(new(PolicyAction.OpenWebsite, by)).Permit, words));
         Timers = new Timers(_database, _services.Windows, _services.Clock, _questions, Speaking);
-        Tidy = new TidyNotes(Notebook, _models, _thinking, _stop, _questions, Speaking);
-        _earlier = new EarlierAnswers(Kept, answering, _who, _understanding, _unheard, lastRequest, _stop, _questions, Speaking, _services.Clock);
+        Tidy = new TidyNotes(Notebook, _models, lastRequest, _thinking, _stop, _questions, Speaking);
+        _earlier = new EarlierAnswers(Kept, answering, _who, _understanding, unheard, lastRequest, _stop, _questions, Speaking, _services.Clock);
         var show = new ShowAndHide(Speaking);
         show.Show += () => ShowRequested?.Invoke();
         show.Hide += () => HideRequested?.Invoke();
 
         var git = new GitSource(_services.Commands);
-        var facts = new Facts(settings, _history, _services.Clock, git, new GitHubSource(_services.Commands, git), _services.Calendar, _services.Weather, _services.News);
+        var facts = new Facts(settings, _history, lastRequest, _services.Clock, git, new GitHubSource(_services.Commands, git), _services.Calendar, _services.Weather, _services.News);
         Skills = new SkillList(settings, Apps, _understanding, _history);
-        var maker = new SkillMaker(Skills, _models, _who, _thinking, _questions, Speaking);
+        var maker = new SkillMaker(Skills, _models, lastRequest, _who, _thinking, _questions, Speaking);
         var tools = new SkillTools(facts, notes, pc.Battery, maker, _history, _thinking, _questions, Speaking,
-            (action, ruling) => _abilities!.CarryOutAsync(new ToolRequest(action, ModelSpeaks: true, lastRequest.Asked), ruling));
+            (action, ruling) => _abilities!.CarryOutAsync(new ToolRequest(action, ModelSpeaks: true, Question: null), ruling));
         _skillRuns = new SkillRuns(tools, Skills, _models, Notebook, _history, lastRequest, _thinking, _stop, Speaking, _services.Clock);
         Brief = new MorningBrief(settings, facts, Notebook, Timers.RemindersOn, Skills, _history, lastRequest, _who, _services.Clock);
         _briefReader = new BriefReader(Brief, _services.Windows, _understanding, _thinking, _stop, _questions, Speaking, _services.Clock, () => Idle);
@@ -132,15 +132,15 @@ internal sealed class CommandCenter : IDisposable
         _abilities = new Abilities(_who.InPhrase, _history, Speaking,
         [
             answering, pages, _earlier, web, apps, pc, typing, _websites, _jobs, _builds, Timers, _planner, show, new SkillCommands(Skills, Starter, maker, Speaking),
-            new Folders(desktop, Speaking), new CodeWindow(features, desktop, windows, _questions, Speaking),
-            new QuickAnswers(settings, _services.Weather, SearchAsync, _tokens, _stop, Speaking, _services.Clock),
+            new Folders(desktop, Speaking), new CodeWindow(features, desktop, windows, lastRequest, _questions, Speaking),
+            new QuickAnswers(settings, _services.Weather, SearchAsync, _tokens, lastRequest, _stop, Speaking, _services.Clock),
             new MemoryNotes(Notebook, Tidy, answering, _understanding, desktop, _stop, Speaking, _services.Clock),
         ]);
         answering.Chain =
         [
             _earlier,
-            new LocalAnswers(_models, notes, Kept, _unheard, lastRequest, _thinking, Speaking, (action, words, pressed) => _abilities.RunAsync(action, CommandSource.LocalModel, _who.FollowUp, words, pressed)),
-            new ClaudeAnswers(_unheard, lastRequest),
+            new LocalAnswers(_models, notes, Kept, unheard, lastRequest, _thinking, Speaking, (action, words, pressed) => _abilities.RunAsync(action, CommandSource.LocalModel, _who.FollowUp, words, pressed)),
+            new ClaudeAnswers(unheard, lastRequest),
         ];
         _phrases = new Phrases(_understanding, _questions, Skills, Starter, _briefReader, _websites.Stop, apps.Close,
             new Steps(_abilities, desktop, _history, lastRequest, _who, _stop, Speaking), lastRequest, _history, Speaking);
@@ -286,15 +286,13 @@ internal sealed class CommandCenter : IDisposable
     /// <summary>Deletes the history, the logs and the conversations.</summary>
     public async Task<bool> DeleteDataAsync()
     {
-        _thinking.Cancel();
+        _claude.Forget();
         _websites.Stop();
-        _models.EndConversation();
         bool files = Privacy.DeleteFiles() & await Task.Run(() => Privacy.Delete(Notebook.Folder.Own()));
         _ = Notebook.RefreshAsync();
         _ = Kept.RefreshAsync();
         Kept.Last = null;
         _earlier.LastAsked = null;
-        _unheard.Forget();
         Brief.Forget();
         _briefReader.DontOffer();
         Log.Clear();

@@ -38,9 +38,19 @@ internal sealed class Models(IClaude byKey, IClaude code, ILocalServer local, Lo
     /// <summary>A question in the owner's conversation.</summary>
     /// <param name="act">Carries out what Claude wants done.</param>
     /// <param name="oneOff">It's kept out of the conversation, and so is the answer.</param>
-    public Task AskClaudeAsync(string question, Func<ActionTag, Task<ToolOutcome>> act, Action<string> onText, Action<string> onSentence, bool oneOff, CancellationToken ct) =>
-        Claude.AskAsync(question, apps.All, action => ui.InvokeAsync(() => act(action)).Task.Unwrap(), text => OnUi(() => onText(text)), sentence => OnUi(() => onSentence(sentence)),
+    public Task AskClaudeAsync(string question, Func<ActionTag, Task<ToolOutcome>> act, Action<string> onText, Action<string> onSentence, bool oneOff, CancellationToken ct)
+    {
+        var phrase = ExecutionContext.Capture()!; // what it wants done is done for the phrase it answers, whichever thread it says so on
+        return Claude.AskAsync(question, apps.All, action => ui.InvokeAsync(() => ActAsync(action)).Task.Unwrap(), text => OnUi(() => onText(text)), sentence => OnUi(() => onSentence(sentence)),
             ct, used => tokens.Add(used, unsaved: ViaClaudeCode), oneOff);
+
+        Task<ToolOutcome> ActAsync(ActionTag action)
+        {
+            Task<ToolOutcome> doing = null!;
+            ExecutionContext.Run(phrase, _ => doing = act(action), null);
+            return doing;
+        }
+    }
 
     /// <summary>A conversation of its own, apart from the owner's.</summary>
     /// <param name="longReply">A reply may be a whole file, and take minutes.</param>

@@ -198,7 +198,7 @@ public class ListeningAndPrivacyTests
         Assert.Contains("address=\"http://garden.test/tomatoes\"", question);
         foreach (var secret in new[] { "session=abc", "pw1234", "hunter22", "#me" }) Assert.DoesNotContain(secret, question);
         Assert.Contains(rig.Texts, t => t.Contains("garden.test to Claude") && t.Contains("password"));
-        await rig.Until(() => rig.Center.Dashboard.LastHandled == "Last request: Claude. Left this PC: your question and the page, to Claude.", "the line about what left the PC");
+        await rig.Until(() => rig.Center.Dashboard.LastHandled == "Last request: Claude. Left this PC: a request for the page, to its website; your question and the page, to Claude.", "the line about what left the PC");
     }, pages: Pages(_ => $"<title>T</title><p>{LongText}</p><p>Password: hunter22</p>"));
 
     [Fact]

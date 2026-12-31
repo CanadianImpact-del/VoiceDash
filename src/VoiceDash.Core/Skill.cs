@@ -171,6 +171,8 @@ public sealed class SkillLibrary
 
     public IReadOnlyList<Skill> Skills { get; private init; } = [];
     public IReadOnlyList<SkillProblem> Problems { get; private init; } = [];
+    /// <summary>A file, or the folder, couldn't be read. Another program may only have had it open just then.</summary>
+    public bool Unread { get; private init; }
     private HashSet<(string Skill, string Trigger)> _off = [];
 
     /// <summary>The ones in the program itself.</summary>
@@ -190,7 +192,7 @@ public sealed class SkillLibrary
     /// <param name="taken">Why a trigger can't be used because VoiceDash has a meaning for it already, or null.</param>
     public static SkillLibrary Load(string folder, Func<string, string?> taken, IEnumerable<(string Name, byte[] File)>? builtIn = null)
     {
-        var (skills, problems) = (new List<Skill>(), new List<SkillProblem>());
+        var (skills, problems, unread) = (new List<Skill>(), new List<SkillProblem>(), false);
         void Add(string name, Func<byte[]> read, bool own)
         {
             try
@@ -201,13 +203,13 @@ public sealed class SkillLibrary
                 skills.Add(skill);
             }
             catch (SkillException ex) { problems.Add(new(name, ex.Message)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add(new(name, "I can't read it.")); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unread = true; problems.Add(new(name, "I can't read it.")); }
         }
 
         foreach (var (name, file) in builtIn ?? BuiltIn()) Add(name, () => file, own: false);
         string[] own = [];
         try { if (Directory.Exists(folder)) own = Directory.GetDirectories(folder); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add(new("", "I can't read the skills folder.")); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unread = true; problems.Add(new("", "I can't read the skills folder.")); }
         foreach (var path in own.Order(StringComparer.OrdinalIgnoreCase).Take(MaxSkills)) Add(Path.GetFileName(path), () => Read(path), own: true);
         if (own.Length > MaxSkills) problems.Add(new("", $"There are more than {MaxSkills} skills, so I left some out."));
 
@@ -221,7 +223,7 @@ public sealed class SkillLibrary
                 off.Add((skills[i].Name, trigger));
                 problems.Add(new(skills[i].Name, $"The trigger “{trigger}” is already used by {why}, so it doesn't start this skill."));
             }
-        return new SkillLibrary { Skills = skills, Problems = problems, _off = off };
+        return new SkillLibrary { Skills = skills, Problems = problems, Unread = unread, _off = off };
     }
 
     private static bool Clash(string a, string b) =>

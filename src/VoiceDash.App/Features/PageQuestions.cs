@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net.Http;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
@@ -11,18 +10,13 @@ internal sealed class PageQuestions(ClaudeTalk claude, Models models, IDesktop d
 {
     public IReadOnlyList<Ability> Abilities => [new(CommandKind.AskPage, (c, phrase, _) => stop.Unwaited(AskAsync(c.Text ?? phrase.Text, c.Browser)))];
 
-    public async Task AskAsync(string question, string? browser = null)
-    {
-        var (phrase, clock) = (lastRequest.PassOn(), Stopwatch.StartNew());
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, who.Owner));
-        if (allowed.Decision != PolicyDecision.Allow) { speaking.Reply(allowed.Reason); return; }
-        var outcome = await SendAsync(question, browser);
-        lastRequest.Route("Claude", clock.Elapsed, outcome, phrase);
-    }
+    public Task AskAsync(string question, string? browser = null) => lastRequest.ToClaudeAsync(() => SendAsync(question, browser));
 
     /// <returns>How it went, for the log.</returns>
     private async Task<string> SendAsync(string question, string? browser)
     {
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, who.Owner));
+        if (allowed.Decision != PolicyDecision.Allow) { speaking.Reply(allowed.Reason); return "turned off"; }
         if (!models.ClaudeReady) return await claude.AskAsync(question); // explains what's missing
         var pressed = stop.Token;
         (Uri?, string, string)? page = null;
@@ -39,7 +33,7 @@ internal sealed class PageQuestions(ClaudeTalk claude, Models models, IDesktop d
 
         speaking.Show($"Reading {PageRules.SiteName(address)}…");
         FetchedPage read;
-        try { read = await pages.ReadAsync(address, Policies.Current.BlockedSites, pressed); }
+        try { read = await lastRequest.PageAsync(pages.ReadAsync(address, Policies.Current.BlockedSites, pressed)); }
         catch (Exception) when (pressed.IsCancellationRequested) { return LastRequest.PageNotSent; }
         catch (PageRefusedException ex) { speaking.Reply(ex.Message); return LastRequest.PageNotSent; }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException)

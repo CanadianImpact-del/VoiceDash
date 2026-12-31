@@ -272,7 +272,8 @@ types add a feature that waters the plants
 waits 1
 clicks Approve
     the card says: Approved
-    does: build waters the plants
+    does: build waters the plants, for “add a feature that waters the plants”
+    Last request: a new feature, with Claude Code. Left this PC: what you asked for, to Claude.
     answers: Opening Claude Code.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: StartFeatureBuild by click: Approved; FeatureBuild ok
@@ -310,7 +311,7 @@ clicks Approve
     the card says: Approved
     answers: Okay, I'm getting the folder ready.
     does: plan my bakery: plan a website for my bakery
-    Last request: a website plan, with Claude Code. Left this PC: what you asked for, to Claude.
+    Last request: a website plan, with Claude Code. Left this PC: at most a request for the design helper, to GitHub; what you asked for, to Claude.
     answers: Claude Code is opening.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: PlanWebsite by click: Approved; parser: PlanWebsite
@@ -333,7 +334,7 @@ waits 1
 clicks Approve
     the card says: Approved
     answers: Okay, I'm making it. That can take a few minutes, and I'll open it when it's done.
-    Last request: a website, with Claude. Left this PC: what you asked for, to Claude.
+    Last request: a website, with Claude. Left this PC: your question and what you asked for, to Claude.
     does: page <data>\websites\bakery\index.html
     answers: Your website “Bakery” is ready. It's in the websites folder, and only on this PC. Parts in square brackets are for you to fill in.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
@@ -343,6 +344,7 @@ clicks Approve
 given claude writes = {"name":"tea","description":"Starts a tea timer.","triggers":["time for tea"],"tools":["timer"],"steps":"1. Start a timer for 4 minutes."}
 types make a skill for tea
     on screen: You: make a skill for tea
+    Last request: a new skill, with Claude. Left this PC: what you asked for, to Claude.
     on screen: Save this new skill, “tea”? /  / Starts a tea timer. /  / Say: “time for tea” / May use: timer (Starts a timer) /  / Steps: / 1. Start a timer for 4 minutes.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
@@ -369,7 +371,7 @@ clicks Approve
     the card says: Approved
     does: drive tell continue
     answers: Told it.
-    Last request: a command, without a model. Nothing left this PC.
+    Last request: a command, without a model. Left this PC: your answer, to Claude.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: CodeApprove by click: Approved; parser: CodeWindow
 says Dwayne, choose option 2
@@ -394,13 +396,13 @@ says Dwayne, reject the changes
     on screen, heard: You: Dwayne, reject the changes
     does: drive reject
     answers: Told it.
-    Last request: a command, without a model. Nothing left this PC.
+    Last request: a command, without a model. Left this PC: your answer, to Claude.
     history: Voice command; parser: CodeWindow
 says Dwayne, show me the changes
     on screen, heard: You: Dwayne, show me the changes
     does: drive changes
     answers: Told it.
-    Last request: a command, without a model. Nothing left this PC.
+    Last request: a command, without a model. Left this PC: your answer, to Claude.
     history: Voice command; parser: CodeWindow
 says Dwayne, approve the changes
     on screen, heard: You: Dwayne, approve the changes
@@ -414,7 +416,7 @@ clicks Approve
     the card says: Approved
     does: drive approve
     answers: Told it.
-    Last request: a command, without a model. Nothing left this PC.
+    Last request: a command, without a model. Left this PC: your answer, to Claude.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: CodeApprove by click: Approved; parser: CodeWindow
 says Dwayne, approve it
@@ -529,6 +531,7 @@ given claude writes = {"name":"tea","description":"Starts a tea timer.","trigger
 given claude writes = {"name":"tea","description":"Starts a tea timer.","triggers":["time for tea"],"tools":["timer"],"steps":"1. Start a timer for 4 minutes."}
 types make a skill for tea
     on screen: You: make a skill for tea
+    Last request: a new skill, with Claude. Left this PC: what you asked for, to Claude.
     on screen: Save this new skill, “tea”? /  / Starts a tea timer. /  / Say: “time for tea” / May use: timer (Starts a timer) /  / Steps: / 1. Start a timer for 4 minutes.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
@@ -610,6 +613,7 @@ waits 1
 clicks Cancel
     the card says: Cancelled
     answers: Okay, I won't.
+    Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: RunSkill by click: Cancelled; parser: Skill (stopped)
 
@@ -734,8 +738,9 @@ clicks Approve
     the card says: Approved
     does: press enter
     answers: Pressed Enter.
+    Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
-    history: PressEnter by click: Approved
+    history: PressEnter by click: Approved; parser: PressKey
 
 # Nobody clicks
 says Dwayne, press enter
@@ -765,6 +770,7 @@ types run my checkup
 waits 179
 waits 1
     the card says: Timed out
+    Last request: a command, without a model. Nothing left this PC.
     now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: RunSkill by click: Timed out; parser: Skill (stopped)
 types run my checkup
@@ -876,3 +882,41 @@ types remember that my car is a Golf
     answers: That kind of command isn't approved on this PC.
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Memory (stopped)
+
+# A skill wants something built, and an earlier question is none of its business
+given a skill = garden | water the garden | offer_feature
+given claude writes = {"kind":"tool","name":"offer_feature","args":{"target":"water the plants"}}
+given claude writes = {"kind":"answer","text":"I've asked."}
+types what is the capital of France
+    on screen: You: what is the capital of France
+    asks Claude: what is the capital of France
+    aloud: Sure.
+    on screen: Claude: Sure.
+    Last request: Claude. Left this PC: your question, to Claude.
+    history: Typed command; Claude: answered (LocalOff)
+types water the garden
+    on screen: You: water the garden
+    on screen: Let the skill “garden” run? This skill is new, or its file has changed. /  / A test. /  / Say: “water the garden” / May use: offer_feature (Offers to have a missing feature built, for something on the PC that VoiceDash can't do yet (sending email, renaming files...)) /  / Steps: / 1. Do it.  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
+    history: Typed command
+waits 1
+clicks Approve
+    the card says: Approved
+    on screen: Open Claude Code to build this: “water the plants”?  [Approve] [Cancel]
+    comes to the front
+    aloud: That needs a click. Press Approve in VoiceDash if you want it.
+    Last request: garden, with Claude. Left this PC: what it found, to Claude.
+    answers: I've asked.
+    on screen only: Garden, worded by Claude, with offer_feature. What it found went to Claude.
+    history: Skill offer_feature AskPhysically ok; RunSkill by click: Approved; parser: Skill; garden Done
+    saves the setting ApprovedSkills = {"garden":"93ea50328d2939a48b879a03d6e1b129769b2f10a71c6c1e063a569c371a4388"}
+waits 1
+clicks Approve
+    the card says: Approved
+    does: build water the plants
+    Last request: a new feature, with Claude Code. Left this PC: what it found and what you asked for, to Claude.
+    answers: Opening Claude Code.
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
+    history: StartFeatureBuild by click: Approved; FeatureBuild ok
