@@ -16,7 +16,7 @@ public class StructureTests
 {
     private const int MostLines = 500, MostMembers = 10;
 
-    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandCenter)] = 1260, [nameof(CommandParser)] = 900 };
+    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandCenter)] = 1020, [nameof(CommandParser)] = 900 };
     private static readonly Dictionary<string, int> LargeInterfaces = new() { [nameof(IDesktop)] = 23, [nameof(ISpeaker)] = 16, [nameof(IWindowsControls)] = 14 };
 
     private static readonly string[] KnownCircles =
@@ -34,11 +34,11 @@ public class StructureTests
         "Policies._current", "Privacy.Filter", "Processes.Starter", "SkillRunner.Failed", "SpeechWorker._stop",
     ];
 
-    // Besides AppServices, which makes the parts, and the main class, which makes the features: these make something small of their own.
+    // Besides AppServices, which makes the parts, and the main class, which makes the features and the chain of answers: these make something small of their own.
     private static readonly string[] KnownMakers =
     [
         "App makes RegistryRunKey", "ClaudeAssistant makes ClaudeSkillTalk", "ClaudeCodeAssistant makes ClaudeSkillTalk",
-        "CommandCenter makes DatabaseKey", "CommandCenter makes FeatureHost", "Models makes LocalSkillTalk", "Policies makes RegistryPolicy",
+        "CommandCenter makes DatabaseKey", "Models makes LocalSkillTalk", "Policies makes RegistryPolicy",
         "Program makes RegistryRunKey", "RealDesktop makes BrowserPage", "RealDesktop makes DesktopKeyboard", "Speaker makes LocalSpeechEngine",
         "Speaker makes PiperVoice", "Speaker makes SpeechOutput", "Speaker makes WindowsVoices",
     ];
@@ -99,7 +99,7 @@ public class StructureTests
 
     [Fact]
     public void Parts_are_put_together_in_few_places() => Only(KnownMakers, $"This makes a part itself; {nameof(AppServices)} does that, and hands it over",
-        Made().Where(m => m.Maker != nameof(AppServices) && !(m.Maker == nameof(CommandCenter) && typeof(IFeature).IsAssignableFrom(m.Made))).Select(m => $"{m.Maker} makes {m.Made.Name}"));
+        Made().Where(m => m.Maker != nameof(AppServices) && !(m.Maker == nameof(CommandCenter) && (typeof(IFeature).IsAssignableFrom(m.Made) || typeof(IAnswers).IsAssignableFrom(m.Made)))).Select(m => $"{m.Maker} makes {m.Made.Name}"));
 
     [Fact]
     public void Parts_are_used_through_their_interface() => Only(KnownDirectUse, "This needs one particular part, though that has an interface",

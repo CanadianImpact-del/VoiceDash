@@ -5,7 +5,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Remember that…", "what do you know about…", "forget…". Only the owner's own words get here, spoken with the wake word or typed: a model has no way in.</summary>
-internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IFeatureHost host, Understanding understanding, IDesktop desktop, StopSwitch stop, Speaking speaking) : IFeature
+internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IAnswering answering, Understanding understanding, IDesktop desktop, StopSwitch stop, Speaking speaking, TimeProvider clock) : IFeature
 {
     public IReadOnlyList<Ability> Abilities => [new(CommandKind.Memory, RunAsync)];
 
@@ -31,7 +31,7 @@ internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IFeatureHos
         if (Privacy.Filter.Clean(what).Found) { speaking.Reply(Notebook.SecretInNote); return false; }
         var (folder, pressed) = (notebook.Folder, stop.Token);
         if (await stop.UnlessPressed(Task.Run(() => folder.Notes().Any(n => n.Source == source && TextNormalizer.Normalize(n.Text) == TextNormalizer.Normalize(what))))) { speaking.Reply("I have that already."); return true; }
-        var saved = notebook.LastSaved = await Task.Run(() => folder.Save(what, source, from, host.Now));
+        var saved = notebook.LastSaved = await Task.Run(() => folder.Save(what, source, from, clock.GetLocalNow()));
         speaking.Reply($"I'll remember: “{saved.Text}”. If that's not right, say “{understanding.Name}undo that”.", pressed);
         _ = notebook.RefreshAsync();
         return true;
@@ -64,7 +64,7 @@ internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IFeatureHos
         if (found.Notes.Count == 0 && found.Files.Count == 0)
         {
             // "What do you know about black holes" isn't about memory.
-            if (orAsk) host.Ask(text);
+            if (orAsk) answering.Ask(text);
             else speaking.Reply($"I have no notes about {about}.");
             return;
         }
@@ -77,7 +77,7 @@ internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IFeatureHos
 
     private string SayDay(DateTimeOffset at)
     {
-        var (day, today) = (at.LocalDateTime.Date, host.Now.LocalDateTime.Date);
+        var (day, today) = (at.LocalDateTime.Date, clock.GetLocalNow().LocalDateTime.Date);
         return day == today ? "Today" : day == today.AddDays(-1) ? "Yesterday" : day.Year == today.Year ? $"On {day:MMMM d}" : $"On {day:MMMM d, yyyy}";
     }
 

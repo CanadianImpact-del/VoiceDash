@@ -26,6 +26,9 @@ internal sealed class SkillStarter(SkillList skills, SkillRuns runs, BriefReader
         return await runs.RunAsync(skill, words, phrase, planned);
     }
 
+    /// <summary>One is under way, whoever started it.</summary>
+    public bool Running => runs.Current is not null;
+
     /// <summary>Stops the one that the owner started. False when there is none.</summary>
     public bool Stop()
     {

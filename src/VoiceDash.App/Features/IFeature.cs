@@ -68,21 +68,3 @@ internal static class ToolOutcomes
         catch (InputRefusedException refused) { return (false, refused.Message); }
     }
 }
-
-/// <summary>What a feature may ask of the rest of VoiceDash, besides the parts it's given. It never gets the CommandCenter itself.</summary>
-internal interface IFeatureHost
-{
-    DateTimeOffset Now { get; }
-
-    /// <summary>A question, for whichever model it's meant for.</summary>
-    /// <param name="said">The whole phrase.</param>
-    void Ask(string said);
-    /// <summary>The same, for a new answer whatever was answered before.</summary>
-    /// <param name="askClaude">What happens without the local model. Left out, Claude gets the question as it is.</param>
-    Task AskAgainAsync(string question, bool forClaude, Func<Task<string>>? askClaude = null);
-    /// <summary>Nothing goes by that name. A model may know what was meant.</summary>
-    /// <param name="said">The whole phrase.</param>
-    void Unknown(string name, string said);
-    /// <summary>Ends VoiceDash, so that another version can take its place.</summary>
-    void Quit();
-}

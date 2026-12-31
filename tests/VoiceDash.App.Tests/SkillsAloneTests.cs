@@ -29,11 +29,12 @@ public sealed class SkillsAloneTests : IDisposable
         var (stop, apps, lastRequest, git) = (new StopSwitch(speaking), new AppList(new FakePrograms(), speaking), new LastRequest(history), new GitSource(new FakeCommands()));
         var who = new WhoAsks(stop);
         var questions = new Questions(speaking, history, new InputGate(), _clock, () => Policies.Current, (_, _) => Task.FromResult<string?>(null));
-        var models = new Models(new FakeClaude(), _claude, local, new TokenCounter(), apps, new FakeWindows(), Dispatcher.CurrentDispatcher);
+        var router = new LocalRouter(local);
+        var models = new Models(new FakeClaude(), _claude, local, router, new TokenCounter(), apps, new FakeWindows(), Dispatcher.CurrentDispatcher);
         var facts = new Facts(settings, history, _clock, git, new GitHubSource(new FakeCommands(), git), (_, _) => throw new HttpRequestException("offline"),
             (city, _, _) => Task.FromResult<string?>($"It's sunny in {city}."), _ => throw new HttpRequestException("offline"));
         var notebook = new Notebook(_database, settings, who, understanding, stop, questions, speaking);
-        var notes = new NotesForModels(notebook, local, new LocalRouter(local), who, thinking, questions, speaking, _clock);
+        var notes = new NotesForModels(notebook, local, router, who, thinking, questions, speaking, _clock);
         var skills = new SkillList(settings, apps, understanding, history);
         var tools = new SkillTools(facts, notes, () => "Half full.", new SkillMaker(skills, models, who, thinking, questions, speaking), history, thinking, questions, speaking,
             (action, _) => { _did.Add(action.Action); return Task.FromResult(new ToolOutcome("Done.")); });

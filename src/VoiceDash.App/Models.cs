@@ -6,7 +6,7 @@ namespace VoiceDash.App;
 
 /// <summary>The models there are, and the way to each: Claude, through Claude Code or with the owner's key, and the one on this PC.</summary>
 /// <param name="ui">Claude answers on other threads. What it says and wants comes back on this one.</param>
-internal sealed class Models(IClaude byKey, IClaude code, ILocalServer local, TokenCounter tokens, AppList apps, IWindowsControls pc, Dispatcher ui) : IDisposable
+internal sealed class Models(IClaude byKey, IClaude code, ILocalServer local, LocalRouter router, TokenCounter tokens, AppList apps, IWindowsControls pc, Dispatcher ui) : IDisposable
 {
     private static PolicyRules Rules => Policies.Current;
 
@@ -60,6 +60,12 @@ internal sealed class Models(IClaude byKey, IClaude code, ILocalServer local, To
     }
 
     // ---------- the one on this PC ----------
+
+    public bool LocalOn => local.Enabled;
+    public bool LocalLoading => local.State == LocalModelState.Loading;
+
+    /// <summary>What it makes of a question: an answer, something to do, or that it's for Claude. When it's off that comes at once.</summary>
+    public Task<RouteDecision> DecideAsync(string question, bool forClaude, CancellationToken ct) => router.DecideAsync(question, forClaude, apps.All, ct, ClaudeReady);
 
     public bool LocalAllowed => local.Enabled && Rules.LocalModel;
 

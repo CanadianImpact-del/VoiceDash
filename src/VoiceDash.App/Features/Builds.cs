@@ -4,11 +4,14 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Do you support X?", having Claude Code build it, and updating to another version.</summary>
-internal sealed class Builds(IFeatureHost host, Models models, ClaudeTalk claude, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
+internal sealed class Builds(Models models, ClaudeTalk claude, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
     : IFeature
 {
     /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
     public bool CanInstall => updates.IsInstalled;
+
+    /// <summary>VoiceDash has to quit, so that another version can take its place.</summary>
+    public event Action? Leave;
 
     public IReadOnlyList<Ability> Abilities =>
     [
@@ -81,7 +84,7 @@ internal sealed class Builds(IFeatureHost host, Models models, ClaudeTalk claude
         speaking.Reply(message);
         if (!ok) return false;
         await history.FlushAsync(); // VoiceDash is about to quit
-        _ = Task.Delay(2500).ContinueWith(_ => host.Quit(), TaskScheduler.FromCurrentSynchronizationContext());
+        _ = Task.Delay(2500).ContinueWith(_ => Leave?.Invoke(), TaskScheduler.FromCurrentSynchronizationContext());
         return true;
     }
 
@@ -120,7 +123,7 @@ internal sealed class Builds(IFeatureHost host, Models models, ClaudeTalk claude
         history.Job(phrase, JobKind.Update, ok);
         if (!ok) return false;
         await history.FlushAsync();
-        host.Quit();
+        Leave?.Invoke();
         return true;
     }
 }

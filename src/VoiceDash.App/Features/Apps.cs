@@ -5,7 +5,7 @@ namespace VoiceDash.App.Features;
 
 /// <summary>Opening and closing apps, and what their windows look like.</summary>
 /// <param name="openSite">For "open youtube", which is no app.</param>
-internal sealed class Apps(IFeatureHost host, AppList list, IPrograms programs, IDesktop desktop, Func<Permit, string, (bool Ok, string Message)> openSite,
+internal sealed class Apps(IAnswering answering, AppList list, IPrograms programs, IDesktop desktop, Func<Permit, string, (bool Ok, string Message)> openSite,
     WindowWork windows, Questions questions, Speaking speaking) : IFeature
 {
     private string? _lastOpened; // what "it" means in "bring it to the front"
@@ -35,7 +35,7 @@ internal sealed class Apps(IFeatureHost host, AppList list, IPrograms programs, 
         // "open youtube": not an app, but a well-known website.
         else if (WebSites.IsKnown(target)) return windows.SayAsync(() => openSite(permit.Also(PolicyAction.OpenWebsite), target));
         // "open whatever I use for music" isn't an app name; Claude may know what was meant.
-        else host.Unknown(target, phrase.Text);
+        else answering.Unknown(target, phrase.Text);
         return Task.FromResult(true);
     }
 

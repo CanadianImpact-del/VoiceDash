@@ -7,13 +7,13 @@ namespace VoiceDash.App.Features;
 /// <summary>What VoiceDash can say without a model: the time, the date, the weather, and how many tokens Claude has used.</summary>
 /// <param name="report">The weather for a city and a time. Null when there's no such place.</param>
 /// <param name="search">Searches the web in the browser, if that's allowed to whoever asked.</param>
-internal sealed class QuickAnswers(IFeatureHost host, AppSettings settings, Func<string, string?, CancellationToken, Task<string?>> report, Func<Asker, string, Task> search,
-    TokenCounter tokens, StopSwitch stop, Speaking speaking) : IFeature
+internal sealed class QuickAnswers(AppSettings settings, Func<string, string?, CancellationToken, Task<string?>> report, Func<Asker, string, Task> search,
+    TokenCounter tokens, StopSwitch stop, Speaking speaking, TimeProvider clock) : IFeature
 {
     public IReadOnlyList<Ability> Abilities =>
     [
-        new(CommandKind.Time, (_, _, _) => speaking.Reply($"It's {host.Now:h:mm tt}.")),
-        new(CommandKind.Date, (_, _, _) => speaking.Reply($"Today is {host.Now:dddd, MMMM d, yyyy}.")),
+        new(CommandKind.Time, (_, _, _) => speaking.Reply($"It's {clock.GetLocalNow():h:mm tt}.")),
+        new(CommandKind.Date, (_, _, _) => speaking.Reply($"Today is {clock.GetLocalNow():dddd, MMMM d, yyyy}.")),
         new(CommandKind.Weather, (c, _, r) => stop.Unwaited(stop.TellAsync(WeatherAsync(r.By, c.Target, c.Text)))),
         new(CommandKind.TokenUsage, (_, _, _) => stop.Unwaited(stop.TellAsync(TokensAsync()))),
     ];

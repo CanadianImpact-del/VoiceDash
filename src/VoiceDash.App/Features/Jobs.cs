@@ -5,7 +5,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Work on my sales spreadsheet": Claude Code does it on a copy, and VoiceDash says when it's done.</summary>
-internal sealed class Jobs(Models models, IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : IFeature
+internal sealed class Jobs(Models models, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop, TimeProvider clock) : IFeature
 {
     private CancellationTokenSource? _watching;
 
@@ -77,10 +77,10 @@ internal sealed class Jobs(Models models, IFeatureHost host, LastRequest lastReq
     {
         var file = Path.Combine(folder, Work.ResultFile);
         DateTime seen = default;
-        var until = host.Now.AddHours(10);
+        var until = clock.GetLocalNow().AddHours(10);
         try
         {
-            while (host.Now < until)
+            while (clock.GetLocalNow() < until)
             {
                 await Task.Delay(AppPaths.Override is null ? 2000 : 50, ended);
                 try

@@ -5,7 +5,7 @@ namespace VoiceDash.App.Features;
 
 /// <summary>What runs by itself at its time: the morning brief and skills with a schedule. Nobody asked for it just then, so it only looks things up and shows them.</summary>
 /// <param name="idle">Nothing is being said, asked, answered or carried out.</param>
-internal sealed class Planner(Schedules schedules, SkillList skills, SkillStarter starter, Models models, MorningBrief brief, BriefReader reader, IFeatureHost host, Speaking speaking, AppSettings settings,
+internal sealed class Planner(Schedules schedules, SkillList skills, SkillStarter starter, Models models, MorningBrief brief, BriefReader reader, IAnswering answering, Speaking speaking, AppSettings settings,
     TimeProvider clock, Func<bool> idle) : IFeature
 {
     private readonly Queue<string> _due = new(); // waits until nothing else goes on
@@ -75,7 +75,7 @@ internal sealed class Planner(Schedules schedules, SkillList skills, SkillStarte
         {
             case "more":
                 if (brief.Today?.More(command.Text!) is { } more) speaking.Reply(more);
-                else host.Ask(text);
+                else answering.Ask(text);
                 return true;
             case "off":
                 brief.Turn(on: false);
