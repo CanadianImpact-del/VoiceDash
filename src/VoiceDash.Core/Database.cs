@@ -26,13 +26,11 @@ public sealed class DatabaseLockedException(string message, Exception? inner = n
 /// </summary>
 public sealed class Database : IDisposable
 {
-    // Each entry moves the database one version on. Only ever add to the end.
-    private static readonly string[] Migrations = [History.Tables1, Alarms.Tables2, History.Tables3, Memory.Tables4, Conversations.Tables5, Schedules.Tables6];
-
     private static readonly string[] Extras = ["-journal", "-wal", "-shm"];
 
     private readonly string _path;
     private readonly IDatabaseKey _key;
+    private readonly IReadOnlyList<string> _tables;
     private readonly Action<Exception> _fault;
     private readonly Action<string>? _step;
     private readonly BlockingCollection<Action> _work = [];
@@ -40,12 +38,14 @@ public sealed class Database : IDisposable
     private SqliteConnection? _db;
     private bool _told;
 
+    /// <param name="tables">What makes the tables. Each entry moves the database one version on, so only ever add to the end.</param>
     /// <param name="fault">Told about the first problem of each run. VoiceDash goes on without the database.</param>
     /// <param name="step">For tests: told before each step of moving an older database, and may throw there.</param>
-    public Database(string path, IDatabaseKey key, Action<Exception> fault, Action<string>? step = null)
+    public Database(string path, IDatabaseKey key, IReadOnlyList<string> tables, Action<Exception> fault, Action<string>? step = null)
     {
         _path = path;
         _key = key;
+        _tables = tables;
         _fault = fault;
         _step = step;
         // A thread of its own, so that closing never has to wait for one of the shared ones to be free.
@@ -157,22 +157,22 @@ public sealed class Database : IDisposable
         catch { db.Dispose(); throw; }
     }
 
-    private static void Migrate(SqliteConnection db)
+    private void Migrate(SqliteConnection db)
     {
         var version = Version(db, "main");
-        for (; version < Migrations.Length; version++)
+        for (; version < _tables.Count; version++)
         {
             using var step = db.BeginTransaction();
-            Run(db, Migrations[version]);
+            Run(db, _tables[version]);
             Run(db, $"PRAGMA user_version = {version + 1}");
             step.Commit();
         }
     }
 
-    private static int Version(SqliteConnection db, string schema)
+    private int Version(SqliteConnection db, string schema)
     {
         var version = Convert.ToInt32(Scalar(db, $"PRAGMA {schema}.user_version"), CultureInfo.InvariantCulture);
-        return version <= Migrations.Length ? version : throw new InvalidOperationException("The database was made by a newer version of VoiceDash.");
+        return version <= _tables.Count ? version : throw new InvalidOperationException("The database was made by a newer version of VoiceDash.");
     }
 
     // ---------- from before it was encrypted ----------

@@ -39,7 +39,7 @@ public class FollowUpWindowTests
         await rig.Spoken();
         await rig.Say(words);
         Assert.Empty(rig.Actions);
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
         Assert.Equal((50, false), rig.Windows.Sound);
         Assert.Null(rig.Card);
         Assert.Equal("Say “Dwayne” first for that.", rig.Last);
@@ -89,7 +89,7 @@ public class FollowUpWindowTests
         Assert.Equal([true, true, true, true, true, false], rig.Code.Outcomes.Select(o => o.IsError));
         Assert.Equal(["mute"], rig.Actions); // which is fine
         Assert.Equal((50, true), rig.Windows.Sound);
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
 
         rig.Code.Outcomes.Clear();
         await rig.Say("Dwayne, tell me a story"); // with the name everything works again
@@ -157,7 +157,7 @@ public class EverydayTests
 
         await rig.Type("cancel the timer");
         Assert.Equal("Cancelled the 1 hour timer.", rig.Last);
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
     });
 
     [Fact]
@@ -172,7 +172,7 @@ public class EverydayTests
         {
             await rig.Until(() => rig.Texts.Any(t => t.StartsWith("You had a reminder")), "The late reminder");
             Assert.Contains("You had a reminder for 2:40 PM: call Sam.", rig.Texts);
-            Assert.Empty(rig.Center.PendingAlarms);
+            Assert.Empty(rig.Center.Timers.Pending);
         }, rig => rig.Clock.Time += TimeSpan.FromHours(2), keepFiles: true);
     }
 

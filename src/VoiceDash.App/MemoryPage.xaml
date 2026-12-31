@@ -11,15 +11,15 @@
         </DockPanel>
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource PaleGreenBrush}"
                    Text="Only what you ask VoiceDash to remember. The notes are plain files, not encrypted, that you can also open in Obsidian. A few that fit your question go to Claude with it, unless you keep them on this PC."/>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding MemoryRoot, Mode=OneWay}" FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/>
-        <CheckBox DockPanel.Dock="Top" Content="Keep memory on this PC: only the local model may read it" IsChecked="{Binding KeepMemoryHere}" Foreground="{StaticResource TextBrush}" Margin="0,8,0,8"/>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Notebook.Root, Mode=OneWay}" FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/>
+        <CheckBox DockPanel.Dock="Top" Content="Keep memory on this PC: only the local model may read it" IsChecked="{Binding Notebook.KeepHere}" Foreground="{StaticResource TextBrush}" Margin="0,8,0,8"/>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,8,10">
             <Button DockPanel.Dock="Right" Content="Search" Margin="8,0,0,0" Click="Search_Click"/>
             <TextBox x:Name="About" AutomationProperties.Name="Search the notes" KeyDown="About_KeyDown"/>
         </DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding MemoryNotice, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,8"/>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Notebook.Notice, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,8"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding MemoryRows}">
+            <ItemsControl ItemsSource="{Binding Notebook.Rows}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1" CornerRadius="4" Padding="14,8" Margin="0,0,8,8">

@@ -10,7 +10,7 @@
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource PaleGreenBrush}"
                    Text="What you asked out loud, and the answers, so VoiceDash can find them again and needn't ask twice. Encrypted, only on this PC. Never what you type, questions about pages, or skills. Other voices near the microphone aren't kept, unless they say the wake word or speak right after an answer."/>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,8,0,8">
-            <CheckBox x:Name="On" Content="Keep my questions and answers" IsEnabled="{Binding MaySaveConversations, Mode=OneWay}" IsChecked="{Binding ConversationsOn, Mode=OneWay}" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Click="On_Click"/>
+            <CheckBox x:Name="On" Content="Keep my questions and answers" IsEnabled="{Binding Kept.Allowed, Mode=OneWay}" IsChecked="{Binding Kept.On, Mode=OneWay}" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Click="On_Click"/>
             <TextBlock Text="for" Margin="12,0,8,0" VerticalAlignment="Center"/>
             <TextBox x:Name="Days" Width="60" AutomationProperties.Name="Days to keep them, 1 to 365" LostFocus="Days_LostFocus"/>
             <TextBlock Text="days" Margin="8,0,0,0" VerticalAlignment="Center"/>
@@ -19,9 +19,9 @@
             <Button DockPanel.Dock="Right" Content="Search" Margin="8,0,0,0" Click="Search_Click"/>
             <TextBox x:Name="About" AutomationProperties.Name="Search the history" KeyDown="About_KeyDown"/>
         </DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding HistoryNotice, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,8"/>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Kept.Notice, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,8"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding ExchangeRows}">
+            <ItemsControl ItemsSource="{Binding Kept.Rows}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1" CornerRadius="4" Padding="14,8" Margin="0,0,8,8">

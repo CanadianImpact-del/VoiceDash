@@ -23,7 +23,7 @@ public sealed class DatabaseTests : IDisposable
 
     public void Dispose() => TempFiles.DeleteFolder(_folder);
 
-    private Database Open(Action<string>? step = null) => new(Db, _key, _faults.Add, step);
+    private Database Open(Action<string>? step = null) => new(Db, _key, DatabaseTables.All, _faults.Add, step);
 
     private static byte[] Raw(string file)
     {
@@ -84,7 +84,7 @@ public sealed class DatabaseTests : IDisposable
         try
         {
             var path = Path.Combine(folder, "a.db");
-            var db = new Database(path, new MemoryKey(), _ => { });
+            var db = new Database(path, new MemoryKey(), DatabaseTables.All, _ => { });
             db.Write(c => Database.Run(c, "CREATE TABLE t (a)"));
             db.Dispose();
             using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // written, and let go of
@@ -134,7 +134,7 @@ public sealed class DatabaseTests : IDisposable
     [Fact]
     public async Task A_key_that_doesnt_reach_the_disk_isnt_used()
     {
-        using var db = new Database(Db, new ForgetfulKey(), _faults.Add);
+        using var db = new Database(Db, new ForgetfulKey(), DatabaseTables.All, _faults.Add);
         Assert.False(await db.WriteAsync(_ => { }));
         Assert.False(File.Exists(Db));
         Assert.DoesNotContain(_faults, f => f.ToString().Contains(Convert.ToHexString(ForgetfulKey.Last!), StringComparison.OrdinalIgnoreCase));

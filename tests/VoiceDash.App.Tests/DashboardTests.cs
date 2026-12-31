@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -22,11 +23,28 @@ public class DashboardTests
         png.Save(file);
     }
 
+    /// <summary>What a window shows, it asks for by name. WPF only tells a debugger when there's nothing by that name.</summary>
+    private sealed class WrongNames : TraceListener
+    {
+        public List<string> Found { get; } = [];
+        public WrongNames()
+        {
+            PresentationTraceSources.Refresh();
+            PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
+            PresentationTraceSources.DataBindingSource.Listeners.Add(this);
+        }
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message) => Found.Add(message ?? "");
+        protected override void Dispose(bool disposing) => PresentationTraceSources.DataBindingSource.Listeners.Remove(this);
+    }
+
     [Theory]
     [InlineData(1200, 740)]
     [InlineData(1920, 1040)]
     public void Every_view_shows(double width, double height) => Rig.Run(async rig =>
     {
+        using var wrong = new WrongNames();
+        await rig.Say("Dwayne, remember that the bakery opens at nine");
         rig.Code.Reply = "For the headline, try “Exceptional coffee, imported raw and roasted here for your business.” Would you like more ideas?";
         await rig.Say("Dwayne, suggest a headline for my coffee website");
         await rig.Until(() => rig.Last.EndsWith("ideas?"), "an answer");
@@ -66,7 +84,8 @@ public class DashboardTests
             Shoot(options, $"settings-{width}");
         }
         finally { options.Close(); }
-    }, rig => rig.Settings.FullScreen = false);
+        Assert.Equal([], wrong.Found);
+    }, rig => { rig.Settings.FullScreen = false; rig.Settings.SaveConversations = true; });
 
     /// <summary>The buttons of a question must be in sight without scrolling, also when it comes in while the window is open.</summary>
     [Fact]

@@ -4,13 +4,10 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
-// Follow-ups without the wake word, timers and reminders, and a microphone that's turned down.
-public sealed partial class CommandCenter
+// Follow-ups without the wake word, the clock, and a microphone that's turned down.
+internal sealed partial class CommandCenter
 {
     // ---------- a follow-up without the wake word ----------
-
-    // Set while a phrase is carried out that was said without the wake word. It goes along with everything the phrase starts.
-    private static readonly AsyncLocal<bool> InFollowUp = new();
 
     private readonly DispatcherTimer _followTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private DateTimeOffset _followEnds;
@@ -19,15 +16,7 @@ public sealed partial class CommandCenter
     private bool _spoke;      // and it has been heard
     private int _deciding;    // phrases being turned into words: the window stays open for them
     /// <summary>Something was said that isn't carried out yet.</summary>
-    internal bool Handling => _deciding > 0 || _pendingSend is not null || _lookingBack > 0;
-    private int _lookingBack; // searches of the memory and the history, which come before a model is asked
-
-    private async Task<T> LookBackAsync<T>(Func<Task<T>> search)
-    {
-        _lookingBack++;
-        try { return await search(); }
-        finally { _lookingBack--; }
-    }
+    internal bool Handling => _deciding > 0 || _pendingSend is not null || _thinking.Searching;
     private bool _toldName;
 
     public bool FollowUpOn => Rules.MayWakeWord && (_settings.FollowUp ?? Core.FollowUp.IsOn(null, Rules.Profile) && Rules.WakeWord);
@@ -102,27 +91,16 @@ public sealed partial class CommandCenter
         }
     }
 
-    /// <summary>For a question that's answered with yes or no, in whichever words. Anything else is no answer.</summary>
-    private Func<string, Action?> YesNo(Action yes, Action? no = null) => text => _parser.Parse(text).Kind switch
-    {
-        CommandKind.Confirm => yes,
-        CommandKind.Deny => no ?? (() => { }),
-        _ => null,
-    };
-
     // ---------- the clock: timers, reminders and what's planned ----------
 
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly Alarms _alarms;
-
-    public IReadOnlyList<Alarm> PendingAlarms => _alarms.All;
 
     /// <summary>Something to show even when the window is hidden: a title and a text.</summary>
     public event Action<string, string>? NotificationRequested { add => _speaking.Notified += value; remove => _speaking.Notified -= value; }
 
     private async Task StartClockAsync()
     {
-        await _alarms.LoadAsync();
+        await Timers.LoadAsync();
         await _schedules.LoadAsync();
         _schedulesLoaded = true;
         ClockTick();
@@ -131,142 +109,8 @@ public sealed partial class CommandCenter
 
     internal void ClockTick()
     {
-        foreach (var alarm in _alarms.TakeDue(Now)) Announce(alarm);
+        Timers.Tick();
         ScheduleTick();
-    }
-
-    private void Announce(Alarm alarm)
-    {
-        bool late = Now - alarm.Due >= Alarms.Late;
-        var due = SpokenTime.Say(alarm.Due, Now, _services.Clock.LocalTimeZone);
-        bool locked = _services.Windows.Locked;
-        if (alarm.Kind == AlarmKind.Timer)
-        {
-            var done = late ? $"Your {alarm.TimerName} went off at {due}." : $"Your {alarm.TimerName} is done.";
-            _services.Windows.Chime();
-            _speaking.Announce("Timer", done, speak: true);
-            return;
-        }
-        var text = late ? $"You had a reminder for {due}: {alarm.Text}." : $"Here's your reminder: {alarm.Text}.";
-        // On the lock screen anyone could hear or read it.
-        _speaking.Announce("Reminder", text, speak: !_services.Windows.DoNotDisturb, forAnyone: locked ? "You have a reminder." : null);
-    }
-
-    /// <summary>A timer or a reminder that a model asks for.</summary>
-    private ToolOutcome SetAlarm(ActionTag action)
-    {
-        var words = action.Action == "timer" ? "set a timer for " + action.Target : "remind me " + action.Target;
-        if (EverydayCommands.Parse(TextNormalizer.Normalize(words), words) is not { Text: not null, Target: "start" or "add" } c)
-            return new ToolOutcome($"I couldn't tell the time in “{action.Target}”.", IsError: true);
-        if (c.Kind == CommandKind.Timer) TimerCommand(c);
-        else ReminderCommand(c);
-        return new ToolOutcome("VoiceDash did that and is telling the user.", Spoken: "");
-    }
-
-    private void TimerCommand(VoiceCommand c)
-    {
-        switch (c.Target)
-        {
-            case "start" when c.Text is null:
-                _questions.Ask("For how long?", text => SpokenTime.Duration(Spare(text)) is { } length ? () => StartTimer(length, c.Detail) : null);
-                break;
-            case "start": StartTimer(TimeSpan.FromSeconds(long.Parse(c.Text!, System.Globalization.CultureInfo.InvariantCulture)), c.Detail); break;
-            case "left": Reply(TimeLeft(c.Text)); break;
-            default: Cancel(AlarmKind.Timer, c.Target == "cancel all", c.Text); break;
-        }
-    }
-
-    // "for ten minutes", "make it ten minutes"
-    private static string Spare(string text) => System.Text.RegularExpressions.Regex.Replace(TextNormalizer.Normalize(text), @"^(?:make it|for|in|say|at)\s+", "");
-
-    private void StartTimer(TimeSpan length, string? name)
-    {
-        if (length > TimeSpan.FromDays(1)) { Reply("A timer can be a day at most. For longer, ask me to remind you."); return; }
-        if (_alarms.Add(AlarmKind.Timer, name ?? "", Now + length, Now) is null) { Reply(TooMany); return; }
-        Reply(name is null ? $"Timer set for {SpokenTime.Say(length)}." : $"{Wording.Capitalize(name)} timer set for {SpokenTime.Say(length)}.");
-    }
-
-    private const string TooMany = "That's more timers and reminders than I can keep. Cancel some first.";
-
-    private string TimeLeft(string? name)
-    {
-        var timers = _alarms.Find(AlarmKind.Timer, name);
-        if (timers.Count == 0) return name is null ? "No timer is running." : $"I don't have a {name} timer.";
-        string Left(Alarm t) => SpokenTime.Say(t.Due - Now);
-        return timers.Count == 1
-            ? $"{Left(timers[0])} left on your {timers[0].TimerName}."
-            : $"You have {timers.Count} timers. " + string.Join(" ", timers.Select(t => $"{Wording.Capitalize(t.TimerName)}: {Left(t)} left."));
-    }
-
-    private void Cancel(AlarmKind kind, bool all, string? name)
-    {
-        var word = kind == AlarmKind.Timer ? "timer" : "reminder";
-        var found = _alarms.Find(kind, name);
-        if (found.Count == 0) { Reply(name is null ? $"There's no {word} to cancel." : $"I don't have a {word} like that."); return; }
-        if (found.Count > 1 && !all)
-        {
-            _questions.Ask($"Which one: {Wording.JoinOr(found.Select(Describe))}?", text =>
-            {
-                var said = TextNormalizer.Normalize(text);
-                if (said is "all" or "all of them" or "both" or "every one") return () => { _alarms.Remove(found); Reply($"Cancelled {found.Count} {word}s."); };
-                said = System.Text.RegularExpressions.Regex.Replace(said, @"^(?:cancel\s+)?(?:the\s+)?|\s+(?:one|timer|reminder)$", "");
-                return said.Length > 0 && _alarms.Find(kind, said) is [var one] ? () => { _alarms.Remove([one]); Reply($"Cancelled {Describe(one)}."); } : null;
-            });
-            return;
-        }
-        _alarms.Remove(found);
-        Reply(found.Count == 1 ? $"Cancelled {Describe(found[0])}." : $"Cancelled {found.Count} {word}s.");
-
-        string Describe(Alarm a) => a.Kind == AlarmKind.Timer ? $"the {a.TimerName}" : $"the one at {SpokenTime.Say(a.Due, Now, _services.Clock.LocalTimeZone)}, {a.Text}";
-    }
-
-    private void ReminderCommand(VoiceCommand c)
-    {
-        switch (c.Target)
-        {
-            case "list":
-                var all = _alarms.Of(AlarmKind.Reminder);
-                Reply(all.Count == 0 ? "You have no reminders." : (all.Count == 1 ? "You have one reminder: " : $"You have {all.Count} reminders: ") +
-                    string.Join("; ", all.Take(5).Select(a => $"{SpokenTime.Say(a.Due, Now, _services.Clock.LocalTimeZone)}, {a.Text}")) + (all.Count > 5 ? "; and more on screen." : "."));
-                foreach (var more in all.Skip(5)) Show($"{SpokenTime.Say(more.Due, Now, _services.Clock.LocalTimeZone)}: {more.Text}");
-                break;
-            case "add": Remind(c.Detail, c.Text); break;
-            default: Cancel(AlarmKind.Reminder, c.Target == "cancel all", c.Text); break;
-        }
-    }
-
-    private void Remind(string? when, string? what)
-    {
-        var zone = _services.Clock.LocalTimeZone;
-        if (what is null)
-        {
-            _questions.Ask("What should I remind you about?", text => text.Trim().Length > 1 ? () => Remind(when, System.Text.RegularExpressions.Regex.Replace(text.Trim().TrimEnd('.'), "^(?:to|about) ", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) : null);
-            return;
-        }
-        if (when is null)
-        {
-            _questions.Ask("When should I remind you?", text => Time(text) is null ? null : () => Remind(Time(text), what));
-            return;
-        }
-        if (SpokenTime.Moment(when, Now, zone) is not { } at)
-        {
-            Reply("That time has already passed.");
-            return;
-        }
-        if (at.Unclear)
-        {
-            _questions.Ask($"{SpokenTime.Say(at.At, Now, zone)}, or {SpokenTime.Say(at.Other!.Value, Now, zone)}? Morning or evening?", text => TextNormalizer.Normalize(text) switch
-            {
-                var s when System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(?:morning|a ?m)\b") => () => Set(at.At),
-                var s when System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(?:evening|night|tonight|afternoon|p ?m)\b") => () => Set(at.Other!.Value),
-                _ => null,
-            });
-            return;
-        }
-        Set(at.At);
-
-        string? Time(string text) => new[] { text, Spare(text), "in " + Spare(text) }.FirstOrDefault(t => SpokenTime.Moment(t, Now, zone) is not null);
-        void Set(DateTimeOffset due) => Reply(_alarms.Add(AlarmKind.Reminder, what, due, Now) is null ? TooMany : $"Okay, {SpokenTime.Say(due, Now, zone)}: {what}.");
     }
 
     // ---------- a microphone that's turned down ----------
@@ -283,8 +127,7 @@ public sealed partial class CommandCenter
         var level = _services.Windows.MicLevel();
         var why = level is { Muted: true } ? "Windows has your microphone muted." : level is { Percent: < QuietMicrophone.LowInput } low
             ? $"Windows has your microphone turned down to {low.Percent} percent." : "Your microphone is very quiet, so I may miss words.";
-        var asked = _questions.Ask(why + " Open the Windows sound settings?", YesNo(() => Open(new(PolicyAction.Launch, By(CommandSource.Voice, _stop.Token), App: "ms-settings:"),
-            permit => Processes.Start(permit, new System.Diagnostics.ProcessStartInfo("ms-settings:sound") { UseShellExecute = true }))), speak: false, buttons: true);
+        var asked = _questions.Ask(why + " Open the Windows sound settings?", _understanding.YesNo(Opener.SoundSettings), speak: false, buttons: true);
         asked.Heard = true; // answered with a click or by name; nothing listens for it
     }
 }

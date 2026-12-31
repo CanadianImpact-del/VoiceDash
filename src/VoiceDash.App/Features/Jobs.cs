@@ -5,7 +5,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Work on my sales spreadsheet": Claude Code does it on a copy, and VoiceDash says when it's done.</summary>
-internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
+internal sealed class Jobs(IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
 {
     private CancellationTokenSource? _watching;
 
@@ -54,7 +54,7 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
             var (ok, message) = features.StartWork(permit, folder);
             if (ok)
             {
-                host.Handled("a bigger job, with Claude Code", file is null ? ["what you asked for, to Claude"] : ["what you asked for and the file, to Claude"]);
+                lastRequest.Handled("a bigger job, with Claude Code", file is null ? ["what you asked for, to Claude"] : ["what you asked for and the file, to Claude"]);
                 _watching?.Cancel();
                 _ = WatchAsync(permit, folder, (_watching = new CancellationTokenSource()).Token);
             }

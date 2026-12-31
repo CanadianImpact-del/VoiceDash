@@ -34,11 +34,11 @@ public class PanelTests
     [Fact]
     public void Opens_only_pages_on_GitHub_and_CBC() => Rig.Run(rig =>
     {
-        foreach (var link in new[] { "http://github.com/a", "https://github.com.evil.test/a", "https://cbc.ca.evil.test/a", "file:///c:/x.exe", "calc", "" }) rig.Center.OpenLink(link);
+        foreach (var link in new[] { "http://github.com/a", "https://github.com.evil.test/a", "https://cbc.ca.evil.test/a", "file:///c:/x.exe", "calc", "" }) rig.Center.Opener.Link(link);
         Assert.Empty(rig.Actions);
-        rig.Center.OpenLink("https://github.com/a/b/pull/1");
+        rig.Center.Opener.Link("https://github.com/a/b/pull/1");
         Assert.Single(rig.Actions);
-        rig.Center.OpenLink("https://www.cbc.ca/news/a");
+        rig.Center.Opener.Link("https://www.cbc.ca/news/a");
         Assert.Equal(2, rig.Actions.Count());
         return Task.CompletedTask;
     });

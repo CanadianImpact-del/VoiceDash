@@ -5,7 +5,7 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Make a website about ...": Claude writes one page, VoiceDash saves it in a new folder and opens it. "Plan a website": Claude Code designs one.</summary>
-internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
+internal sealed class Websites(IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
 {
     private CancellationTokenSource? _making;
 
@@ -28,7 +28,7 @@ internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking spea
         if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
         if (!host.ClaudeReady) { speaking.Reply("I need Claude to make a website, and it isn't set up."); return false; }
         speaking.Reply("Okay, I'm making it. That can take a few minutes, and I'll open it when it's done.");
-        host.Handled("a website, with Claude", "what you asked for, to Claude");
+        lastRequest.Handled("a website, with Claude", "what you asked for, to Claude");
         _ = MakeAsync(permit, wish);
         return true;
     }
@@ -48,7 +48,7 @@ internal sealed class Websites(IFeatureHost host, StopSwitch stop, Speaking spea
         {
             speaking.Reply("Okay, I'm getting the folder ready.");
             var (ok, message) = await features.PlanWebsiteAsync(ruling.With(yes), wish, about, OwnersFolders.Websites.Path, stop.Token);
-            if (ok) host.Handled("a website plan, with Claude Code", "what you asked for, to Claude");
+            if (ok) lastRequest.Handled("a website plan, with Claude Code", "what you asked for, to Claude");
             speaking.Reply(message);
             return ok;
         }

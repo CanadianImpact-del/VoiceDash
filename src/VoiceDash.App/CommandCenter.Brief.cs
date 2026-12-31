@@ -1,11 +1,10 @@
-using System.Globalization;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
 // What runs by itself: the morning brief and scheduled skills. Nobody asked for it just then, so it only looks things up and shows them.
-public sealed partial class CommandCenter
+internal sealed partial class CommandCenter
 {
     private const string BriefName = "morning-brief";
     private static readonly TimeSpan Stale = TimeSpan.FromMinutes(30);
@@ -44,7 +43,7 @@ public sealed partial class CommandCenter
     }
 
     /// <summary>Nothing is being said, asked, answered or carried out.</summary>
-    private bool Idle => _skillRun is null && _claudeCts is null && !_questions.Pending && !InWindow && !_pushToTalk && !FollowUpOpen
+    private bool Idle => _skillRun is null && !_thinking.Busy && !_questions.Pending && !InWindow && !_pushToTalk && !FollowUpOpen
         && !_speaker.IsSpeaking && _listener?.InSpeech != true && State is not (MicState.Thinking or MicState.Heard or MicState.Speaking);
 
     private void SetSchedules()
@@ -85,20 +84,18 @@ public sealed partial class CommandCenter
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
             async Task<Fact<T>> From<T>(PolicyAction source, Func<Task<Fact<T>>> ask) where T : class
             {
-                if (ActionPolicy.Decide(new PolicyRequest(source, ByItself)) is { Decision: not PolicyDecision.Allow } no) return Fact<T>.Off(no.Reason);
+                if (ActionPolicy.Decide(new PolicyRequest(source, _who.ByItself)) is { Decision: not PolicyDecision.Allow } no) return Fact<T>.Off(no.Reason);
                 try { return await ask(); }
                 catch (Exception ex) { if (ex is not OperationCanceledException) AppPaths.LogError($"Brief: {source}", ex); return new(FactStatus.CouldNotCheck, null); }
             }
-            var calendar = From(PolicyAction.ReadCalendar, () => CalendarAsync(0, limit.Token));
-            var weather = From(PolicyAction.ReadWeather, () => WeatherFactAsync("", limit.Token));
-            var news = From(PolicyAction.ReadNews, () => NewsAsync(limit.Token));
-            var hub = From(PolicyAction.ReadGitHub, () => _settings.ProjectFolders.Count == 0 ? Task.FromResult(Fact<GitHubStatus>.Off("No project folders are chosen in Settings.")) : _gitHub.StatusAsync(_settings.ProjectFolders, "", limit.Token));
-            var git = From(PolicyAction.ReadGit, () => GitAsync("last working day", limit.Token));
-            var folder = _memory.Folder;
-            var notes = MayRead(PolicyAction.ReadMemory, ByItself) ? await Task.Run(() => Brief.FromMemory(folder.Notes().Where(n => !Privacy.Filter.Clean(n.Text).Found), Today)) : [];
-            var due = _alarms.Of(AlarmKind.Reminder).Where(a => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.Due, _services.Clock.LocalTimeZone).DateTime) == Today)
-                .Select(a => $"{a.Text}, at {TimeZoneInfo.ConvertTime(a.Due, _services.Clock.LocalTimeZone).ToString("h:mm tt", CultureInfo.InvariantCulture)}");
-            var brief = Brief.Build(new(Today, Now, await calendar, await weather, await hub, await git, [.. due, .. notes], await news));
+            var calendar = From(PolicyAction.ReadCalendar, () => _facts.CalendarAsync(0, limit.Token));
+            var weather = From(PolicyAction.ReadWeather, () => _facts.WeatherAsync("", limit.Token));
+            var news = From(PolicyAction.ReadNews, () => _facts.NewsAsync(limit.Token));
+            var hub = From(PolicyAction.ReadGitHub, () => _settings.ProjectFolders.Count == 0 ? Task.FromResult(Fact<GitHubStatus>.Off("No project folders are chosen in Settings.")) : _facts.GitHubAsync("", limit.Token));
+            var git = From(PolicyAction.ReadGit, () => _facts.GitAsync("last working day", limit.Token));
+            var folder = Notebook.Folder;
+            var notes = WhoAsks.May(PolicyAction.ReadMemory, _who.ByItself) ? await Task.Run(() => Brief.FromMemory(folder.Notes().Where(n => !Privacy.Filter.Clean(n.Text).Found), Today)) : [];
+            var brief = Brief.Build(new(Today, Now, await calendar, await weather, await hub, await git, [.. Timers.RemindersOn(Today), .. notes], await news));
             _brief = brief;
             try { await Task.Run(() => folder.SaveOutput($"{brief.Day:yyyy-MM-dd} morning brief", brief.Markdown)); }
             catch (MemoryException ex) { AppPaths.LogError("Saving the brief", ex); }
@@ -109,17 +106,6 @@ public sealed partial class CommandCenter
             return brief;
         }
         finally { _preparing = false; Raise(nameof(RunningNow)); }
-    }
-
-    private async Task<Fact<IReadOnlyList<Headline>>> NewsAsync(CancellationToken ct)
-    {
-        if (!_settings.BriefNews) return Fact<IReadOnlyList<Headline>>.Off("The news is turned off in Settings.");
-        try { return NewsFeed.Read(await _services.News(ct)); }
-        catch (Exception ex)
-        {
-            AppPaths.LogError("News", ex);
-            return Fact<IReadOnlyList<Headline>>.NotChecked("The news from CBC couldn't be reached.");
-        }
     }
 
     /// <summary>Offers a brief that's ready once somebody is there and nothing is going on. What's in it isn't said unasked.</summary>
@@ -136,7 +122,7 @@ public sealed partial class CommandCenter
         const string ready = "Your morning brief is ready.";
         _speaking.Notify("Morning brief", ready + " It's on the dashboard.");
         _answering = false;
-        _questions.Ask(ready + " Shall I read it?", said => TextNormalizer.Normalize(said) is "skip" or "skip it" or "not now" or "later" ? () => Reply("Okay.") : _parser.Parse(said).Kind switch
+        _questions.Ask(ready + " Shall I read it?", said => TextNormalizer.Normalize(said) is "skip" or "skip it" or "not now" or "later" ? () => Reply("Okay.") : Parser.Parse(said).Kind switch
         {
             CommandKind.Confirm => () => _stop.Unwaited(ReadBriefAsync()),
             CommandKind.Deny => () => Reply("Okay."),
@@ -150,9 +136,9 @@ public sealed partial class CommandCenter
         _briefWaiting = null;
         if (TodaysBrief is not { } brief || Now - brief.At > Stale || brief.NotChecked.Count > 0 && Now - brief.At > TimeSpan.FromMinutes(1))
         {
-            State = MicState.Thinking;
+            _thinking.Show();
             try { brief = await _stop.UnlessPressed(PrepareBriefAsync()); }
-            finally { if (State == MicState.Thinking) State = Resting; }
+            finally { _thinking.Hide(); }
         }
         _readingBrief = true;
         Reply(brief.Spoken);
@@ -162,7 +148,7 @@ public sealed partial class CommandCenter
     /// <summary>"Skip" while the brief is being read or offered. Otherwise it means the next song.</summary>
     private bool SkipBrief(string text)
     {
-        if (TextNormalizer.Normalize(_parser.WithoutWakeWord(text)) is not ("skip" or "skip it" or "skip the brief" or "skip my brief") || !_readingBrief || !_speaker.IsSpeaking) return false;
+        if (TextNormalizer.Normalize(Parser.WithoutWakeWord(text)) is not ("skip" or "skip it" or "skip the brief" or "skip my brief") || !_readingBrief || !_speaker.IsSpeaking) return false;
         _readingBrief = false;
         _speaker.StopAll();
         return true;
@@ -174,7 +160,7 @@ public sealed partial class CommandCenter
         {
             case "more":
                 if (TodaysBrief?.More(command.Text!) is { } more) Reply(more);
-                else Ask(_parser.WithoutWakeWord(text), text);
+                else Ask(Parser.WithoutWakeWord(text), text);
                 return true;
             case "off":
                 _settings.BriefOn = false;

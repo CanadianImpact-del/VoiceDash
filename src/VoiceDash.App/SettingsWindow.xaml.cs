@@ -13,7 +13,7 @@ public partial class SettingsWindow : Window
     private bool _removeKey;
     private readonly bool _followUpShown;
 
-    public SettingsWindow(AppSettings settings, CommandCenter center, AutoStartManager autoStart)
+    internal SettingsWindow(AppSettings settings, CommandCenter center, AutoStartManager autoStart)
     {
         InitializeComponent();
         _settings = settings;

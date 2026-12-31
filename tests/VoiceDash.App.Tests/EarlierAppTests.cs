@@ -14,7 +14,7 @@ public class EarlierAppTests
         prepare?.Invoke(rig);
     });
 
-    private static async Task<int> Kept(Rig rig) { await rig.Center.RefreshConversationsAsync(); return rig.Center.ExchangeRows.Count; }
+    private static async Task<int> Kept(Rig rig) { await rig.Center.Kept.RefreshAsync(); return rig.Center.Kept.Rows.Count; }
 
     private static async Task AskClaude(Rig rig, string question)
     {
@@ -76,13 +76,13 @@ public class EarlierAppTests
         await rig.Idle(200);
         rig.Desktop.Page = null;
         await rig.Say("so I told him the capital of Peru is nice"); // nobody's business
-        rig.Center.DontSave = true;
+        rig.Center.Kept.DontSave = true;
         await AskClaude(rig, Q);
         await rig.Say("Dwayne, my password is purple monkey 42, what does it mean?");
         await rig.Idle(200);
         Assert.Equal(0, await Kept(rig));
         await rig.Say("Dwayne, new conversation");
-        Assert.False(rig.Center.DontSave);
+        Assert.False(rig.Center.Kept.DontSave);
         await AskClaude(rig, Q);
         Assert.Equal(1, await Kept(rig));
 
@@ -100,19 +100,19 @@ public class EarlierAppTests
         await AskClaude(rig, Q);
         await AskClaude(rig, Q);
         Assert.Equal(0, await Kept(rig));
-        rig.Center.TurnConversations(true);
+        rig.Center.Kept.Turn(true);
         await AskClaude(rig, Q);
         Assert.Equal(1, await Kept(rig));
-        rig.Center.TurnConversations(false);
+        rig.Center.Kept.Turn(false);
         await AskClaude(rig, Q); // and nothing old is given either
     });
 
     [Fact]
     public void Restricted_keeps_nothing() => Run(async rig =>
     {
-        Assert.False(rig.Center.ConversationsOn);
-        rig.Center.TurnConversations(true);
-        Assert.False(rig.Center.ConversationsOn);
+        Assert.False(rig.Center.Kept.On);
+        rig.Center.Kept.Turn(true);
+        Assert.False(rig.Center.Kept.On);
         await rig.Idle();
     }, rig => rig.Policy.Values["Profile"] = "Restricted");
 }

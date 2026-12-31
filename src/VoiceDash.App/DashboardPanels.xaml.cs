@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using VoiceDash.App.Features;
 using VoiceDash.Core;
 
 namespace VoiceDash.App;
@@ -11,7 +12,7 @@ public partial class DashboardPanels : UserControl
     public DashboardPanels()
     {
         InitializeComponent();
-        IsVisibleChanged += (_, _) => { if (IsVisible && Center is { } center) { _ = center.RefreshSkillsAsync(); _ = center.RefreshMemoryAsync(About.Text); } };
+        IsVisibleChanged += (_, _) => { if (IsVisible && Center is { } center) { _ = center.RefreshSkillsAsync(); _ = center.Notebook.RefreshAsync(About.Text); } };
     }
 
     private CommandCenter? Center => DataContext as CommandCenter;
@@ -48,8 +49,8 @@ public partial class DashboardPanels : UserControl
     }
 
     private void Read_Click(object sender, RoutedEventArgs e) => Center?.HandleTyped("give me my brief");
-    private void About_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = Center?.RefreshMemoryAsync(About.Text); }
-    private void Open_Click(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is BriefLine line) Center?.OpenLink(line.Link); }
+    private void About_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) _ = Center?.Notebook.RefreshAsync(About.Text); }
+    private void Open_Click(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is BriefLine line) Center?.Opener.Link(line.Link); }
 
     private void Run_Click(object sender, RoutedEventArgs e)
     {

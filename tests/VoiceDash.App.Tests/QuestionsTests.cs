@@ -20,7 +20,7 @@ public sealed class QuestionsTests : IDisposable
     public QuestionsTests()
     {
         TestData.Clear();
-        _database = new Database(AppPaths.History, new DatabaseKey(AppPaths.HistoryKey), _ => { });
+        _database = new Database(AppPaths.History, new DatabaseKey(AppPaths.HistoryKey), DatabaseTables.All, _ => { });
         _speaking = new Speaking(_lines, _speaker, _settings);
         _questions = new Questions(_speaking, new History(_database, 90), _clicks, _clock, () => PolicyRules.From(new UserChoices()), (_, _) => Task.FromResult<string?>(null));
     }

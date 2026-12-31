@@ -29,7 +29,7 @@ public partial class MainWindow : Window
 
     public event Action? HiddenToTray;
 
-    public MainWindow(CommandCenter center, Services.AppSettings settings, Func<SettingsWindow> openSettings)
+    internal MainWindow(CommandCenter center, Services.AppSettings settings, Func<SettingsWindow> openSettings)
     {
         InitializeComponent();
         // Fit the screen (with Windows scaling, 1600 x 940 can be taller than it).

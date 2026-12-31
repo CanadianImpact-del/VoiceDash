@@ -129,7 +129,7 @@ public class BriefAppTests
         Assert.Contains(rig.Texts, t => t.Contains("wanted", StringComparison.OrdinalIgnoreCase)); // a suggestion
         Assert.Equal(heard + 3, rig.Code.SkillHeard.Count);
         await rig.Until(() => Directory.Exists(Path.Combine(AppPaths.Folder, "memory", "outputs")) && Directory.GetFiles(Path.Combine(AppPaths.Folder, "memory", "outputs")).Length == 1, "a saved result");
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
     });
 
     [Fact]

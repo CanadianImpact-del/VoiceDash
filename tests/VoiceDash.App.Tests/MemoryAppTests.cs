@@ -83,7 +83,7 @@ public class MemoryAppTests
         Assert.DoesNotContain("evil.test", rig.Code.Asked[0].Question);
         Assert.Contains(rig.Texts, t => t.StartsWith("Sent to Claude with your question") && t.Contains("Queen Street"));
 
-        rig.Center.KeepMemoryHere = true;
+        rig.Center.Notebook.KeepHere = true;
         await rig.Say("Dwayne, how do I get to my dentist by car?");
         await rig.Until(() => rig.Code.Asked.Count == 2, "another");
         Assert.DoesNotContain("Queen Street", rig.Code.Asked[1].Question);
@@ -141,7 +141,7 @@ public class MemoryAppTests
         var own = Path.Combine(Folder, "raw", "mine.md");
         File.WriteAllText(own, "Mine");
         var zip = Path.Combine(AppPaths.Folder, "export.zip");
-        await rig.Center.ExportMemoryAsync(zip);
+        await rig.Center.Notebook.ExportAsync(zip);
         using (var z = System.IO.Compression.ZipFile.OpenRead(zip)) Assert.Equal(2, z.Entries.Count);
         File.Delete(zip);
         Assert.True(await rig.Center.DeleteDataAsync());

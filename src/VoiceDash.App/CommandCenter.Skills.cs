@@ -23,7 +23,7 @@ public sealed class SkillRow(Skill skill, bool on, string status, string last, A
 }
 
 /// <summary>Skills: routines from SKILL.md files, carried out by a model that may only use the tools a skill lists.</summary>
-public sealed partial class CommandCenter
+internal sealed partial class CommandCenter
 {
     public static string SkillsFolder => Path.Combine(AppPaths.Folder, "skills");
 
@@ -74,7 +74,7 @@ public sealed partial class CommandCenter
     /// <summary>What these words do already, without skills. Null when they aren't a command.</summary>
     private string? Taken(string phrase)
     {
-        var commands = _parser.ParseAll(phrase);
+        var commands = Parser.ParseAll(phrase);
         if (commands.Count > 1) return "other commands";
         return commands[0] switch
         {
@@ -88,7 +88,7 @@ public sealed partial class CommandCenter
     /// <summary>The command for a phrase that starts a skill; built-in commands go first.</summary>
     private VoiceCommand? SkillCommand(string text)
     {
-        var said = _parser.WithoutWakeWord(text);
+        var said = Parser.WithoutWakeWord(text);
         return Skills().Find(said) is not null && Taken(said) is null ? new VoiceCommand(CommandKind.Skill, "trigger", Text: said) : null;
     }
 
@@ -131,7 +131,7 @@ public sealed partial class CommandCenter
         var phrase = planned ? null : _history.Current; // others may come while it runs
         if (IsOff(skill)) { Reply($"The {skill.SpokenName} skill is turned off. Say “turn on the {skill.SpokenName} skill” first."); return false; }
         var trust = new SkillTrust(skill.BuiltIn, skill.Hash, _settings.ApprovedSkills.GetValueOrDefault(skill.Name) == skill.Hash);
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, By(source, _stop.Token), Skill: trust));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.RunSkill, _who.InPhrase(source, _stop.Token), Skill: trust));
         if (allowed.Decision == PolicyDecision.Block) { if (!planned) Reply(allowed.Reason); return false; }
         if (skill is { BuiltIn: true, Name: BriefName }) return await ReadBriefAsync(); // put together by code
         if (allowed.Decision != PolicyDecision.Allow)
@@ -144,11 +144,11 @@ public sealed partial class CommandCenter
         var models = SkillModels(skill, out var missing, planned);
         if (models.Count == 0) { if (!planned) Reply(missing); return false; }
         _skillRun?.Stop.Cancel();
-        if (!planned) _claudeCts?.Cancel();
+        if (!planned) _thinking.Cancel();
         var quiet = _stop.Token;
         using var stop = new CancellationTokenSource();
         var run = _skillRun = new SkillRun(skill, planned, phrase, stop);
-        if (!planned) { _claudeCts = stop; _askingLocal = false; State = MicState.Thinking; }
+        if (!planned) { _thinking.Begin(stop); _thinking.Show(local: false); }
         Raise(nameof(RunningNow));
         SkillResult result;
         try
@@ -158,8 +158,8 @@ public sealed partial class CommandCenter
         finally
         {
             if (ReferenceEquals(_skillRun, run)) _skillRun = null;
-            if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
-            if (!planned && State == MicState.Thinking) State = Resting;
+            _thinking.End(stop);
+            if (!planned) _thinking.Hide();
             Raise(nameof(RunningNow));
         }
         _history.SkillRun(skill.Name, planned, result);
@@ -184,7 +184,7 @@ public sealed partial class CommandCenter
         Show($"{Wording.Capitalize(skill.SpokenName)}: {result.Text}");
         if (result.Outcome != SkillOutcome.Done) return;
         _speaking.Notify(Wording.Capitalize(skill.SpokenName), "It ran as scheduled. The result is in VoiceDash.");
-        var (folder, name) = (_memory.Folder, $"{Today:yyyy-MM-dd} {skill.SpokenName}");
+        var (folder, name) = (Notebook.Folder, $"{Today:yyyy-MM-dd} {skill.SpokenName}");
         try { await Task.Run(() => folder.SaveOutput(name, $"# {Wording.Capitalize(skill.SpokenName)}\n\n{WikiTidy.Escape(result.Text)}")); }
         catch (MemoryException ex) { AppPaths.LogError("Saving a result", ex); }
     }
@@ -253,7 +253,7 @@ public sealed partial class CommandCenter
                 waited = clock.Elapsed;
                 if (yes is null) return new("The owner said no.", Ok: false, Waited: waited);
                 ruling = Ruling.On(request, yes);
-                State = MicState.Thinking;
+                _thinking.Show();
             }
             if (await FactAsync(run, action, ct) is { } fact)
             {
@@ -272,59 +272,10 @@ public sealed partial class CommandCenter
         "ask_owner" => await AskOwnerAsync(run, action.Target, ct),
         "offer_skill" => await OfferSkillAsync(action.Target, ct),
         "battery" => new(_pc.Battery()), // for the skill to say, not out loud by itself
-        "git_activity" => Given(await GitAsync(action.Target, ct)),
-        "github_status" => Given(await _gitHub.StatusAsync(_settings.ProjectFolders, action.Target, ct)),
-        "calendar_today" => Given(await CalendarAsync(action.Target == "tomorrow" ? 1 : 0, ct)),
-        "weather_today" => Given(await WeatherFactAsync(action.Target, ct)),
-        "memory_search" => await MemoryFactAsync(action.Target),
-        "offer_note" => await OfferNoteAsync(run, action.Target, ct),
-        "history_summary" => Given(await HistoryFactAsync(action.Target)),
-        _ => null,
+        "memory_search" => await _notesForModels.FindAsync(action.Target),
+        "offer_note" => await _notesForModels.OfferAsync(run.Answers, action.Target, ct),
+        var other => await _facts.ForSkillAsync(other, action.Target, ct),
     };
-
-    // ---------- facts ----------
-
-    private readonly GitSource _git;
-    private readonly GitHubSource _gitHub;
-    private readonly CalendarSource _calendar;
-
-    /// <summary>Everything from these was, or could be, written by others.</summary>
-    private static SkillToolResult Given<T>(Fact<T> fact) where T : class => new(fact.ToJson(), fact.Status is FactStatus.Found or FactStatus.NothingFound, Untrusted: true);
-
-    private Task<Fact<IReadOnlyList<RepoActivity>>> GitAsync(string about, CancellationToken ct)
-    {
-        var (since, project) = Period.Read(about, Now);
-        return _git.ActivityAsync(_settings.ProjectFolders, project, since, ct);
-    }
-
-    private Task<Fact<CalendarDay>> CalendarAsync(int daysOn, CancellationToken ct) =>
-        _calendar.DayAsync(KeyStore.Calendar.Load(), DateOnly.FromDateTime(Now.LocalDateTime.Date.AddDays(daysOn)), Now, TimeZoneInfo.Local, ct);
-
-    private async Task<Fact<WeatherFact>> WeatherFactAsync(string when, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(_settings.HomeCity)) return Fact<WeatherFact>.Off("No city is set in Settings.");
-        try
-        {
-            return await _services.Weather(_settings.HomeCity, when.Trim().ToLowerInvariant() is "" or "today" ? null : when.Trim().ToLowerInvariant(), ct) is { } report
-                ? new(FactStatus.Found, new(report.Replace(WeatherService.Tip, ""))) : Fact<WeatherFact>.NotChecked("The weather service doesn't know the city in Settings.");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException && !ct.IsCancellationRequested)
-        {
-            AppPaths.LogError("Weather", ex);
-            return Fact<WeatherFact>.NotChecked("The weather couldn't be checked.");
-        }
-    }
-
-    private async Task<Fact<HistoryCounts>> HistoryFactAsync(string period)
-    {
-        var (since, _) = Period.Read(period.Length == 0 ? "today" : period, Now);
-        return await _history.CountsAsync(since, period.Length == 0 ? "today" : period) switch
-        {
-            null => Fact<HistoryCounts>.NotChecked("The history can't be read."),
-            { Requests: 0 } none => new(FactStatus.NothingFound, none),
-            var some => new(FactStatus.Found, some),
-        };
-    }
 
     private async Task<SkillToolResult> AskOwnerAsync(SkillRun run, string question, CancellationToken ct)
     {
@@ -336,7 +287,7 @@ public sealed partial class CommandCenter
         try
         {
             var said = await answer.Task.WaitAsync(ct);
-            State = MicState.Thinking;
+            _thinking.Show();
             if (said is null) return new("The owner didn't answer.", Ok: false, Waited: clock.Elapsed);
             run.Answers.Add((question, said));
             return new(said, Waited: clock.Elapsed);
@@ -348,28 +299,27 @@ public sealed partial class CommandCenter
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool saved = await DraftSkillAsync(wish, noReply: null, ct);
-        State = MicState.Thinking;
+        _thinking.Show();
         return new(saved ? "The owner saved it." : "It wasn't saved: the owner said no, or it couldn't be made, for example because there is one like it. They were told which.", saved, Waited: clock.Elapsed);
     }
 
     private async Task<bool> MakeSkillAsync(string wish)
     {
-        _claudeCts?.Cancel();
-        using var stop = _claudeCts = new CancellationTokenSource();
-        State = MicState.Thinking;
-        try { return await DraftSkillAsync(wish, "Okay, I won't save it.", stop.Token); }
+        using var job = _thinking.Begin();
+        _thinking.Show();
+        try { return await DraftSkillAsync(wish, "Okay, I won't save it.", job.Token); }
         catch (OperationCanceledException) { return false; }
         finally
         {
-            if (ReferenceEquals(_claudeCts, stop)) _claudeCts = null;
-            if (State == MicState.Thinking) State = Resting;
+            _thinking.End(job);
+            _thinking.Hide();
         }
     }
 
     /// <summary>Has Claude write a skill, shows all of it, and saves it after a click. That click is also its approval.</summary>
     private async Task<bool> DraftSkillAsync(string wish, string? noReply, CancellationToken ct)
     {
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, By(CommandSource.Voice, _stop.Token)));
+        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.MakeSkill, _who.Owner));
         if (allowed.Decision == PolicyDecision.Block) { Reply(allowed.Reason); return false; }
         if (Privacy.Filter.Clean(wish).Found) { Reply(Privacy.SecretInQuestion); return false; }
         if (!Rules.Claude || !ClaudeConfigured) { Reply("I need Claude to write a skill, and it isn't set up."); return false; }

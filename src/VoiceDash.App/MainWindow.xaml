@@ -172,8 +172,8 @@
                             <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" HorizontalAlignment="Center">
                                 <CheckBox Content="Speak replies" Style="{StaticResource HudSwitch}" IsChecked="{Binding SpeakReplies}" Margin="0,2,24,2"/>
                                 <CheckBox x:Name="WakeSwitch" Style="{StaticResource HudSwitch}" IsChecked="{Binding WakeWordOn}" Margin="0,2,24,2"/>
-                                <CheckBox Content="Don't save this conversation" Style="{StaticResource HudSwitch}" IsChecked="{Binding DontSave}" Margin="0,2,0,2"
-                                          Visibility="{Binding ConversationsOn, Converter={StaticResource BoolToVis}}"/>
+                                <CheckBox Content="Don't save this conversation" Style="{StaticResource HudSwitch}" IsChecked="{Binding Kept.DontSave}" Margin="0,2,0,2"
+                                          Visibility="{Binding Kept.On, Converter={StaticResource BoolToVis}}"/>
                             </WrapPanel>
 
                             <!-- What to press -->

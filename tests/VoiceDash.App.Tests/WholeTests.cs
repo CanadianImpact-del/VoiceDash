@@ -57,7 +57,7 @@ public class WholeTests
         await rig.Click(approve: false);
         await rig.Until(() => rig.Texts.Contains("The end."), "the end");
         Assert.Equal(did, rig.Actions.Count());
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
     });
 
     [Fact]

@@ -122,9 +122,9 @@
                         <TextBlock Text="Memory" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
                         <TextBox x:Name="About" Margin="10,0,6,0" MinHeight="24" Padding="6,1" FontSize="12" AutomationProperties.Name="Search memory" ToolTip="Search your notes and press Enter" KeyDown="About_KeyDown"/>
                     </DockPanel>
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding MemoryNotice, Mode=OneWay}" Style="{StaticResource Small}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Notebook.Notice, Mode=OneWay}" Style="{StaticResource Small}"/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding MemoryRows}" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Notebook.Rows}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Margin="0,0,6,4">

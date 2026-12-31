@@ -9,7 +9,7 @@ public sealed class AlarmsTests : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 14, 30, 0, TimeSpan.FromHours(-5));
 
     public void Dispose() => TempFiles.DeleteFolder(_folder);
-    private Database Open() => new(Path.Combine(_folder, "a.db"), _key, _ => { });
+    private Database Open() => new(Path.Combine(_folder, "a.db"), _key, DatabaseTables.All, _ => { });
 
     [Fact]
     public async Task Survive_a_restart_and_are_taken_once()
