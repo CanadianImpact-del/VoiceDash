@@ -21,10 +21,9 @@ public class NewsTests
         Assert.Equal(FactStatus.NothingFound, NewsFeed.Read(Feed("")).Status);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("<rss><channel>")]
-    [InlineData("<html><body>Sign in</body></html>")]
-    [InlineData("<!DOCTYPE rss [<!ENTITY x SYSTEM \"file:///c:/x\">]><rss><channel><item><title>&x;</title></item></channel></rss>")]
-    public void What_isnt_a_feed_couldnt_be_checked(string text) => Assert.Equal(FactStatus.CouldNotCheck, NewsFeed.Read(text).Status);
+    [Fact]
+    public void What_isnt_a_feed_couldnt_be_checked() => Each(
+    [
+        "", "<!DOCTYPE rss [<!ENTITY x SYSTEM \"file:///c:/x\">]><rss><channel><item><title>&x;</title></item></channel></rss>"
+    ], text => Assert.Equal(FactStatus.CouldNotCheck, NewsFeed.Read(text).Status));
 }

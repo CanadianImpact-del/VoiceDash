@@ -127,8 +127,7 @@ internal sealed class FakeSpeaker : ISpeaker
     public Task PrepareToCompareAsync(string voice, CancellationToken ct) => Task.CompletedTask;
     public Task<VoiceMeasure?> PlayAsync(string voice, string text) { Said.Add($"{voice}: {text}"); return Task.FromResult<VoiceMeasure?>(new(TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3))); }
     public (long Memory, TimeSpan Processor)? Usage(string voice) => null;
-    public string? Compared;
-    public void EndCompare(string? voice) => Compared = voice;
+    public void EndCompare(string? voice) { }
     public void Dispose() { }
 }
 
@@ -175,8 +174,7 @@ internal sealed class FakeMic : IMicrophone
     public bool Paused { get; set; }
     public byte[]? CurrentPhrase() => Saying is null ? null : Encoding.UTF8.GetBytes(Saying);
     public string? Plugged = "Desk microphone"; // null: there's none
-    public bool StillOpening; // no sound has come yet
-    public Task StartAsync() { Started = true; if (!StillOpening) Changed?.Invoke(Plugged); return Task.CompletedTask; }
+    public Task StartAsync() { Started = true; Changed?.Invoke(Plugged); return Task.CompletedTask; }
     public void Plug(string? name) { Saying = null; Changed?.Invoke(Plugged = name); }
     /// <summary>Also while paused, to show that nothing gets through then.</summary>
     public void Say(string words) { Begin(null); PhraseEnded?.Invoke(Encoding.UTF8.GetBytes(words)); }
@@ -192,9 +190,8 @@ internal sealed class FakeTranscriber : ITranscriber
     public bool Ready { get; private set; }
     public bool OnGpu { get; set; } // then it shows the words while they're being said
     public bool AccurateReady => false;
-    public Exception? Fault;
     public Task Busy = Task.CompletedTask;
-    public Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { if (Fault is not null) throw Fault; Ready = true; return Task.FromResult(false); }
+    public Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { Ready = true; return Task.FromResult(false); }
     public Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct) => Task.FromResult(false);
     public Task UnloadAccurateAsync() => Task.CompletedTask;
     public async Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) { var words = Encoding.UTF8.GetString(wav); lock (Heard) Heard.Add(words); await Busy; return words; }
@@ -211,7 +208,6 @@ internal sealed class FakeClaude : IClaude
     public string Reply = "Sure.";
     public List<ActionTag> Actions { get; } = [];
     public Exception? Fault;
-    public TaskCompletionSource? Hold;
     /// <summary>What it wants done comes from a thread that knows nothing of the phrase.</summary>
     public bool FromElsewhere;
     public Notes<(string Question, bool OneOff)> Asked { get; } = [];
@@ -227,7 +223,6 @@ internal sealed class FakeClaude : IClaude
     {
         Asked.Add((question, oneOff));
         await Task.Run(() => { }); // a line of its answer comes from another thread
-        if (Hold is not null) await Hold.Task.WaitAsync(ct);
         if (Fault is not null) throw Fault;
         foreach (var action in Actions) Outcomes.Add(await (FromElsewhere ? Elsewhere(() => runTool(action)) : runTool(action)));
         onText(Reply);

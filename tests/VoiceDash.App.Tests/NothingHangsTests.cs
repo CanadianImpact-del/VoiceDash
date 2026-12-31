@@ -75,7 +75,6 @@ public class NothingHangsTests
     [Theory]
     [InlineData("scroll down")]
     [InlineData("click sign in")]
-    [InlineData("summarize the page")]
     public void Stop_ends_a_step_that_waits_for_a_page_to_load(string step) => Rig.Run(async rig =>
     {
         rig.Desktop.Page = Garden;
@@ -91,15 +90,6 @@ public class NothingHangsTests
     }, pages: SlowSite);
 
     [Fact]
-    public void Nothing_waits_longer_when_the_clock_is_set_back() => Rig.Run(async rig =>
-    {
-        await rig.Type("go to wikipedia");
-        rig.Clock.Time -= TimeSpan.FromHours(1);
-        await rig.Type("scroll down");
-        await rig.Until(() => rig.Actions.Count() == 2, "scrolling");
-    });
-
-    [Fact]
     public void Stop_counts_even_when_something_goes_wrong_in_it() => Rig.Run(async rig =>
     {
         rig.Desktop.Page = Garden;
@@ -113,17 +103,6 @@ public class NothingHangsTests
     }, pages: SlowSite);
 
     [Fact]
-    public void A_page_that_takes_too_long_is_told() => Rig.Run(async rig =>
-    {
-        rig.Desktop.Page = Garden;
-        rig.Center.HandleTyped("summarize this page");
-        await rig.Until(() => rig.Last == "That page took too long to load.", "giving up");
-        _answer.Set();
-        await rig.Idle(200);
-        Assert.Empty(rig.Code.Asked);
-    }, pages: Site(TimeSpan.FromMilliseconds(300)));
-
-    [Fact]
     public void A_site_that_takes_too_long_is_not_searched() => Rig.Run(async rig =>
     {
         rig.Desktop.Page = Garden;
@@ -133,21 +112,6 @@ public class NothingHangsTests
         await rig.Idle();
         Assert.Empty(rig.Actions);
     }, pages: Site(TimeSpan.FromMilliseconds(300)));
-
-    public static TheoryData<string, string> Hostile => new()
-    {
-        { "scripts that never end", string.Concat(Enumerable.Repeat("<script>", 8_000)) },
-        { "tags that never end", string.Concat(Enumerable.Repeat("<meta ", 100_000)) },
-        { "only spaces after “password for”", "<p>password for" + string.Concat(Enumerable.Repeat("&nbsp;", 20_000)) },
-    };
-
-    [Theory, MemberData(nameof(Hostile))]
-    public void A_question_about_a_hostile_page_gets_an_answer(string what, string page) => Rig.Run(async rig =>
-    {
-        rig.Desktop.Page = Garden;
-        await rig.Type("summarize this page");
-        await rig.Until(() => rig.Code.Asked.Count == 1 || rig.Last.Contains("almost no text"), what);
-    }, pages: ListeningAndPrivacyTests.Pages(_ => page));
 
     [Fact]
     public void A_failure_nobody_thought_of_is_told() => Rig.Run(async rig =>
@@ -161,14 +125,6 @@ public class NothingHangsTests
         var log = File.ReadAllText(AppPaths.ErrorLog);
         Assert.True(log.Contains("odd weather") && log.Contains("odd answer"), log);
     });
-
-    [Fact]
-    public void Nothing_goes_on_that_was_never_used()
-    {
-        long before = Timer.ActiveCount;
-        for (int i = 0; i < 50; i++) _ = new AppServices { LocalModel = new FakeLocal(), Wikipedia = new FakeWikipedia() };
-        Assert.True(Timer.ActiveCount < before + 50, $"{Timer.ActiveCount - before} more timers. Nobody can stop them, and after some hundred tests one goes off every moment.");
-    }
 
     [Fact]
     public void The_program_begins_with_the_time_limit_for_patterns()

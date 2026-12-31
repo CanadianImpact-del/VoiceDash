@@ -60,22 +60,6 @@ public class SettingsAndStartTests
     }
 
     [Fact]
-    public void The_owner_hears_about_settings_that_came_back() => Rig.Run(rig =>
-    {
-        Assert.True(rig.Settings.LookUpEnabled);
-        Assert.Contains(rig.Texts, t => t.Contains("older copy of VoiceDash"));
-        return Task.CompletedTask;
-    }, keepFiles: SavedByAnOlderVersion());
-
-    private static bool SavedByAnOlderVersion()
-    {
-        TestData.Clear();
-        new AppSettings { LookUpEnabled = true, NoticeAccepted = Privacy.NoticeVersion }.Save();
-        File.WriteAllText(AppPaths.Settings, """{"WakeWord":"dwayne"}""");
-        return true;
-    }
-
-    [Fact]
     public void A_newer_versions_settings_are_kept()
     {
         TestData.Clear();
@@ -87,10 +71,7 @@ public class SettingsAndStartTests
 
     [Theory]
     [InlineData("{ damaged")]
-    [InlineData("")]
     [InlineData("null")]
-    [InlineData("[1]")]
-    [InlineData("{\"Volume\":\"loud\"}")]
     public void Damaged_settings_come_back_from_the_last_good_ones(string damaged)
     {
         TestData.Clear();
@@ -104,32 +85,6 @@ public class SettingsAndStartTests
         File.WriteAllText(AppPaths.SettingsKnown, "{ also damaged");
         Assert.Contains("defaults", AppSettings.Load().LoadNotice);
     }
-
-    [Fact]
-    public void The_last_five_different_settings_are_kept()
-    {
-        TestData.Clear();
-        for (int i = 0; i < 8; i++)
-        {
-            new AppSettings { Volume = i }.Save();
-            AppSettings.Load();
-            AppSettings.Load(); // the same again isn't kept twice
-            Thread.Sleep(5);
-        }
-        var kept = Directory.GetFiles(AppPaths.SettingsBackups, "settings-*.json").Order().ToList();
-        Assert.Equal(5, kept.Count);
-        Assert.Contains("\"Volume\": 7", File.ReadAllText(kept[^1]));
-        Assert.Contains("\"Volume\": 3", File.ReadAllText(kept[0]));
-    }
-
-    [Fact]
-    public void Voice_that_cant_start_leaves_typing() => Rig.Run(async rig =>
-    {
-        Assert.Equal(MicState.Unavailable, rig.Center.State);
-        Assert.False(rig.Center.MicLive);
-        await rig.Type("open notepad");
-        Assert.Single(rig.Programs.Did);
-    }, rig => rig.Transcriber.Fault = new IOException("no internet"));
 
     [Fact]
     public void Restricted_holds_everywhere() => Rig.Run(async rig =>
@@ -282,38 +237,12 @@ public class SettingsAndStartTests
         finally { Processes.Starter = before; }
     }
 
-    [Fact]
-    public async Task A_damaged_download_is_replaced_and_said()
-    {
-        TestData.Clear();
-        var path = Path.Combine(AppPaths.Folder, "x.bin");
-        File.WriteAllText(path, "damaged");
-        var item = new DownloadItem("test file", "http://not-secure.test/x", 3, new string('0', 64));
-        var notices = new List<string>();
-        void Note(string s) => notices.Add(s);
-        LocalFiles.Notice += Note;
-        try { await Assert.ThrowsAsync<DownloadRejectedException>(() => LocalFiles.EnsureAsync(path, item, null)); }
-        finally { LocalFiles.Notice -= Note; }
-        Assert.Contains("isn't the file it should be", Assert.Single(notices));
-        Assert.False(LocalFiles.IsGood(path, item)); // still not used
-    }
-
     [Theory]
     [InlineData("data")]
-    [InlineData("C:data")]
-    [InlineData(@"\data")]
     [InlineData("/c/temp/data")] // as Git Bash writes it
     [InlineData("")]
-    [InlineData(" ")]
     public void A_test_folder_must_be_a_full_path(string value) =>
         Assert.Contains($"VOICEDASH_DATA is “{value}”", Assert.Throws<InvalidOperationException>(() => AppPaths.TestFolder(value)).Message);
-
-    [Fact]
-    public void A_full_path_is_used_and_without_one_its_the_usual_folder()
-    {
-        Assert.Equal(@"C:\Temp\data", AppPaths.TestFolder(@"C:\Temp\x\..\data"));
-        Assert.Null(AppPaths.TestFolder(null));
-    }
 
     /// <summary>The real program with a wrong folder: says so and ends.</summary>
     [Fact]

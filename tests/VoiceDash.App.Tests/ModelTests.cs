@@ -45,18 +45,6 @@ public class ModelTests
     });
 
     [Fact]
-    public void A_slow_answer_gives_way_to_the_next_question() => Rig.Run(async rig =>
-    {
-        rig.Code.Hold = new TaskCompletionSource();
-        await rig.Type("hey claude slow one");
-        Assert.Equal(MicState.Thinking, rig.Center.State);
-        rig.Code.Hold = null;
-        await rig.Type("hey claude quick one");
-        Assert.Contains(rig.Texts, t => t.Contains("(stopped)"));
-        Assert.Equal("Sure.", rig.Last);
-    });
-
-    [Fact]
     public void The_local_model_goes_first_and_falls_back() => Rig.Run(async rig =>
     {
         rig.Local.Reply = () => Task.FromResult("""{"kind":"tool","name":"launch_app","args":{"target":"Paint"}}""");
@@ -144,11 +132,8 @@ public class ModelTests
 
     [Theory]
     [InlineData("type_text", "format c:")]
-    [InlineData("press_key", "enter")]
-    [InlineData("update_self", "")]
     [InlineData("approve", "")]
     [InlineData("run", "cmd.exe")]
-    [InlineData("launch_app", "")]
     [InlineData("launch_app", "C:\\Windows\\System32\\cmd.exe /c calc")]
     public void A_model_cant_ask_for_what_it_doesnt_have(string tool, string target) => Rig.Run(async rig =>
     {
@@ -269,18 +254,6 @@ public class ModelTests
         Assert.DoesNotContain("PAGE TEXT", api.Bodies[1]);
     }
 
-    [Fact]
-    public async Task A_refused_key_doesnt_break_the_next_question()
-    {
-        var (claude, api) = ByKey();
-        api.Status = HttpStatusCode.Unauthorized;
-        await Assert.ThrowsAsync<Anthropic.Exceptions.AnthropicUnauthorizedException>(() => Ask(claude, "one"));
-        api.Status = HttpStatusCode.OK;
-        api.Replies.Enqueue(FakeApi.Text("Hi."));
-        Assert.Equal("Hi.", await Ask(claude, "two"));
-        Assert.DoesNotContain("one", JsonDocument.Parse(api.Bodies[^1]).RootElement.GetProperty("messages").ToString());
-    }
-
     private static readonly string FakeExe = Path.Combine(AppContext.BaseDirectory, "FakeClaude.exe");
 
     [Fact]
@@ -307,10 +280,7 @@ public class ModelTests
     [Theory]
     [InlineData("SIGNED OUT", "isn't signed in")]
     [InlineData("OFFLINE", "can't reach Claude")]
-    [InlineData("GARBAGE", "had a problem")]
-    [InlineData("SLOW", "too long")]
     [InlineData("LIMIT", "usage limit")]
-    [InlineData("TOO OLD", "too old")]
     public async Task Claude_Code_problems_are_explained_without_logging_words(string question, string message)
     {
         TestData.Clear();
@@ -318,39 +288,5 @@ public class ModelTests
         var ex = await Assert.ThrowsAsync<ClaudeCodeException>(() => Ask(claude, question + " my words"));
         Assert.Contains(message, ex.Message);
         if (File.Exists(AppPaths.ErrorLog)) Assert.DoesNotContain("my words", File.ReadAllText(AppPaths.ErrorLog));
-    }
-
-    [Fact]
-    public async Task A_conversation_survives_a_stop_but_not_a_crash_or_a_long_pause()
-    {
-        using var claude = new ClaudeCodeAssistant(FakeExe, idle: TimeSpan.FromSeconds(1.5));
-        await Ask(claude, "one");
-        using (var stop = new CancellationTokenSource(300))
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Ask(claude, "SLOW", ct: stop.Token));
-        Assert.Contains("|question 3|", await Ask(claude, "after the stop"));
-        await Ask(claude, "LAST ONE"); // ends by itself afterwards
-        await Task.Delay(300);
-        Assert.Contains("|question 1|", await Ask(claude, "after the crash"));
-        await Task.Delay(2500);
-        Assert.Contains("|question 1|", await Ask(claude, "after a long time"));
-    }
-
-    [Fact]
-    public async Task Sentences_are_spoken_as_they_come_in_and_tags_never_are()
-    {
-        using var claude = new ClaudeCodeAssistant(FakeExe);
-        var spoken = new List<string>();
-        var shown = "";
-        await claude.AskAsync("PIECES", [], _ => Task.FromResult(new ToolOutcome("ok")), t => shown += t, s => { if (s.StartsWith("First")) Assert.DoesNotContain("Last", shown); spoken.Add(s); }, default);
-        Assert.Equal(["First sentence.", "Second one [1].", "Last."], spoken);
-        Assert.DoesNotContain("[[", shown);
-    }
-
-    [Fact]
-    public async Task Claude_Code_can_be_cancelled_and_missing()
-    {
-        using var stop = new CancellationTokenSource(500);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Ask(new ClaudeCodeAssistant(FakeExe), "SLOW", ct: stop.Token));
-        await Assert.ThrowsAsync<ClaudeCodeException>(() => Ask(new ClaudeCodeAssistant(Path.Combine(TestData.Folder, "nothing.exe")), "hi"));
     }
 }

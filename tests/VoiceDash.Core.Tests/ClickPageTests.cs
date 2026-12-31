@@ -8,29 +8,14 @@ public class ClickPageTests
     private static readonly CommandParser Parser = new("dwayne");
     private static VoiceCommand One(string text) => Assert.Single(Parser.ParseAll(text));
 
-    [Theory]
-    [InlineData("Dwayne, click Sign in.", "sign in", null, null)]
-    [InlineData("click on Read more", "read more", null, null)]
-    [InlineData("can you click on the contact us link for me", "contact us", "link", null)]
-    [InlineData("press the Subscribe button", "subscribe", "button", null)]
-    [InlineData("click the link that says Contact us", "contact us", "link", null)]
-    [InlineData("press the button called Next", "next", "button", null)]
-    [InlineData("click the first video", null, "video", "1")]
-    [InlineData("play the second video", null, "video", "2")]
-    [InlineData("open the third link", null, "link", "3")]
-    [InlineData("open the first result", null, "link", "1")]
-    [InlineData("click the last one", null, null, "last")]
-    [InlineData("click the second read more", "read more", null, "2")]
-    [InlineData("click the video about black holes", "black holes", "video", null)]
-    [InlineData("click sign in on this page", "sign in", null, null)]
-    [InlineData("click sign in with Google", "sign in with google", null, null)]
-    [InlineData("click video settings", "video settings", null, null)]
-    [InlineData("click stuff on screen", null, null, null)]
-    [InlineData("click", null, null, null)]
-    [InlineData("click shop now", "shop now", null, null)]
-    [InlineData("click the sign in button now", "sign in", "button", null)]
-    public void Phrases(string text, string? name, string? kind, string? position) =>
-        Assert.Equal(new VoiceCommand(CommandKind.ClickPage, name, Text: kind, Detail: position), One(text));
+    [Fact]
+    public void Phrases() => Each<string, string?, string?, string?>(
+    [
+        ("Dwayne, click Sign in.", "sign in", null, null), ("can you click on the contact us link for me", "contact us", "link", null),
+        ("open the third link", null, "link", "3"), ("click the last one", null, null, "last"),
+        ("click the second read more", "read more", null, "2"), ("click sign in on this page", "sign in", null, null),
+        ("click", null, null, null)
+    ], (text, name, kind, position) => Assert.Equal(new VoiceCommand(CommandKind.ClickPage, name, Text: kind, Detail: position), One(text)));
 
     [Fact]
     public void In_a_browser() => Assert.Equal(new VoiceCommand(CommandKind.ClickPage, "sign in", Browser: "Edge"), One("click sign in in Edge"));
@@ -39,29 +24,23 @@ public class ClickPageTests
     public void After_opening_a_page() =>
         Assert.Equal([new(CommandKind.OpenWebsite, "youtube"), new(CommandKind.ClickPage, Text: "video", Detail: "1")], Parser.ParseAll("Dwayne, go to YouTube and click the first video"));
 
-    [Theory]
-    [InlineData("Dwayne, is there a way for you to click stuff on screen for me on webpages?", "click the first link")]
-    [InlineData("do you support clicking links", "click the first link")]
-    [InlineData("are you able to click sign in", "click sign in")]
-    public void Asking_whether_it_can(string text, string howToSay)
+    [Fact]
+    public void Asking_whether_it_can() => Each(
+    [
+        ("Dwayne, is there a way for you to click stuff on screen for me on webpages?", "click the first link"),
+        ("are you able to click sign in", "click sign in")
+    ], (text, howToSay) =>
     {
         var c = One(text);
         Assert.Equal((CommandKind.FeatureCheck, howToSay), (c.Kind, c.Text));
-    }
+    });
 
-    [Theory]
-    [InlineData("press enter", CommandKind.PressKey)]
-    [InlineData("press the enter button", CommandKind.PressKey)]
-    [InlineData("tap escape", CommandKind.PressKey)]
-    [InlineData("choose option 2", CommandKind.CodeWindow)]
-    [InlineData("open notepad", CommandKind.Launch)]
-    [InlineData("play the next video", CommandKind.Media)]
-    [InlineData("play the last video", CommandKind.Media)]
-    [InlineData("pause the video", CommandKind.Media)]
-    [InlineData("go to the second tab", CommandKind.SwitchTab)]
-    [InlineData("open my videos", CommandKind.OpenFolder)]
-    [InlineData("type click here", CommandKind.TypeText)]
-    public void Other_commands_stay_the_same(string text, CommandKind kind) => Assert.Equal(kind, One(text).Kind);
+    [Fact]
+    public void Other_commands_stay_the_same() => Each(
+    [
+        ("press enter", CommandKind.PressKey), ("choose option 2", CommandKind.CodeWindow), ("play the next video", CommandKind.Media),
+        ("type click here", CommandKind.TypeText)
+    ], (text, kind) => Assert.Equal(kind, One(text).Kind));
 
     // ---------- finding it ----------
 
@@ -191,17 +170,14 @@ public class ClickPageTests
         Assert.Equal(StepStatus.Refused, Prepare(fresh, "click buy now")(new(fresh.Window, Asking.Clicked(PolicyAction.ClickPage))).Status); // approved without having been asked
     }
 
-    [Theory]
-    [InlineData(CommandSource.Claude)]
-    [InlineData(CommandSource.LocalModel)]
-    [InlineData(CommandSource.Skill)]
-    public void Models_and_skills_cant_click(CommandSource source)
+    [Fact]
+    public void Models_and_skills_cant_click() => Each([CommandSource.Claude, CommandSource.LocalModel, CommandSource.Skill], source =>
     {
         var page = new Page();
         Assert.Equal(StepStatus.Refused, Prepare(page, "click help", source)(null).Status);
         Assert.Empty(page.Clicked);
         Assert.DoesNotContain(ToolRegistry.All, t => t.Name.Contains("click"));
-    }
+    });
 
     [Fact]
     public void Off_in_the_restricted_profile()
@@ -221,24 +197,13 @@ public class ClickPageTests
         Assert.Contains("only click on websites", Prepare(new Page { Address = null }, "click help")(null).Message);
     }
 
-    [Theory]
-    [InlineData("Place your order", true)]
-    [InlineData("Checkout", true)]
-    [InlineData("Send", true)]
-    [InlineData("POST", true)]
-    [InlineData("Submit", true)]
-    [InlineData("deleteAccount", true)]
-    [InlineData("Cancel subscription", true)]
-    [InlineData("Download for Windows", true)]
-    [InlineData("Allow", true)]
-    [InlineData("Accept invitation", true)]
-    [InlineData("Accept all cookies", false)]
-    [InlineData("Cancel", false)]
-    [InlineData("Sign in", false)]
-    [InlineData("Subscribe", false)]
-    [InlineData("Next", false)]
-    [InlineData("Postcards", false)]
-    public void Risky_names(string name, bool risky) => Assert.Equal(risky, ActionPolicy.IsRiskyButton(name));
+    [Fact]
+    public void Risky_names() => Each(
+    [
+        ("Place your order", true), ("Checkout", true), ("Send", true), ("POST", true), ("Submit", true), ("deleteAccount", true),
+        ("Cancel subscription", true), ("Download for Windows", true), ("Allow", true), ("Accept invitation", true),
+        ("Accept all cookies", false), ("Cancel", false), ("Sign in", false), ("Subscribe", false), ("Next", false), ("Postcards", false)
+    ], (name, risky) => Assert.Equal(risky, ActionPolicy.IsRiskyButton(name)));
 
     [Fact]
     public void Titles_arent_buttons()

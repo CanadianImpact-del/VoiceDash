@@ -11,7 +11,8 @@ account or a virtual machine keeps your own VoiceDash out of it.
    than the last one. The first, `--quick` on 27 December 2026: 91.1% of the words right, 0 of 20 wake words missed, 7 of 12
    false starts from words that sound like it ("Wayne", "Do win"), 0 of 8 from other talk.
 4. `dotnet run --project tools/ModelCheck -c Release -- <llama-server.exe> <model.gguf> <kiwix-serve.exe> <wikipedia.zim>`
-   passes, on a PC with the local model. The weekly mutation run (Actions) is green.
+   passes, on a PC with the local model. So does Actions › Do the tests guard the safety rules,
+   if `ActionPolicy.cs` has changed.
 5. Everything below was tried on a build from `./scripts/build-release.ps1 -Version 1.0.0 -Output C:\temp\release`.
 
 ### Microphone

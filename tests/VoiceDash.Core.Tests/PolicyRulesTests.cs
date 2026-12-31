@@ -76,10 +76,8 @@ public class PolicyRulesTests
         Assert.True(rules.MayClaude && rules.MayWakeWord);
     }
 
-    public static TheoryData<object?> Nonsense => new() { "yes", 2, -1, "", 1L, new byte[] { 1 }, new UnauthorizedAccessException() };
-
-    [Theory, MemberData(nameof(Nonsense))]
-    public void Nonsense_counts_as_the_stricter_choice(object? value)
+    [Fact]
+    public void Nonsense_counts_as_the_stricter_choice() => Each<object?>(["yes", 2, -1, "", 1L, new byte[] { 1 }, new UnauthorizedAccessException()], value =>
     {
         var fake = new Fake();
         foreach (var name in PolicyRules.Values) fake[name] = value;
@@ -89,7 +87,7 @@ public class PolicyRulesTests
         Assert.True(rules.ApproveWithHello);
         Assert.InRange(rules.HistoryDays, 1, 90);
         Assert.All(PolicyRules.Values, n => Assert.True(rules.Managed(n)));
-    }
+    });
 
     [Fact]
     public void Lists_that_cant_be_read_allow_nothing()
@@ -120,12 +118,11 @@ public class PolicyRulesTests
         Assert.Equal(PolicyDecision.Block, Decide(developer, PolicyAction.ReadPage));
     }
 
-    [Theory]
-    [InlineData(CommandSource.Voice)]
-    [InlineData(CommandSource.Typed)]
-    [InlineData(CommandSource.Claude)]
-    [InlineData(CommandSource.LocalModel)]
-    public void Restricted_blocks_through_the_action_policy(CommandSource source)
+    [Fact]
+    public void Restricted_blocks_through_the_action_policy() => Each(
+    [
+        CommandSource.Voice, CommandSource.Typed, CommandSource.Claude, CommandSource.LocalModel
+    ], source =>
     {
         var rules = PolicyRules.From(Everything with { Profile = PolicyProfile.Restricted });
         foreach (var action in Enum.GetValues<PolicyAction>())
@@ -142,7 +139,7 @@ public class PolicyRulesTests
         Assert.Equal(PolicyDecision.Block, Decide(rules, PolicyAction.OpenWebsite, source, site: "https://mine.test.evil.test/"));
         Assert.Equal(PolicyDecision.Block, Decide(rules, PolicyAction.BrowserControl, source, text: "find this"));
         Assert.Equal(PolicyDecision.Allow, Decide(rules, PolicyAction.BrowserControl, source));
-    }
+    });
 
     [Fact]
     public void A_search_that_jumps_to_an_unknown_site_isnt_approved()

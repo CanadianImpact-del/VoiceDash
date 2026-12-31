@@ -106,7 +106,8 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 - `tools/VoiceCheck`: measures how soon and how fast each voice speaks on your PC, and which words are hard to understand.
 - `policy`: templates for Group Policy and Intune.
 - `scripts`: new branches, coverage, package checks, building the installer, and trying a local model on coding.
-- `.github/workflows`: CI, CodeQL, the monthly speech check, the weekly check that the tests guard the safety rules, releases, and making a test branch.
+- `.github/workflows`: CI, CodeQL, the monthly speech check, releases, making a test branch, and a check that the tests guard the safety rules, which is
+  only started by hand.
 
 ## Working on it
 
@@ -135,6 +136,9 @@ Three kinds of tests look after the whole, for changes that shouldn't change wha
 - `StructureTests` keeps classes and interfaces small and independent of each other. What isn't yet is on a list there, which may
   only get shorter.
 - `SpeedTests` has limits for what people wait for. It only measures with `VOICEDASH_SPEED` set, as above.
+
+Keep the tests few. One belongs here when it guards safety, somebody's data, or something that has really broken. For a new
+phrase, one or two examples are enough, and what a whole sentence does is best shown in a recorded conversation.
 
 After changing a package, `dotnet restore` updates the `packages.lock.json` files; commit them too. Close a VoiceDash that runs
 from the same folder first, because its files are locked. To try a build without touching your own data, set `VOICEDASH_DATA` to

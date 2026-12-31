@@ -100,39 +100,6 @@ public class WholeTests
     }, rig => rig.Clock.Time = DateTimeOffset.UtcNow);
 
     [Fact]
-    public void Without_any_model_a_skill_says_so_and_the_brief_still_comes() => Run(async rig =>
-    {
-        rig.Code.IsConfigured = false; // signed out, and the local model is off
-        await rig.Say("Dwayne, run my standup");
-        await rig.Until(() => rig.Last.StartsWith("That skill needs Claude or the local model"), "why not");
-        await rig.Say("Dwayne, give me my brief");
-        await rig.Until(() => rig.Last.StartsWith("Good afternoon."), "the brief");
-    });
-
-    [Fact]
-    public void A_model_that_goes_away_ends_the_skill_kindly() => Run(async rig =>
-    {
-        rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"git_activity","args":{}}""");
-        rig.Code.SkillReplies.Enqueue("gone");
-        await rig.Say("Dwayne, run my standup");
-        await rig.Until(() => rig.Last.StartsWith("I couldn't finish that"), "the end");
-        await rig.Say("Dwayne, what time is it?");
-        Assert.StartsWith("It's", rig.Last);
-    });
-
-    [Fact]
-    public void A_memory_folder_that_cant_be_written_costs_nothing_else() => Run(async rig =>
-    {
-        // As with a full disk: every write there fails.
-        File.WriteAllText(Memory, "in the way");
-        await rig.Say("Dwayne, remember that the gate is green");
-        await rig.Until(() => rig.Last.Contains("couldn't"), "a fault that's told");
-        await rig.Say("Dwayne, give me my brief");
-        await rig.Until(() => rig.Last.StartsWith("Good afternoon."), "the brief, though it can't be saved");
-        Assert.Equal("in the way", File.ReadAllText(Memory));
-    });
-
-    [Fact]
     public void Nothing_said_noted_or_looked_up_is_readable_in_any_other_file() => Run(async rig =>
     {
         KeyStore.Calendar.Save("https://calendar.example/private-linkmarker/basic.ics");

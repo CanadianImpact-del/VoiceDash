@@ -237,28 +237,6 @@ public sealed class MemorySearchTests : IDisposable
         Assert.Contains("March 3", await Find("sister"));
     }
 
-    [Theory]
-    [InlineData("I like Dr. Müller", "muller"), InlineData("I like Dr. Muller", "müller"), InlineData("I like Dr. Mu\u0308ller", "muller")]
-    [InlineData("We met Beyoncé", "beyonce"), InlineData("A bowl of phở", "pho")]
-    public async Task Accents_make_no_difference(string note, string about)
-    {
-        Save(note);
-        Assert.Equal(note, await Find(about));
-        Assert.Equal(note, await Used($"what about my {about}"));
-    }
-
-    [Theory]
-    [InlineData("мой", "мои"), InlineData("がく", "かく")] // these are other letters, not accents
-    public async Task Other_scripts_keep_their_marks(string word, string another)
-    {
-        Save(word);
-        Assert.Equal(word, await Find(word));
-        Assert.Equal("", await Find(another));
-    }
-
-    [Fact]
-    public void Half_a_character_is_no_problem() => Assert.Equal(["cafe"], Memory.Words("\ud83d café"));
-
     [Fact]
     public async Task A_question_only_gets_the_owners_words_that_fit_it()
     {
@@ -291,33 +269,28 @@ public class MemoryCommandTests
 {
     private static readonly CommandParser Parser = new("dwayne");
 
-    [Theory]
-    [InlineData("Dwayne, remember that my car is a Golf, and I park it at Bob's.", "save", "my car is a Golf, and I park it at Bob's")]
-    [InlineData("Dwayne, remember my sister's birthday is March 3", "save", "my sister's birthday is March 3")]
-    [InlineData("don't forget that I'm allergic to nuts", "save", "I'm allergic to nuts")]
-    [InlineData("remember this page", "page", null)]
-    [InlineData("what do you know about my car?", "recall", "my car?")]
-    [InlineData("what did I tell you about Bob", "search", "Bob")]
-    [InlineData("search my notes for the wifi", "search", "the wifi")]
-    [InlineData("forget what I said about my car", "forget", "my car")]
-    [InlineData("forget that I like tea", "forget", "I like tea")]
-    [InlineData("tidy up my notes", "tidy", null)]
-    [InlineData("undo that", "undo", null)]
-    public void Knows_the_commands(string said, string does, string? text)
+    [Fact]
+    public void Knows_the_commands() => Each<string, string, string?>(
+    [
+        ("Dwayne, remember that my car is a Golf, and I park it at Bob's.", "save", "my car is a Golf, and I park it at Bob's"),
+        ("remember this page", "page", null),
+        ("what do you know about my car?", "recall", "my car?"),
+        ("forget what I said about my car", "forget", "my car"),
+        ("undo that", "undo", null)
+    ], (said, does, text) =>
     {
         var command = Assert.Single(Parser.ParseAll(said));
         Assert.Equal((CommandKind.Memory, does), (command.Kind, command.Target));
         Assert.Equal(text?.TrimEnd('?'), command.Text?.TrimEnd('?'));
-    }
+    });
 
-    [Theory]
-    [InlineData("Dwayne, do you remember when the war ended")]
-    [InlineData("Dwayne, remember when we went to Paris")]
-    [InlineData("Dwayne, forget it")]
-    [InlineData("Dwayne, forget that answer")]
-    [InlineData("Dwayne, undo the update")]
-    [InlineData("Dwayne, remind me to call Bob at five")]
-    public void Leaves_other_sentences_alone(string said) => Assert.DoesNotContain(Parser.ParseAll(said), c => c.Kind == CommandKind.Memory);
+    [Fact]
+    public void Leaves_other_sentences_alone() => Each(
+    [
+        "Dwayne, do you remember when the war ended",
+        "Dwayne, forget it",
+        "Dwayne, remind me to call Bob at five"
+    ], said => Assert.DoesNotContain(Parser.ParseAll(said), c => c.Kind == CommandKind.Memory));
 
     [Fact]
     public void Only_the_owner_can_change_it()

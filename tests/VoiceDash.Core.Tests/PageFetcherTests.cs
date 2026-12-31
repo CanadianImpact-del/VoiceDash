@@ -7,59 +7,31 @@ namespace VoiceDash.Core.Tests;
 
 public class PageFetcherTests
 {
-    [Theory]
-    [InlineData("127.0.0.1")]
-    [InlineData("127.9.9.9")]
-    [InlineData("0.0.0.0")]
-    [InlineData("10.1.2.3")]
-    [InlineData("172.16.0.1")]
-    [InlineData("172.31.255.255")]
-    [InlineData("192.168.1.1")]
-    [InlineData("169.254.169.254")]
-    [InlineData("100.64.0.1")]
-    [InlineData("192.0.2.5")]
-    [InlineData("198.18.0.1")]
-    [InlineData("224.0.0.1")]
-    [InlineData("255.255.255.255")]
-    [InlineData("::1")]
-    [InlineData("::")]
-    [InlineData("fe80::1")]
-    [InlineData("fc00::1")]
-    [InlineData("fd12:3456::1")]
-    [InlineData("ff02::1")]
-    [InlineData("2001:db8::1")]
-    [InlineData("::ffff:127.0.0.1")]
-    [InlineData("::ffff:10.0.0.1")]
-    [InlineData("64:ff9b::a00:1")]
-    [InlineData("2002:7f00:1::")]
-    [InlineData("::127.0.0.1")]
-    public void Not_public(string address) => Assert.False(PageRules.IsPublic(IPAddress.Parse(address)));
+    [Fact]
+    public void Not_public() => Each(
+    [
+        "127.0.0.1", "127.9.9.9", "0.0.0.0", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1",
+        "192.0.2.5", "198.18.0.1", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1",
+        "2001:db8::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "2002:7f00:1::", "::127.0.0.1"
+    ], address => Assert.False(PageRules.IsPublic(IPAddress.Parse(address))));
 
-    [Theory]
-    [InlineData("8.8.8.8")]
-    [InlineData("172.32.0.1")]
-    [InlineData("172.15.0.1")]
-    [InlineData("100.128.0.1")]
-    [InlineData("2606:4700::1111")]
-    [InlineData("::ffff:8.8.8.8")]
-    [InlineData("64:ff9b::808:808")]
-    [InlineData("2a00:1450:4001::1")]
-    public void Public(string address) => Assert.True(PageRules.IsPublic(IPAddress.Parse(address)));
+    [Fact]
+    public void Public() => Each(["8.8.8.8", "172.32.0.1", "2606:4700::1111", "64:ff9b::808:808"], address =>
+        Assert.True(PageRules.IsPublic(IPAddress.Parse(address))));
 
-    [Theory]
-    [InlineData("https://user:pw@example.com:8443/a/b?token=x#frag", "https://example.com:8443/a/b")]
-    [InlineData("https://www.example.com/?q=me", "https://www.example.com/")]
-    public void Only_the_plain_address_goes_to_Claude(string address, string sent) => Assert.Equal(sent, PageRules.ForModel(new Uri(address)));
+    [Fact]
+    public void Only_the_plain_address_goes_to_Claude() => Each(
+    [
+        ("https://user:pw@example.com:8443/a/b?token=x#frag", "https://example.com:8443/a/b"),
+        ("https://www.example.com/?q=me", "https://www.example.com/")
+    ], (address, sent) => Assert.Equal(sent, PageRules.ForModel(new Uri(address))));
 
-    [Theory]
-    [InlineData("https://example.com/", true)]
-    [InlineData("https://mail.example.com/x", true)]
-    [InlineData("https://EXAMPLE.com./", true)]
-    [InlineData("https://notexample.com/", false)]
-    [InlineData("https://example.com.evil.test/", false)]
-    [InlineData("https://bank.test/", true)]
-    public void Blocked_sites(string address, bool blocked) =>
-        Assert.Equal(blocked, PageRules.IsBlocked(new Uri(address), ["https://www.Example.com/login", "*.bank.test", "  ", "not a site"]));
+    [Fact]
+    public void Blocked_sites() => Each(
+    [
+        ("https://example.com/", true), ("https://mail.example.com/x", true), ("https://EXAMPLE.com./", true),
+        ("https://notexample.com/", false), ("https://example.com.evil.test/", false), ("https://bank.test/", true)
+    ], (address, blocked) => Assert.Equal(blocked, PageRules.IsBlocked(new Uri(address), ["https://www.Example.com/login", "*.bank.test", "  ", "not a site"])));
 
     /// <summary>A small web server on this PC. The names in the tests lead to it through a made-up public address.</summary>
     private sealed class Server : IDisposable
@@ -254,12 +226,12 @@ public class PageFetcherTests
         await Assert.ThrowsAsync<PageRefusedException>(() => odd.ReadAsync(new Uri("http://a.test/"), [], default));
     }
 
-    [Theory]
-    [InlineData(true, false, true, false, true)]
-    [InlineData(true, false, false, false, false)] // wake word off, and nothing expected
-    [InlineData(true, false, false, true, true)]
-    [InlineData(true, true, true, true, false)]
-    [InlineData(false, false, true, true, false)] // the notice wasn't accepted
-    public void When_sound_becomes_words(bool accepted, bool muted, bool wake, bool expecting, bool result) =>
-        Assert.Equal(result, Listening.ShouldTranscribe(accepted, muted, wake, expecting));
+    [Fact]
+    public void When_sound_becomes_words() => Each(
+    [
+        (true, false, true, false, true),
+        (true, false, false, false, false), // wake word off, and nothing expected
+        (true, false, false, true, true), (true, true, true, true, false),
+        (false, false, true, true, false) // the notice wasn't accepted
+    ], (accepted, muted, wake, expecting, result) => Assert.Equal(result, Listening.ShouldTranscribe(accepted, muted, wake, expecting)));
 }

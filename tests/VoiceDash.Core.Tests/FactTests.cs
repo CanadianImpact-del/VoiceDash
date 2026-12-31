@@ -18,43 +18,30 @@ public class CalendarFileTests
     private static string Shown(CalendarFile.Result r) =>
         string.Join("; ", r.Entries.Select(e => $"{e.Title} {(e.AllDay ? e.Start.ToString("MM-dd", null) + " all day" : e.Start.ToString("MM-dd HH:mm", null) + "-" + e.End.ToString("HH:mm", null))}"));
 
-    [Theory]
-    // Time zones: UTC, an IANA name, a Windows name, floating, and one in quotes with a path before it.
-    [InlineData("2026-07-06", "SUMMARY:A|DTSTART:20260706T130000Z|DTEND:20260706T133000Z", "A 07-06 09:00-09:30")]
-    [InlineData("2026-07-06", "SUMMARY:A|DTSTART;TZID=Europe/London:20260706T150000|DURATION:PT1H", "A 07-06 10:00-11:00")]
-    [InlineData("2026-07-06", "SUMMARY:A|DTSTART;TZID=Pacific Standard Time:20260706T090000|DURATION:PT45M", "A 07-06 12:00-12:45")]
-    [InlineData("2026-07-06", "SUMMARY:A|DTSTART:20260706T090000", "A 07-06 09:00-09:00")]
-    [InlineData("2026-07-06", "SUMMARY:A|DTSTART;TZID=\"/example.org/2020/Europe/Berlin\":20260706T150000|DURATION:PT1H", "A 07-06 09:00-10:00")]
-    [InlineData("2026-07-06", "SUMMARY:A|DTSTART:20260707T033000Z|DURATION:PT10M", "A 07-06 23:30-23:40")] // tomorrow in London, today here
-    // All day: the last day isn't part of it.
-    [InlineData("2026-07-06", "SUMMARY:Trip|DTSTART;VALUE=DATE:20260704|DTEND;VALUE=DATE:20260707", "Trip 07-04 all day")]
-    [InlineData("2026-07-07", "SUMMARY:Trip|DTSTART;VALUE=DATE:20260704|DTEND;VALUE=DATE:20260707", "")]
-    [InlineData("2026-07-06", "SUMMARY:Party|DTSTART:20260706T010000Z|DTEND:20260706T060000Z", "Party 07-05 21:00-02:00")] // began yesterday
-    // Repeating.
-    [InlineData("2026-07-06", "SUMMARY:Standup|DTSTART;TZID=America/Toronto:20250106T093000|DURATION:PT15M|RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR", "Standup 07-06 09:30-09:45")]
-    [InlineData("2026-07-07", "SUMMARY:Standup|DTSTART;TZID=America/Toronto:20250106T093000|DURATION:PT15M|RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR", "")]
-    [InlineData("2026-07-13", "SUMMARY:Alternate|DTSTART:20260629T090000|RRULE:FREQ=WEEKLY;INTERVAL=2", "Alternate 07-13 09:00-09:00")]
-    [InlineData("2026-07-06", "SUMMARY:Alternate|DTSTART:20260629T090000|RRULE:FREQ=WEEKLY;INTERVAL=2", "")]
-    [InlineData("2026-07-31", "SUMMARY:Pay|DTSTART;VALUE=DATE:20260130|RRULE:FREQ=MONTHLY;BYMONTHDAY=-1", "Pay 07-31 all day")]
-    [InlineData("2026-07-31", "SUMMARY:Last Friday|DTSTART:20260130T160000|RRULE:FREQ=MONTHLY;BYDAY=-1FR", "Last Friday 07-31 16:00-16:00")]
-    [InlineData("2026-07-31", "SUMMARY:Last workday|DTSTART:20260130T160000|RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "Last workday 07-31 16:00-16:00")]
-    [InlineData("2026-07-06", "SUMMARY:Birthday|DTSTART;VALUE=DATE:19800706|RRULE:FREQ=YEARLY", "Birthday 07-06 all day")]
-    [InlineData("2026-11-26", "SUMMARY:Thanksgiving|DTSTART;VALUE=DATE:20201126|RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=4TH", "Thanksgiving 11-26 all day")]
-    [InlineData("2026-07-06", "SUMMARY:Over|DTSTART:20260701T090000|RRULE:FREQ=DAILY;COUNT=5", "")]
-    [InlineData("2026-07-05", "SUMMARY:Over|DTSTART:20260701T090000|RRULE:FREQ=DAILY;COUNT=5", "Over 07-05 09:00-09:00")]
-    [InlineData("2026-07-06", "SUMMARY:Over|DTSTART:20260701T090000|RRULE:FREQ=DAILY;UNTIL=20260705", "")]
-    [InlineData("2026-07-05", "SUMMARY:Over|DTSTART:20260701T090000|RRULE:FREQ=DAILY;UNTIL=20260705", "Over 07-05 09:00-09:00")]
-    [InlineData("2026-07-06", "SUMMARY:Skipped|DTSTART;TZID=America/Toronto:20260701T090000|RRULE:FREQ=DAILY|EXDATE;TZID=America/Toronto:20260706T090000", "")]
-    [InlineData("2026-07-06", "SUMMARY:Skipped|DTSTART;VALUE=DATE:20260701|RRULE:FREQ=DAILY|EXDATE;VALUE=DATE:20260706", "")]
-    [InlineData("2026-07-06", "SUMMARY:Extra|DTSTART:20260601T090000|RDATE:20260706T100000", "Extra 07-06 10:00-10:00")]
-    // Cancelled.
-    [InlineData("2026-07-06", "SUMMARY:No|DTSTART:20260706T090000|STATUS:CANCELLED", "")]
-    public void Reads_what_happens_on_a_day(string date, string calendar, string expected)
+    [Fact]
+    public void Reads_what_happens_on_a_day() => Each(
+    [
+        // Time zones: an IANA name, a Windows name, one in quotes with a path before it, and tomorrow in London.
+        ("2026-07-06", "SUMMARY:A|DTSTART;TZID=Europe/London:20260706T150000|DURATION:PT1H", "A 07-06 10:00-11:00"),
+        ("2026-07-06", "SUMMARY:A|DTSTART;TZID=Pacific Standard Time:20260706T090000|DURATION:PT45M", "A 07-06 12:00-12:45"),
+        ("2026-07-06", "SUMMARY:A|DTSTART;TZID=\"/example.org/2020/Europe/Berlin\":20260706T150000|DURATION:PT1H", "A 07-06 09:00-10:00"),
+        ("2026-07-06", "SUMMARY:A|DTSTART:20260707T033000Z|DURATION:PT10M", "A 07-06 23:30-23:40"),
+        // All day: the last day isn't part of it.
+        ("2026-07-07", "SUMMARY:Trip|DTSTART;VALUE=DATE:20260704|DTEND;VALUE=DATE:20260707", ""),
+        // Repeating.
+        ("2026-07-06", "SUMMARY:Standup|DTSTART;TZID=America/Toronto:20250106T093000|DURATION:PT15M|RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR", "Standup 07-06 09:30-09:45"),
+        ("2026-07-07", "SUMMARY:Standup|DTSTART;TZID=America/Toronto:20250106T093000|DURATION:PT15M|RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR", ""),
+        ("2026-07-31", "SUMMARY:Last Friday|DTSTART:20260130T160000|RRULE:FREQ=MONTHLY;BYDAY=-1FR", "Last Friday 07-31 16:00-16:00"),
+        ("2026-07-06", "SUMMARY:Over|DTSTART:20260701T090000|RRULE:FREQ=DAILY;COUNT=5", ""),
+        ("2026-07-06", "SUMMARY:Skipped|DTSTART;TZID=America/Toronto:20260701T090000|RRULE:FREQ=DAILY|EXDATE;TZID=America/Toronto:20260706T090000", ""),
+        ("2026-07-06", "SUMMARY:Extra|DTSTART:20260601T090000|RDATE:20260706T100000", "Extra 07-06 10:00-10:00"),
+        ("2026-07-06", "SUMMARY:No|DTSTART:20260706T090000|STATUS:CANCELLED", "")
+    ], (date, calendar, expected) =>
     {
         var day = Day(date, calendar);
         Assert.Equal(expected, Shown(day));
         Assert.Equal(0, day.NotRead);
-    }
+    });
 
     [Fact]
     public void One_changed_or_cancelled_time_of_a_repeating_event_replaces_it()
@@ -145,22 +132,19 @@ public class CalendarSourceTests
 
 public class PeriodTests
 {
-    [Theory]
-    [InlineData("", "2026-07-03", "")] // July 6 is a Monday
-    [InlineData("last working day", "2026-07-03", "")]
-    [InlineData("VoiceDash", "2026-07-03", "voicedash")]
-    [InlineData("voicedash this week", "2026-07-06", "voicedash")]
-    [InlineData("last week in VoiceDash", "2026-06-29", "voicedash")]
-    [InlineData("since yesterday", "2026-07-05", "")]
-    [InlineData("today", "2026-07-06", "")]
-    [InlineData("the last 14 days for my site", "2026-06-22", "my site")]
-    public void Reads_a_time_and_a_project(string text, string since, string project)
+    [Fact]
+    public void Reads_a_time_and_a_project() => Each(
+    [
+        ("", "2026-07-03", ""), // July 6 is a Monday
+        ("voicedash this week", "2026-07-06", "voicedash"), ("since yesterday", "2026-07-05", ""),
+        ("the last 14 days for my site", "2026-06-22", "my site")
+    ], (text, since, project) =>
     {
         var now = new DateTimeOffset(new DateTime(2026, 7, 6, 8, 0, 0, DateTimeKind.Local));
         var read = Period.Read(text, now);
         Assert.Equal(since, read.Since.ToString("yyyy-MM-dd", null));
         Assert.Equal(project, read.Project);
-    }
+    });
 }
 
 /// <summary>With the real Git, on repositories made for the test.</summary>
@@ -247,15 +231,17 @@ public sealed class GitSourceTests : IDisposable
         Assert.Equal("Git isn't installed.", none.Problem);
     }
 
-    [Theory]
-    [InlineData("https://github.com/me/app.git", "me/app")]
-    [InlineData("git@github.com:me/app.git", "me/app")]
-    [InlineData("https://token@github.com/me/my.app", "me/my.app")]
-    [InlineData("https://github.com.evil.test/me/app", null)]
-    [InlineData("https://github.com/--help/app", null)]
-    [InlineData("https://gitlab.com/me/app", null)]
-    public async Task Knows_a_github_repository(string origin, string? expected) =>
-        Assert.Equal(expected, await new GitSource(new FakeRunner(_ => new(0, origin + "\n", ""))).GitHubNameAsync(@"C:\x", default));
+    [Fact]
+    public Task Knows_a_github_repository() => EachAsync<string, string?>(
+    [
+        ("https://github.com/me/app.git", "me/app"),
+        ("git@github.com:me/app.git", "me/app"),
+        ("https://token@github.com/me/my.app", "me/my.app"),
+        ("https://github.com.evil.test/me/app", null),
+        ("https://github.com/--help/app", null),
+        ("https://gitlab.com/me/app", null)
+    ], async (origin, expected) =>
+        Assert.Equal(expected, await new GitSource(new FakeRunner(_ => new(0, origin + "\n", ""))).GitHubNameAsync(@"C:\x", default)));
 }
 
 internal sealed class FakeRunner(Func<string, CommandOutput?> answer) : ICommandRunner

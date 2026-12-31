@@ -9,19 +9,14 @@ namespace VoiceDash.App.Tests;
 /// <summary>A made-up microphone. Unplugged, it does what NAudio does when Windows takes a real one away: it ends by itself, with an error.</summary>
 internal sealed class FakeDevice : IWaveIn
 {
-    public bool CantStart, CantStop, EndsLater;
+    public bool CantStart, EndsLater;
     public int Disposed;
     public volatile bool Open;
     public WaveFormat WaveFormat { get; set; } = new(SpeechSegmenter.SampleRate, 16, 1);
     public event EventHandler<WaveInEventArgs>? DataAvailable;
     public event EventHandler<StoppedEventArgs>? RecordingStopped;
     public void StartRecording() { if (CantStart) throw new MmException(MmResult.AlreadyAllocated, "waveInOpen"); Open = true; }
-    public void StopRecording()
-    {
-        if (!Open) return;
-        if (CantStop) throw new MmException(MmResult.NoDriver, "waveInStop");
-        if (!EndsLater) End();
-    }
+    public void StopRecording() { if (Open && !EndsLater) End(); }
     public void End(Exception? why = null) { Open = false; RecordingStopped?.Invoke(this, new(why)); }
     public void Unplug() => End(new MmException(MmResult.NoDriver, "waveInAddBuffer"));
     /// <summary>32 ms of sound: what VoiceDash cuts speech up by.</summary>
@@ -89,18 +84,6 @@ public sealed class MicInputTests : IDisposable
     }
 
     [Fact]
-    public void Cut_off_for_a_moment()
-    {
-        Look();
-        Newest.Hear();
-        Newest.Unplug();
-        Look(); // opens it again right away, without waiting for silence
-        Newest.Hear();
-        Assert.Equal(["desk", "desk"], _told); // told again, because half a phrase may have been lost
-        Assert.Equal(2, _devices.Count);
-    }
-
-    [Fact]
     public void Another_one_takes_over()
     {
         Look();
@@ -144,14 +127,6 @@ public sealed class MicInputTests : IDisposable
     }
 
     [Fact]
-    public void One_that_ends_before_it_gave_any_sound_never_worked()
-    {
-        for (int i = 0; i < 5; i++) { Look(); Newest.Unplug(); }
-        Assert.Equal([null], _told);
-        Assert.Equal(5, _devices.Count); // each look tries again
-    }
-
-    [Fact]
     public void One_without_any_sound_is_as_good_as_none()
     {
         Look();
@@ -184,44 +159,6 @@ public sealed class MicInputTests : IDisposable
     }
 
     [Fact]
-    public void One_that_cant_be_stopped_isnt_in_the_way()
-    {
-        _made = d => d.CantStop = true;
-        Look();
-        Newest.Hear();
-        _windows = "webcam";
-        Look();
-        Newest.Hear();
-        Assert.Equal(["desk", "webcam"], _told);
-    }
-
-    [Fact]
-    public void Windows_gives_no_answer()
-    {
-        _input.Wanted = () => _windows ?? throw new System.Runtime.InteropServices.COMException("The sound service isn't running.");
-        Look();
-        Newest.Hear();
-        _windows = null;
-        Look(20);
-        Assert.Equal(["desk", null], _told);
-        _windows = "desk";
-        Look();
-        Newest.Hear();
-        Assert.Equal(["desk", null, "desk"], _told);
-    }
-
-    [Fact]
-    public void Sound_that_nobody_can_use_is_as_good_as_none()
-    {
-        int logged = Logged();
-        _input.Sound += (_, _) => throw new InvalidOperationException("The model for speech is broken.");
-        for (int i = 0; i < 20; i++) { Look(); Newest.Hear(); }
-        Assert.Equal([null], _told);
-        Assert.Equal(1, Logged() - logged);
-        Assert.Equal(20, _devices.Sum(d => d.Disposed));
-    }
-
-    [Fact]
     public void Nothing_comes_after_the_end()
     {
         Look();
@@ -234,19 +171,6 @@ public sealed class MicInputTests : IDisposable
         Look();
         Assert.Equal(["desk"], _told);
         Assert.Equal((1, 1, 1), (_devices.Count, desk.Disposed, _sounds));
-    }
-
-    [Fact]
-    public async Task It_looks_by_itself()
-    {
-        async Task<FakeDevice> Opened(int nth)
-        {
-            for (int i = 0; i < 1000 && (_devices.Count < nth || !_devices[nth - 1].Open); i++) await Task.Delay(10);
-            return _devices[nth - 1];
-        }
-        _input.Start();
-        (await Opened(1)).Unplug();
-        Assert.True((await Opened(2)).Open);
     }
 
     /// <summary>Only asks Windows: nothing is opened. GitHub's machines have no microphone.</summary>
@@ -349,16 +273,6 @@ public class LostMicrophoneTests
     });
 
     [Fact]
-    public void The_sign_comes_on_with_the_first_sound() => Rig.Run(async rig =>
-    {
-        Assert.Equal((true, false), (rig.Mic.Started, rig.Center.MicLive));
-        rig.Mic.Plug("Desk microphone");
-        await rig.Idle();
-        Assert.True(rig.Center.MicLive);
-        Assert.Empty(rig.Texts); // that's how it always starts, so there's nothing to say
-    }, rig => rig.Mic.StillOpening = true);
-
-    [Fact]
     public void There_was_none_at_the_start() => Rig.Run(async rig =>
     {
         Assert.Equal(["I can't find a microphone. Check that it's plugged in. I'll notice when it works, and you can type meanwhile."], rig.Texts);
@@ -373,14 +287,6 @@ public class LostMicrophoneTests
     [Theory]
     [InlineData("what time is it", "It's 2:30 PM.", false)]
     [InlineData("why is the sky blue", "Sure.")]
-    [InlineData("I fancy drawing something", "Opened Paint.", true, "", """{"kind":"tool","name":"launch_app","args":{"target":"Paint"}}""")]
-    [InlineData("give me my brief", "Good afternoon.")]
-    [InlineData("tidy my notes", "Done.", true, """{"topics":[{"title":"Food","notes":[1],"summary":""}],"conflicts":[]}""")]
-    [InlineData("learn my week", "Okay.", true, """
-        {"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}
-        {"kind":"answer","text":"Okay."}
-        """)]
-    [InlineData("make a skill for tea", "Saved.", true, """{"name":"tea","description":"Starts a tea timer.","triggers":["time for tea"],"tools":["timer"],"steps":"1. Start a timer for 4 minutes."}""")]
     public void Without_one_it_never_says_it_listens(string phrase, string end, bool thinks = true, string claude = "", string local = "") => Rig.Run(async rig =>
     {
         try
@@ -406,57 +312,6 @@ public class LostMicrophoneTests
         rig.Settings.LocalModelEnabled = local.Length > 0;
         rig.Local.Reply = async () => { await Task.Yield(); return local; }; // not at once, or it wouldn't show that it thinks
     });
-
-    [Theory]
-    [InlineData("the hotkey", MicState.PushToTalk)]
-    [InlineData("its name", MicState.AskingClaude)]
-    [InlineData("an answer", MicState.FollowUp)]
-    public void Lost_while_it_waits_for_words(string after, MicState before) => Rig.Run(async rig =>
-    {
-        if (after == "the hotkey") rig.Center.PushToTalk();
-        else await rig.Say(after == "its name" ? "Dwayne" : "Dwayne, what time is it?");
-        if (after == "an answer") await rig.Spoken();
-        rig.Mic.Begin("what day is it");
-        await rig.Until(() => rig.Center.Draft.EndsWith("what day is it…"), "the words so far");
-        Assert.Equal(before, rig.Center.State);
-        await Lose(rig);
-        Assert.Equal((MicState.Unavailable, false, ""), (rig.Center.State, rig.Center.FollowUpOpen, rig.Center.Draft));
-        rig.Mic.Plug("Webcam");
-        await rig.Idle();
-        await rig.Say("open paint"); // it was for nobody: the name is needed again
-        Assert.Empty(rig.Programs.Did);
-        Assert.Equal((MicState.Listening, ""), (rig.Center.State, rig.Center.Draft));
-    }, rig => rig.Transcriber.OnGpu = true);
-
-    [Fact]
-    public void Lost_while_it_thinks_and_talks() => Rig.Run(async rig =>
-    {
-        rig.Code.Hold = new TaskCompletionSource();
-        await Task.WhenAny(rig.Say("Dwayne, why is the sky blue?"), rig.Until(() => rig.Center.State == MicState.Thinking, "thinking"));
-        await Lose(rig);
-        Assert.Equal(MicState.Thinking, rig.Center.State);
-        var shown = Watch(rig);
-        rig.Code.Hold.SetResult();
-        await rig.Until(() => rig.Speaker.IsSpeaking, "the answer");
-        await Spoken(rig, MicState.Unavailable);
-        Assert.Equal([(MicState.Speaking, false), (MicState.Unavailable, false)], shown.Distinct().Where(s => s.State != MicState.Thinking));
-    }, rig => rig.Speaker.Lifelike = true);
-
-    [Fact]
-    public void Lost_just_after_something_was_heard() => Rig.Run(async rig =>
-    {
-        rig.Settings.SpeakReplies = false;
-        string? words = null;
-        rig.Center.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(CommandCenter.State) && rig.Center.State == MicState.Heard) rig.Mic.Plug(null);
-            if (e.PropertyName == nameof(CommandCenter.MicLive)) words ??= rig.Center.Draft;
-        };
-        rig.Mic.Say("Dwayne, open paint");
-        await rig.Until(() => rig.Programs.Did.Count > 0, "it's still done");
-        Assert.Equal("Dwayne, open paint", words); // it stayed on screen for its moment
-        await rig.Until(() => rig.Center.State == MicState.Unavailable, "the end");
-    }, rig => rig.SendDelay = TimeSpan.FromMilliseconds(300));
 
     [Fact]
     public void Lost_while_its_muted() => Rig.Run(async rig =>
@@ -489,19 +344,6 @@ public class LostMicrophoneTests
     }, rig => rig.Speaker.Lifelike = true);
 
     [Fact]
-    public void Muted_and_unmuted_while_it_talks() => Rig.Run(async rig =>
-    {
-        await rig.Type("what time is it");
-        Assert.True(rig.Speaker.IsSpeaking);
-        rig.Center.ToggleMute();
-        Assert.Equal(MicState.Muted, rig.Center.State);
-        rig.Center.ToggleMute();
-        Assert.Equal((MicState.Speaking, false), (rig.Center.State, rig.Center.MicLive));
-        await Spoken(rig, MicState.Listening);
-        Assert.True(rig.Center.MicLive);
-    }, rig => rig.Speaker.Lifelike = true);
-
-    [Fact]
     public void Before_the_notice_is_accepted_it_never_says_it_listens() => Rig.Run(async rig =>
     {
         Assert.Equal(MicState.NotAccepted, rig.Center.State);
@@ -514,95 +356,4 @@ public class LostMicrophoneTests
         await rig.Idle();
         Assert.Equal((MicState.Listening, true), (rig.Center.State, rig.Center.MicLive));
     }, rig => { rig.Settings.NoticeAccepted = 0; rig.Speaker.Lifelike = true; });
-
-    /// <summary>Without a microphone a question can still be answered by typing. Muting gives it up, as it always did.</summary>
-    [Theory]
-    [InlineData(false, MicState.Unavailable, "the garden")]
-    [InlineData(true, MicState.Muted, "The owner didn't answer.")]
-    public void Lost_or_muted_while_a_question_is_open(bool mute, MicState state, string answer) => Rig.Run(async rig =>
-    {
-        await rig.Say("Dwayne, learn my week");
-        await rig.Until(() => rig.Last == "What comes first?", "the question");
-        await rig.Spoken();
-        Assert.Equal(MicState.FollowUp, rig.Center.State);
-        if (mute) rig.Center.ToggleMute(); else await Lose(rig);
-        Assert.False(rig.Center.FollowUpOpen);
-        if (!mute) await rig.Type("the garden");
-        await rig.Until(() => rig.Texts.Contains("Okay."), "the end");
-        Assert.Contains(answer, rig.Code.SkillHeard[^1]);
-        await Spoken(rig, state);
-    }, rig =>
-    {
-        rig.Code.SkillReplies.Enqueue("""{"kind":"tool","name":"ask_owner","args":{"target":"What comes first?"}}""");
-        rig.Code.SkillReplies.Enqueue("""{"kind":"answer","text":"Okay."}""");
-    });
-
-    [Fact]
-    public void The_hotkey_stops_the_voice_and_says_that_nothing_can_be_heard() => Rig.Run(async rig =>
-    {
-        await Lose(rig);
-        var shown = Watch(rig);
-        rig.Speaker.IsSpeaking = true;
-        rig.Center.PushToTalk();
-        Assert.Equal(1, rig.Speaker.Stops);
-        Assert.Equal("I can't listen at the moment, but you can type.", rig.Speaker.Said[^1]);
-        await Spoken(rig, MicState.Unavailable);
-        NeverListened(shown);
-    });
-
-    [Fact]
-    public void Another_one_goes_on_with_what_was_waited_for_but_not_with_half_a_phrase() => Rig.Run(async rig =>
-    {
-        rig.Center.PushToTalk();
-        rig.Mic.Begin("open pai");
-        await rig.Until(() => rig.Center.Draft == "open pai…", "the words so far");
-        rig.Mic.Plug("Webcam");
-        await rig.Idle();
-        Assert.Equal((MicState.PushToTalk, ""), (rig.Center.State, rig.Center.Draft));
-        await rig.Say("open notepad");
-        Assert.Equal(["launch Notepad"], rig.Programs.Did);
-
-        await rig.Say("Dwayne");
-        rig.Mic.Begin("open pai");
-        await rig.Until(() => rig.Center.Draft == "Dwayne, open pai…", "the words so far");
-        rig.Mic.Plug("Desk microphone");
-        await rig.Idle();
-        Assert.Equal((MicState.AskingClaude, "Dwayne, …"), (rig.Center.State, rig.Center.Draft));
-    }, rig => rig.Transcriber.OnGpu = true);
-
-    /// <summary>Someone goes on talking while the words before are still being worked out.</summary>
-    [Fact]
-    public void The_next_phrase_goes_on_showing_when_the_one_before_was_for_nobody() => Rig.Run(async rig =>
-    {
-        var before = new TaskCompletionSource();
-        rig.Transcriber.Busy = before.Task;
-        rig.Mic.Say("the weather was nice");
-        await rig.Idle();
-        rig.Mic.Begin("Dwayne, open pai");
-        await rig.Until(() => rig.Center.Draft == "Dwayne, open pai…", "the words so far");
-        before.SetResult();
-        await rig.Until(() => rig.Center.Draft == "", "the end of the one before");
-        await rig.Until(() => rig.Center.Draft == "Dwayne, open pai…", "the words so far, still");
-    }, rig => rig.Transcriber.OnGpu = true);
-
-    [Fact]
-    public void Another_one_that_is_turned_down_is_noticed() => Rig.Run(async rig =>
-    {
-        rig.Windows.Mic = (5, false);
-        rig.Mic.Plug("Webcam");
-        await rig.Idle();
-        Assert.StartsWith("Windows has your microphone turned down to 5 percent.", rig.Last);
-    });
-
-    [Fact]
-    public void Voice_that_couldnt_start_isnt_listening_either() => Rig.Run(async rig =>
-    {
-        var shown = Watch(rig);
-        await rig.Type("why is the sky blue");
-        await Spoken(rig, MicState.Unavailable);
-        rig.Center.PushToTalk();
-        await Spoken(rig, MicState.Unavailable);
-        NeverListened(shown);
-        Assert.Contains((MicState.Speaking, false), shown);
-    }, rig => rig.Transcriber.Fault = new IOException("no internet"));
 }

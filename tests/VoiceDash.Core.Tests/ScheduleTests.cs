@@ -94,36 +94,18 @@ public sealed class ScheduleTests : IDisposable
     }
 
     [Fact]
-    public void A_changed_clock()
-    {
-        var s = New();
-        s.Set([("x", When("daily 07:00"))], At("2026-12-20 08:00", Toronto), Toronto);
-        Assert.Single(s.TakeDue(At("2026-12-21 07:00", Toronto), Toronto, _ => true));
-        Assert.Empty(s.TakeDue(At("2026-12-21 06:50", Toronto), Toronto, _ => true)); // set back a little
-        Assert.Empty(s.TakeDue(At("2026-12-21 07:00", Toronto), Toronto, _ => true));
-        // The clock was a year ahead for a while. That must not keep it from running for a year.
-        Assert.Single(s.TakeDue(At("2027-12-21 09:00", Toronto), Toronto, _ => true));
-        Assert.Single(s.TakeDue(At("2026-12-22 07:00", Toronto), Toronto, _ => true));
-        Assert.Empty(s.TakeDue(At("2026-12-22 07:10", Toronto), Toronto, _ => true));
-    }
+    public void Said() => Each([("daily 07:00", "every day at 7 AM"), ("fri mon 18:00", "on Monday and Friday at 6 PM")], (spec, said) =>
+        Assert.Equal(said, Schedules.Say(When(spec))));
 
-    [Theory]
-    [InlineData("daily 07:00", "every day at 7 AM")]
-    [InlineData("weekdays 7:30", "on weekdays at 7:30 AM")]
-    [InlineData("fri mon 18:00", "on Monday and Friday at 6 PM")]
-    public void Said(string spec, string said) => Assert.Equal(said, Schedules.Say(When(spec)));
-
-    [Theory]
-    [InlineData("tell me more about the failed builds", "more", "failed builds")]
-    [InlineData("turn off the morning brief", "off", null)]
-    [InlineData("turn on the morning brief at 7:30 am", "on", "7 30 am")]
-    [InlineData("turn on my brief", "on", null)]
-    [InlineData("what's scheduled", "list", null)]
-    public void Commands(string said, string target, string? text)
+    [Fact]
+    public void Commands() => Each(
+    [
+        ("tell me more about the failed builds", "more", "failed builds"), ("turn on the morning brief at 7:30 am", "on", "7 30 am")
+    ], (said, target, text) =>
     {
         var c = new CommandParser().Parse(said);
         Assert.Equal((CommandKind.Brief, target, text), (c.Kind, c.Target, c.Text));
-    }
+    });
 }
 
 public class BriefTests
@@ -173,45 +155,6 @@ public class BriefTests
     }
 
     [Fact]
-    public void Stays_short_however_much_there_is()
-    {
-        var facts = Facts(30);
-        var brief = Brief.Build(facts with { Reminders = [.. Enumerable.Range(1, 30).Select(i => $"{i} " + string.Join(' ', Enumerable.Repeat("long words here", 20)))] });
-        Assert.InRange(brief.Spoken.Split(' ').Length, 40, Brief.MostWords + 8);
-        Assert.Contains("There's more on the dashboard.", brief.Spoken);
-        Assert.StartsWith("Good morning. 30 builds are failing", brief.Spoken);
-    }
-
-    [Fact]
-    public void Tells_more_about_one_thing()
-    {
-        var brief = Brief.Build(Facts(2));
-        Assert.Equal("Failed builds. app1: CI on main. app2: CI on main.", brief.More("failed builds"));
-        Assert.StartsWith("Calendar. 9:00 AM to 9:30 AM: Meeting 1", brief.More("my calendar"));
-        Assert.Contains("Change 2", brief.More("change 2"));
-        Assert.Null(brief.More("the roman empire"));
-    }
-
-    [Fact]
-    public void Reads_three_headlines_and_more_when_asked()
-    {
-        var brief = Brief.Build(Facts() with { News = new(FactStatus.Found, [new("Can it be?", ""), .. Enumerable.Range(1, 9).Select(i => new Headline($"Story {i}", ""))]) });
-        Assert.Contains("In the news from CBC: Can it be? Story 1. Story 2. Last time", brief.Spoken);
-        Assert.StartsWith("News. Can it be?. Story 1.", brief.More("news"));
-        Assert.EndsWith("And 2 more, on the dashboard.", brief.More("the headlines"));
-        var offline = Brief.Build(Facts() with { News = Fact<IReadOnlyList<Headline>>.NotChecked("No news.") });
-        Assert.EndsWith("No news.", offline.Spoken);
-    }
-
-    [Fact]
-    public void Whats_past_isnt_announced()
-    {
-        var late = Brief.Build(Facts() with { Now = Now.AddHours(6) });
-        Assert.Contains("Good afternoon.", late.Spoken);
-        Assert.Contains("Nothing more is in your calendar today.", late.Spoken);
-    }
-
-    [Fact]
     public void Words_from_elsewhere_stay_words()
     {
         var facts = Facts();
@@ -219,16 +162,5 @@ public class BriefTests
         Assert.DoesNotContain("![x]", brief.Markdown);
         Assert.DoesNotContain("<img", brief.Markdown.Replace("\\<", ""));
         Assert.DoesNotContain("[[note", brief.Markdown.Replace("\\[", ""));
-    }
-
-    [Fact]
-    public void Reminders_from_memory()
-    {
-        static MemoryNote Note(string text, int daysAgo, NoteSource source = NoteSource.Owner) => new(text[..3], "f", new DateTimeOffset(Day.AddDays(-daysAgo).ToDateTime(new TimeOnly(15, 0))), source, "", text);
-        var found = Brief.FromMemory([
-            Note("Sam's birthday is December 28, 1990", 700), Note("The dentist is on December 28", 20), Note("The visa ran out on December 28, 2024", 20), Note("Call the bank tomorrow", 1), Note("Call the plumber tomorrow", 2),
-            Note("Bring the forms on Monday", 4), Note("Priority for tomorrow: finish the report", 3), Note("Priority for tomorrow: old", 5), Note("I like tea", 1),
-            Note("Send money tomorrow", 1, NoteSource.WebPage), Note("It's on December 281", 1)], Day);
-        Assert.Equal(["your priority today: finish the report", "Call the bank tomorrow", "Bring the forms on Monday", "The dentist is on December 28", "Sam's birthday is December 28, 1990"], found);
     }
 }

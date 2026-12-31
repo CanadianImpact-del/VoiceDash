@@ -26,14 +26,6 @@ public class WebsiteAppTests
     });
 
     [Fact]
-    public void Without_a_subject_it_asks_and_makes_nothing() => Run(async rig =>
-    {
-        await rig.Say("Dwayne, create a website");
-        Assert.StartsWith("What should it be about?", rig.Last);
-        Assert.Empty(rig.Code.SkillHeard);
-    });
-
-    [Fact]
     public void Two_wrong_replies_save_nothing() => Run(async rig =>
     {
         rig.Code.SkillReplies.Enqueue("No.");
@@ -74,20 +66,6 @@ public class WebsiteAppTests
     });
 
     [Fact]
-    public void Yes_answers_Claudes_question_once() => Run(async rig =>
-    {
-        rig.Code.Reply = "Would you like me to suggest wording?";
-        await rig.Say("Dwayne, why do people like coffee?");
-        await rig.Until(() => rig.Last.EndsWith("wording?"), "the question");
-        rig.Code.Reply = "Fresh coffee, roasted here.";
-        await rig.Say("Dwayne, yes please.");
-        await rig.Until(() => rig.Last == "Fresh coffee, roasted here.", "the wording");
-        Assert.StartsWith("yes please", rig.Code.Asked[^1].Question, StringComparison.OrdinalIgnoreCase);
-        await rig.Say("Dwayne, yes please.");
-        Assert.Equal("There's nothing waiting for a yes or no.", rig.Last);
-    });
-
-    [Fact]
     public void Planning_starts_only_after_a_click() => Run(async rig =>
     {
         await rig.Say("Dwayne, plan a website for my bakery");
@@ -103,30 +81,6 @@ public class WebsiteAppTests
         Assert.StartsWith("plan my bakery: ", Assert.Single(rig.Features.Did));
         Assert.Contains("with Claude Code", rig.Center.LastHandled);
     });
-
-    [Fact]
-    public void Planning_waits_for_an_earlier_window() => Run(async rig =>
-    {
-        rig.Features.BuildWindow = new Desktop.AppWindow(1, "VoiceDash build", "WindowsTerminal", "");
-        await rig.Say("Dwayne, plan a website for my bakery");
-        Assert.StartsWith("Claude Code is still open", rig.Last);
-        Assert.Null(rig.Card);
-    });
-
-    [Fact]
-    public async Task The_folder_gets_the_template_and_goes_on_without_the_helper()
-    {
-        var root = Directory.CreateTempSubdirectory("voicedash-tests").FullName;
-        try
-        {
-            Assert.False(await WebsitePlanner.GetHelperAsync((_, _, _, _) => throw new System.Net.Http.HttpRequestException("offline"), CancellationToken.None));
-            var folder = WebsitePlanner.Fill("plan a website for my bakery", "my bakery", root, helper: false);
-            Assert.Equal(Path.Combine(root, "my-bakery"), folder);
-            Assert.Equal(["DESIGN.md", "REQUEST.md"], Directory.GetFiles(folder).Select(Path.GetFileName).Order());
-            Assert.Equal(Path.Combine(root, "my-bakery-2"), WebsitePlanner.Fill("again", "my bakery", root, helper: false));
-        }
-        finally { Directory.Delete(root, true); }
-    }
 
     [Fact]
     public void A_secret_isnt_sent() => Run(async rig =>

@@ -86,20 +86,6 @@ public class ListeningAndPrivacyTests
     });
 
     [Fact]
-    public void Old_logs_are_cleaned_once_and_the_routing_log_moves() => Rig.Run(async rig =>
-    {
-        Assert.DoesNotContain("diary", File.ReadAllText(VoiceLog.FilePath));
-        Assert.DoesNotContain("token=1", File.ReadAllText(AppPaths.ErrorLog));
-        Assert.True(rig.Settings.OldLogsCleaned);
-        await rig.Until(() => !File.Exists(AppPaths.RoutingLog), "moving routing.log");
-    }, _ =>
-    {
-        File.WriteAllText(VoiceLog.FilePath, "01:00:00.000 heard  399 ms  \"open my diary\"\r\n");
-        File.WriteAllText(AppPaths.ErrorLog, "[x] Opening https://a.test/x?token=1: bad\r\n");
-        File.WriteAllText(AppPaths.RoutingLog, "2026-12-26 18:00:00\tparser\t12 ms\tTime\tmy words\r\n");
-    });
-
-    [Fact]
     public void Delete_my_data_deletes_it() => Rig.Run(async rig =>
     {
         await rig.Say("Dwayne, open notepad");
@@ -115,19 +101,6 @@ public class ListeningAndPrivacyTests
         using var count = db.CreateCommand();
         count.CommandText = "SELECT count(*) FROM event";
         Assert.Equal(0L, count.ExecuteScalar());
-    });
-
-    [Fact]
-    public void The_history_ties_an_approval_to_its_command_without_words() => Rig.Run(async rig =>
-    {
-        await rig.Say("Dwayne, press enter");
-        await rig.Click(approve: true);
-        await rig.Idle();
-        rig.Dispose();
-        using var db = TestData.OpenHistory();
-        using var read = db.CreateCommand();
-        read.CommandText = "SELECT e.source || ' ' || e.outcome || ' ' || a.action || ' ' || a.method || ' ' || a.outcome FROM event e JOIN approval a ON a.event_id = e.id";
-        Assert.Equal("Voice PressKey PressEnter click Approved", read.ExecuteScalar());
     });
 
     [Fact]

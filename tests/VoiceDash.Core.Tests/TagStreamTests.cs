@@ -4,13 +4,14 @@ namespace VoiceDash.Core.Tests;
 
 public class TagStreamTests
 {
-    [Theory]
-    [InlineData("Opening it now. [[open: Paint]]", "Opening it now.", 1)]
-    [InlineData("[[open: Paint]] Done, and [[search: cats | Edge]] too.", " Done, and too.", 2)]
-    [InlineData("See [1] and [[not a tag]] here.", "See [1] and [[not a tag]] here.", 0)]
-    [InlineData("It ends [[open: Pai", "It ends [[open: Pai", 0)]
-    [InlineData("Just [", "Just [", 0)]
-    public void Is_the_same_however_the_reply_is_cut_up(string reply, string spoken, int actions)
+    [Fact]
+    public void Is_the_same_however_the_reply_is_cut_up() => Each(
+    [
+        ("Opening it now. [[open: Paint]]", "Opening it now.", 1),
+        ("[[open: Paint]] Done, and [[search: cats | Edge]] too.", " Done, and too.", 2),
+        ("See [1] and [[not a tag]] here.", "See [1] and [[not a tag]] here.", 0), ("It ends [[open: Pai", "It ends [[open: Pai", 0),
+        ("Just [", "Just [", 0)
+    ], (reply, spoken, actions) =>
     {
         for (int size = 1; size <= reply.Length; size++)
         {
@@ -19,7 +20,7 @@ public class TagStreamTests
             Assert.Equal(spoken, words);
             Assert.Equal(actions, stream.Actions.Count);
         }
-    }
+    });
 
     [Fact]
     public void Never_holds_words_back_for_long_and_limits_the_actions()
