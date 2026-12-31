@@ -40,7 +40,7 @@ public class WorkAppTests
 
         var folder = await Started(rig, "Dwayne, work on my coffee sales spreadsheet: make a pivot table by month and a graph");
         Assert.Equal(["Coffee sales.csv", "REQUEST.md"], Directory.GetFiles(folder).Select(Path.GetFileName).Order());
-        Assert.Contains("the file, to Claude", rig.Center.LastHandled);
+        Assert.Contains("the file, to Claude", rig.Center.Dashboard.LastHandled);
 
         File.WriteAllText(Path.Combine(folder, "result.xlsx"), "x");
         File.WriteAllText(Path.Combine(folder, Work.ResultFile), "result.xlsx\nJanuary had 20 kilos.");

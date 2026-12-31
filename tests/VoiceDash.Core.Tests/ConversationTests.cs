@@ -74,7 +74,7 @@ public sealed class ConversationStoreTests : IDisposable
     private static readonly SecretFilter Secrets = new();
     private const string Q = "What is the capital of Peru?";
 
-    public ConversationStoreTests() => _talk = new(_db = new Database(Path.Combine(_root, "a.db"), new MemoryKey(), _faults.Add));
+    public ConversationStoreTests() => _talk = new(_db = new Database(Path.Combine(_root, "a.db"), new MemoryKey(), DatabaseTables.All, _faults.Add));
     public void Dispose() { _db.Dispose(); TempFiles.DeleteFolder(_root); Assert.Empty(_faults); }
 
     private Task<long?> Save(string q, string a, int daysAgo = 0, bool lasting = true, string model = "Claude") => _talk.SaveAsync(q, a, model, 1, lasting, Now.AddDays(-daysAgo), 30, Secrets);

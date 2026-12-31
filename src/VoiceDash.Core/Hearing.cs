@@ -43,6 +43,13 @@ public static class Hearing
         return default;
     }
 
+    /// <summary>
+    /// Should this audio be turned into words at all? With the wake word off, only when VoiceDash is expecting something:
+    /// after the hotkey or the talk button, or while a question waits for its answer.
+    /// </summary>
+    public static bool ShouldTranscribe(bool noticeAccepted, bool muted, bool wakeWordOn, bool expecting) =>
+        noticeAccepted && !muted && (wakeWordOn || expecting);
+
     public static string WakePrefix(string wakeWord) => (wakeWord.Length == 0 ? "" : char.ToUpperInvariant(wakeWord[0]) + wakeWord[1..]) + ", ";
 
     private static string LowerFirst(string s) =>

@@ -52,13 +52,3 @@ public static class PageRules
         return SiteName(uri).TrimEnd('.').ToLowerInvariant();
     }
 }
-
-public static class Listening
-{
-    /// <summary>
-    /// Should this audio be turned into words at all? With the wake word off, only when VoiceDash is expecting something:
-    /// after the hotkey or the talk button, or while a question waits for its answer.
-    /// </summary>
-    public static bool ShouldTranscribe(bool noticeAccepted, bool muted, bool wakeWordOn, bool expecting) =>
-        noticeAccepted && !muted && (wakeWordOn || expecting);
-}

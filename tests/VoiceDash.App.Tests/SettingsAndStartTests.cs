@@ -13,7 +13,7 @@ public class SettingsAndStartTests
     {
         Assert.True(rig.Settings.WakeWordEnabled); // back to the defaults
         Assert.Contains(rig.Texts, t => t.Contains("app list was damaged"));
-        Assert.Contains(rig.Center.Apps, a => a.Name == "Notepad");
+        Assert.Contains(rig.Center.Apps.All, a => a.Name == "Notepad");
         Assert.Contains(Directory.EnumerateFiles(AppPaths.Folder, "apps*"), f => f != AppPaths.Apps); // the old one is kept
         Assert.Null(KeyStore.Load());
         await rig.Type("what time is it");
@@ -110,7 +110,7 @@ public class SettingsAndStartTests
         await rig.Type("hey claude hi");
         Assert.Single(rig.Code.Asked);
         rig.Policy.Values["AllowClaude"] = 0;
-        await rig.Until(() => !rig.Center.ClaudeReady, "noticing the policy");
+        await rig.Until(() => !rig.Center.Dashboard.ClaudeReady, "noticing the policy");
         await rig.Type("hey claude hi");
         Assert.Single(rig.Code.Asked);
         rig.Policy.Values["Profile"] = "Restricted";

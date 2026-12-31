@@ -16,12 +16,11 @@ public class StructureTests
 {
     private const int MostLines = 500, MostMembers = 10;
 
-    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandCenter)] = 2800, [nameof(CommandParser)] = 900 };
+    private static readonly Dictionary<string, int> LongTypes = new() { [nameof(CommandParser)] = 900 };
     private static readonly Dictionary<string, int> LargeInterfaces = new() { [nameof(IDesktop)] = 23, [nameof(ISpeaker)] = 16, [nameof(IWindowsControls)] = 14 };
 
     private static readonly string[] KnownCircles =
     [
-        "Alarms, Conversations, Database, History, Memory, Reuse, Schedules", // the database makes the tables of all who use it
         "AppPaths, Privacy, VoiceLog",
         "LocalRouter, LookUp",
         "MemoryFolder, WikiTidy",
@@ -35,11 +34,11 @@ public class StructureTests
         "Policies._current", "Privacy.Filter", "Processes.Starter", "SkillRunner.Failed", "SpeechWorker._stop",
     ];
 
-    // Besides AppServices, which makes the parts, and the main class, which makes the features: these make something small of their own.
+    // Besides AppServices, which makes the parts, and the main class, which makes the features and the chain of answers: these make something small of their own.
     private static readonly string[] KnownMakers =
     [
         "App makes RegistryRunKey", "ClaudeAssistant makes ClaudeSkillTalk", "ClaudeCodeAssistant makes ClaudeSkillTalk",
-        "CommandCenter makes DatabaseKey", "CommandCenter makes FeatureHost", "CommandCenter makes LocalSkillTalk", "Policies makes RegistryPolicy",
+        "CommandCenter makes DatabaseKey", "Models makes LocalSkillTalk", "Policies makes RegistryPolicy",
         "Program makes RegistryRunKey", "RealDesktop makes BrowserPage", "RealDesktop makes DesktopKeyboard", "Speaker makes LocalSpeechEngine",
         "Speaker makes PiperVoice", "Speaker makes SpeechOutput", "Speaker makes WindowsVoices",
     ];
@@ -69,11 +68,11 @@ public class StructureTests
     private static bool IsWindow(Type type) => typeof(FrameworkElement).IsAssignableFrom(type) || typeof(Application).IsAssignableFrom(type);
 
     [Fact]
-    public void Only_windows_use_the_main_class_and_the_windows() => Only(["Program uses App"], "The windows use the rest, and not the other way round",
+    public void Only_windows_use_the_main_class_and_the_windows() => Only(["CommandCenter uses Dashboard", "Program uses App"], "The windows use the rest, and not the other way round",
         from user in TypeUse.Uses
         where !IsWindow(user.Key)
         from used in user.Value
-        where used == typeof(CommandCenter) || IsWindow(used)
+        where used == typeof(CommandCenter) || used == typeof(Dashboard) || IsWindow(used) // the dashboard listens to the rest: nobody tells it what to show
         select $"{user.Key.Name} uses {used.Name}");
 
     [Fact]
@@ -100,7 +99,7 @@ public class StructureTests
 
     [Fact]
     public void Parts_are_put_together_in_few_places() => Only(KnownMakers, $"This makes a part itself; {nameof(AppServices)} does that, and hands it over",
-        Made().Where(m => m.Maker != nameof(AppServices) && !(m.Maker == nameof(CommandCenter) && typeof(IFeature).IsAssignableFrom(m.Made))).Select(m => $"{m.Maker} makes {m.Made.Name}"));
+        Made().Where(m => m.Maker != nameof(AppServices) && !(m.Maker == nameof(CommandCenter) && (typeof(IFeature).IsAssignableFrom(m.Made) || typeof(IAnswers).IsAssignableFrom(m.Made)))).Select(m => $"{m.Maker} makes {m.Made.Name}"));
 
     [Fact]
     public void Parts_are_used_through_their_interface() => Only(KnownDirectUse, "This needs one particular part, though that has an interface",

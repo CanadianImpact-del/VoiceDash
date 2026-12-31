@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -19,14 +20,14 @@ public class WholeTests
         finally
         {
             KeyStore.Calendar.Delete();
-            foreach (var folder in new[] { CommandCenter.SkillsFolder, Memory }) if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            foreach (var folder in new[] { SkillList.Folder, Memory }) if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
             if (File.Exists(Memory)) File.Delete(Memory);
         }
     }, prepare);
 
     private static void Put(string tools)
     {
-        var folder = Directory.CreateDirectory(Path.Combine(CommandCenter.SkillsFolder, "trial")).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(SkillList.Folder, "trial")).FullName;
         File.WriteAllText(Path.Combine(folder, "SKILL.md"), $"---\nname: trial\ndescription: A test.\ntriggers: [\"run the trial\"]\ntools: [{tools}]\n---\n1. Do it.\n");
     }
 
@@ -57,7 +58,7 @@ public class WholeTests
         await rig.Click(approve: false);
         await rig.Until(() => rig.Texts.Contains("The end."), "the end");
         Assert.Equal(did, rig.Actions.Count());
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
     });
 
     [Fact]

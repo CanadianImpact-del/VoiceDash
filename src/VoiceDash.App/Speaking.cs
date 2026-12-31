@@ -14,6 +14,8 @@ internal sealed class Speaking(LogLines lines, ISpeaker speaker, AppSettings set
     public event Action<string, string>? Notified;
 
     public bool OutLoud => settings.SpeakReplies;
+    /// <summary>For choosing and comparing voices.</summary>
+    public ISpeaker Speaker => speaker;
 
     public void Reply(string text, bool speak = true) => Reply(new LogEntry(Who.VoiceDash, text, speak && OutLoud), speak);
 
@@ -30,8 +32,21 @@ internal sealed class Speaking(LogLines lines, ISpeaker speaker, AppSettings set
     /// <summary>Only on screen.</summary>
     public void Show(string text) => Show(new LogEntry(Who.VoiceDash, text, spoken: false));
     public void Show(LogEntry line) => lines.Add(line);
+    /// <summary>It has nothing to say after all.</summary>
+    public void TakeBack(LogEntry line) => lines.Remove(line);
 
     public void Say(string words) => speaker.Say(words);
+
+    /// <summary>Stops the voice. False when it wasn't saying anything.</summary>
+    public bool Silence()
+    {
+        if (!speaker.IsSpeaking) return false;
+        speaker.StopAll();
+        return true;
+    }
+
+    /// <summary>For what's said next, when nobody asked for it.</summary>
+    public void NotAnAnswer() => Unasked?.Invoke();
 
     /// <summary>Something failed that nobody thought of. The owner hears that much, and errors.log has the rest.</summary>
     public void DidntWork(string where, Exception ex)

@@ -4,35 +4,31 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Do you support X?", having Claude Code build it, and updating to another version.</summary>
-internal sealed class Builds(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
-    : ICommandHandler, IToolHandler
+internal sealed class Builds(Models models, ClaudeTalk claude, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
+    : IFeature
 {
     /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
     public bool CanInstall => updates.IsInstalled;
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.FeatureCheck, CommandKind.FeatureRequest, CommandKind.UpdateSelf];
+    /// <summary>VoiceDash has to quit, so that another version can take its place.</summary>
+    public event Action? Leave;
 
-    public IReadOnlyList<string> Tools { get; } = ["offer_feature"];
-
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
-    {
-        if (command.Kind == CommandKind.UpdateSelf) return UpdateAsync(ruling, command.Target == "previous");
-        if (command.Kind == CommandKind.FeatureCheck) stop.Unwaited(CheckAsync(ruling, command.Target!, command.Text, phrase.Text)); // what comes after it needn't wait
-        else Offer(ruling, command.Target!, phrase.Text, alreadyAsked: false);
-        return Task.FromResult(true);
-    }
-
-    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) =>
-        Task.FromResult(Offer(ruling, request.Action.Target, request.Question ?? request.Action.Target, alreadyAsked: request.ModelSpeaks).ForModel(spoken: "")); // it asks out loud itself
+    public IReadOnlyList<Ability> Abilities =>
+    [
+        new("offer_feature", (c, phrase, r) => Offer(r, c.Target!, phrase.Text, alreadyAsked: false),
+            (a, r) => Offer(r, a.Target, a.Question ?? a.Target, alreadyAsked: a.ModelSpeaks).ForModel(spoken: "")), // it asks out loud itself
+        new(CommandKind.FeatureCheck, (c, phrase, r) => stop.Unwaited(CheckAsync(r, c.Target!, c.Text, phrase.Text))), // what comes after it needn't wait
+        new(CommandKind.UpdateSelf, (c, _, r) => UpdateAsync(r, c.Target == "previous")),
+    ];
 
     /// <summary>"Do you support X?": yes if VoiceDash understands it; otherwise Claude checks the wider list, then offers to build it.</summary>
     private async Task CheckAsync(Ruling ruling, string feature, string? howToSay, string spoken)
     {
         if (howToSay is not null) { speaking.Reply($"Yes, I can do that. Just say “Dwayne, {howToSay}”."); return; }
-        if (!host.ClaudeReady) { Offer(Ruling.On(new(PolicyAction.StartFeatureBuild, ruling.By)), feature, spoken, alreadyAsked: false); return; }
-        await host.AskClaudeAsync(
+        if (!models.ClaudeReady) { Offer(Ruling.On(new(PolicyAction.StartFeatureBuild, ruling.By)), feature, spoken, alreadyAsked: false); return; }
+        await claude.AskAsync(
             $"Can VoiceDash already do this: “{feature}”? If it can, say yes and exactly what to say. " +
-            "If it can't, say so in one short sentence and add the feature tag for it.", spoken);
+            "If it can't, say so in one short sentence and add the feature tag for it.", said: spoken);
     }
 
     /// <summary>Asks "send it to Claude Code?"; yes opens Claude Code in plan mode on VoiceDash's source.</summary>
@@ -88,7 +84,7 @@ internal sealed class Builds(IFeatureHost host, StopSwitch stop, Speaking speaki
         speaking.Reply(message);
         if (!ok) return false;
         await history.FlushAsync(); // VoiceDash is about to quit
-        _ = Task.Delay(2500).ContinueWith(_ => host.Quit(), TaskScheduler.FromCurrentSynchronizationContext());
+        _ = Task.Delay(2500).ContinueWith(_ => Leave?.Invoke(), TaskScheduler.FromCurrentSynchronizationContext());
         return true;
     }
 
@@ -127,7 +123,7 @@ internal sealed class Builds(IFeatureHost host, StopSwitch stop, Speaking speaki
         history.Job(phrase, JobKind.Update, ok);
         if (!ok) return false;
         await history.FlushAsync();
-        host.Quit();
+        Leave?.Invoke();
         return true;
     }
 }

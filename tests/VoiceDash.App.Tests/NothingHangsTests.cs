@@ -20,7 +20,7 @@ public class NothingHangsTests
         return $"""<p>{ListeningAndPrivacyTests.LongText}</p><form action="/find"><input type="search" name="q"></form>""";
     }, longest);
 
-    private static Task TheEnd(Rig rig) => rig.Until(() => rig.Center.LastHandled.Length > 0, "the end of it");
+    private static Task TheEnd(Rig rig) => rig.Until(() => rig.Center.Dashboard.LastHandled.Length > 0, "the end of it");
 
     private static readonly (Uri, string, string) Garden = (new Uri("http://garden.test/"), "Tomatoes", "Chrome");
 
@@ -67,7 +67,7 @@ public class NothingHangsTests
         await TheEnd(rig);
         _answer.Set();
         await rig.Idle();
-        Assert.Equal("Last request: no model. Left this PC: at most a request for the page, to its website.", rig.Center.LastHandled);
+        Assert.Equal("Last request: no model. Left this PC: at most a request for the page, to its website.", rig.Center.Dashboard.LastHandled);
         Assert.Empty(rig.Code.Asked);
         Assert.StartsWith("Stopped.", rig.Last);
     }, pages: SlowSite);

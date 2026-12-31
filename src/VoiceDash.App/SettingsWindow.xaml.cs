@@ -13,7 +13,7 @@ public partial class SettingsWindow : Window
     private bool _removeKey;
     private readonly bool _followUpShown;
 
-    public SettingsWindow(AppSettings settings, CommandCenter center, AutoStartManager autoStart)
+    internal SettingsWindow(AppSettings settings, CommandCenter center, AutoStartManager autoStart)
     {
         InitializeComponent();
         _settings = settings;
@@ -21,12 +21,13 @@ public partial class SettingsWindow : Window
         _autoStart = autoStart;
 
         WakeWord.Text = settings.WakeWord;
-        FollowUpEnabled.IsChecked = _followUpShown = center.FollowUpOn;
+        FollowUpEnabled.IsChecked = _followUpShown = center.FollowUp.On;
         FollowUpEnabled.IsEnabled = Policies.Current.MayWakeWord;
         FollowUpSeconds.Text = settings.FollowUpSeconds.ToString();
         SpeakReplies.IsChecked = settings.SpeakReplies;
-        VoiceBox.ItemsSource = center.Voices;
-        VoiceBox.SelectedItem = settings.Voice is not null && center.Voices.Contains(settings.Voice) ? settings.Voice : center.Voices.FirstOrDefault();
+        var voices = center.Speaking.Speaker.Voices;
+        VoiceBox.ItemsSource = voices;
+        VoiceBox.SelectedItem = settings.Voice is not null && voices.Contains(settings.Voice) ? settings.Voice : voices.FirstOrDefault();
         RateSlider.Value = settings.Rate;
         VolumeSlider.Value = settings.Volume;
         BriefOn.IsChecked = settings.BriefOn;
@@ -60,7 +61,7 @@ public partial class SettingsWindow : Window
         StartFresh.Visibility = center.DatabaseLocked ? Visibility.Visible : Visibility.Collapsed;
         OldChats.Visibility = CommandCenter.SavedConversations() is null ? Visibility.Collapsed : Visibility.Visible;
         // A voice previewed with Test voice goes back to the saved one if the window closes without saving.
-        Closed += (_, _) => { if (DialogResult != true) _center.ApplyVoice(); };
+        Closed += (_, _) => { if (DialogResult != true) _center.Speaking.ApplySettings(); };
 
         AutoStartNote.Text = autoStart.State == AutoStartState.NeedsRepair
             ? "VoiceDash moved since auto-start was turned on. Saving will point it at this copy."
@@ -117,7 +118,7 @@ public partial class SettingsWindow : Window
     private void Restricted_Checked(object sender, RoutedEventArgs e)
     {
         if (ApprovedApps.IsEnabled && ApprovedApps.Text.Length == 0 && _center is not null)
-            ApprovedApps.Text = string.Join(Environment.NewLine, _center.Apps.Select(PolicyRules.AppKey));
+            ApprovedApps.Text = string.Join(Environment.NewLine, _center.Apps.All.Select(PolicyRules.AppKey));
     }
 
     private static string[] Lines(TextBox box) => box.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -201,14 +202,14 @@ public partial class SettingsWindow : Window
 
     private void CompareVoices_Click(object sender, RoutedEventArgs e)
     {
-        var window = new CompareVoicesWindow(_center.Speaker, _settings.Voice) { Owner = this };
+        var window = new CompareVoicesWindow(_center.Speaking.Speaker, _settings.Voice) { Owner = this };
         window.ShowDialog();
         if (window.Picked is not { } picked) return;
-        _center.ChooseVoice(picked);
+        _center.Speaking.Choose(picked);
         VoiceBox.SelectedItem = picked;
     }
 
-    private void TestVoice_Click(object sender, RoutedEventArgs e)
+    private async void TestVoice_Click(object sender, RoutedEventArgs e)
     {
         // Preview with what's on screen, without saving.
         var saved = (_settings.Voice, _settings.Rate, _settings.Volume, _settings.SpeakReplies);
@@ -216,9 +217,10 @@ public partial class SettingsWindow : Window
         _settings.Rate = (int)RateSlider.Value;
         _settings.Volume = (int)VolumeSlider.Value;
         _settings.SpeakReplies = true;
-        _center.ApplyVoice();
-        _center.TestVoice();
+        _center.Speaking.ApplySettings();
+        var sample = _center.Speaking.TryAsync();
         (_settings.Voice, _settings.Rate, _settings.Volume, _settings.SpeakReplies) = saved;
+        await sample;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

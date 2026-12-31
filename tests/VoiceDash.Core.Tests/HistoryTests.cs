@@ -19,7 +19,7 @@ public sealed class HistoryTests : IDisposable
         public void Dispose() => db.Dispose();
     }
 
-    private OpenHistory Open(int days = 90) => new(new Database(Db, _key, _faults.Add), days);
+    private OpenHistory Open(int days = 90) => new(new Database(Db, _key, DatabaseTables.All, _faults.Add), days);
 
     private List<string> Query(string sql)
     {

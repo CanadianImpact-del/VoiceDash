@@ -657,7 +657,7 @@ internal sealed class Rig : IDisposable
     }
 
     /// <summary>Lets VoiceDash's voice finish, and waits for the pause after it.</summary>
-    public async Task Spoken() { Speaker.Speak(); await Idle(120); for (int i = 0; i < 8 && !Center.FollowUpOpen; i++) await Idle(80); }
+    public async Task Spoken() { Speaker.Speak(); await Idle(120); for (int i = 0; i < 8 && !Center.FollowUp.Open; i++) await Idle(80); }
 
     public IEnumerable<string> Texts => Center.Log.Select(e => e.Text);
     public string Last => Center.Log.LastOrDefault()?.Text ?? "";

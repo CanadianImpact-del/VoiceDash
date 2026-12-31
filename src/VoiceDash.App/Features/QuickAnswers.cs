@@ -7,23 +7,16 @@ namespace VoiceDash.App.Features;
 /// <summary>What VoiceDash can say without a model: the time, the date, the weather, and how many tokens Claude has used.</summary>
 /// <param name="report">The weather for a city and a time. Null when there's no such place.</param>
 /// <param name="search">Searches the web in the browser, if that's allowed to whoever asked.</param>
-internal sealed class QuickAnswers(IFeatureHost host, AppSettings settings, Func<string, string?, CancellationToken, Task<string?>> report, Func<Asker, string, Task> search,
-    TokenCounter tokens, StopSwitch stop, Speaking speaking) : ICommandHandler
+internal sealed class QuickAnswers(AppSettings settings, Func<string, string?, CancellationToken, Task<string?>> report, Func<Asker, string, Task> search,
+    TokenCounter tokens, StopSwitch stop, Speaking speaking, TimeProvider clock) : IFeature
 {
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.Time, CommandKind.Date, CommandKind.Weather, CommandKind.TokenUsage];
-
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
-    {
-        switch (command.Kind)
-        {
-            case CommandKind.Time: speaking.Reply($"It's {host.Now:h:mm tt}."); break;
-            case CommandKind.Date: speaking.Reply($"Today is {host.Now:dddd, MMMM d, yyyy}."); break;
-            case CommandKind.Weather: stop.Unwaited(stop.TellAsync(WeatherAsync(ruling.By, command.Target, command.Text))); break;
-            case CommandKind.TokenUsage: stop.Unwaited(stop.TellAsync(TokensAsync())); break;
-            default: throw new NotSupportedException($"{command.Kind}");
-        }
-        return Task.FromResult(true);
-    }
+    public IReadOnlyList<Ability> Abilities =>
+    [
+        new(CommandKind.Time, (_, _, _) => speaking.Reply($"It's {clock.GetLocalNow():h:mm tt}.")),
+        new(CommandKind.Date, (_, _, _) => speaking.Reply($"Today is {clock.GetLocalNow():dddd, MMMM d, yyyy}.")),
+        new(CommandKind.Weather, (c, _, r) => stop.Unwaited(stop.TellAsync(WeatherAsync(r.By, c.Target, c.Text)))),
+        new(CommandKind.TokenUsage, (_, _, _) => stop.Unwaited(stop.TellAsync(TokensAsync()))),
+    ];
 
     private async Task<string> WeatherAsync(Asker by, string? place, string? when)
     {

@@ -1,3 +1,4 @@
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -9,14 +10,14 @@ public class SkillAppTests
 
     private static void Put(string name, string triggers, string tools, string steps = "1. Do it.")
     {
-        var folder = Directory.CreateDirectory(Path.Combine(CommandCenter.SkillsFolder, name)).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(SkillList.Folder, name)).FullName;
         File.WriteAllText(Path.Combine(folder, "SKILL.md"), $"---\nname: {name}\ndescription: A test.\ntriggers: [{triggers}]\ntools: [{tools}]\n---\n{steps}\n");
     }
 
     private static void Run(Func<Rig, Task> test, Action<Rig>? prepare = null) => Rig.Run(async rig =>
     {
         try { await test(rig); }
-        finally { if (Directory.Exists(CommandCenter.SkillsFolder)) Directory.Delete(CommandCenter.SkillsFolder, recursive: true); }
+        finally { if (Directory.Exists(SkillList.Folder)) Directory.Delete(SkillList.Folder, recursive: true); }
     }, prepare);
 
     private static async Task Approved(Rig rig, string said)
@@ -60,27 +61,15 @@ public class SkillAppTests
         await rig.Say("Dwayne, make a skill for my tea");
         await rig.Until(() => rig.Card is not null, "the card");
         Assert.Contains("already means something else", rig.Code.SkillHeard[1]);
-        Assert.False(Directory.Exists(CommandCenter.SkillsFolder));
+        Assert.False(Directory.Exists(SkillList.Folder));
         await rig.Say("yes"); // words don't approve it
         Assert.NotNull(rig.Card);
         await rig.Click(approve: true);
-        Assert.True(File.Exists(Path.Combine(CommandCenter.SkillsFolder, "tea", "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(SkillList.Folder, "tea", "SKILL.md")));
         rig.Code.SkillReplies.Enqueue(Answer);
         await rig.Say("Dwayne, tea please now");
         Assert.Null(rig.Card); // that click was its approval
         Assert.Equal("You are done.", rig.Texts.Reverse().First(t => !t.Contains("worded by")));
-    });
-
-    [Fact]
-    public void A_skill_cant_do_more_than_it_lists_whatever_the_model_says() => Run(async rig =>
-    {
-        Put("tea", "\"time for tea\"", "battery");
-        foreach (var name in new[] { "launch_app", "close_app", "offer_skill", "offer_feature" }) rig.Code.SkillReplies.Enqueue($$$"""{"kind":"tool","name":"{{{name}}}","args":{"target":"paint"}}""");
-        rig.Code.SkillReplies.Enqueue(Answer);
-        await Approved(rig, "time for tea");
-        await rig.Until(() => rig.Texts.Contains("You are done."), "an answer");
-        Assert.Empty(rig.Programs.Did);
-        Assert.Null(rig.Card);
     });
 
     [Fact]

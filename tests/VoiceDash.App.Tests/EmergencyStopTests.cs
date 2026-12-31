@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -48,7 +49,7 @@ public class EmergencyStopTests
             Rig.Run(async rig =>
             {
                 try { over = await StopAfterAsync(rig, steps, phrase, last, before); }
-                finally { _go.Set(); if (Directory.Exists(CommandCenter.SkillsFolder)) Directory.Delete(CommandCenter.SkillsFolder, recursive: true); }
+                finally { _go.Set(); if (Directory.Exists(SkillList.Folder)) Directory.Delete(SkillList.Folder, recursive: true); }
             }, rig =>
             {
                 _ours.Value = true;
@@ -145,11 +146,11 @@ public class EmergencyStopTests
     public void Words_on_screen_that_havent_been_sent_yet(bool muted) => Rig.Run(async rig =>
     {
         rig.Mic.Say("Dwayne, open notepad");
-        await rig.Until(() => rig.Center.Draft.Contains("notepad"), "the words on screen");
-        if (muted) rig.Center.ToggleMute();
+        await rig.Until(() => rig.Center.Listening.Draft.Contains("notepad"), "the words on screen");
+        if (muted) rig.Center.Listening.ToggleMute();
         rig.Center.EmergencyStop();
         Assert.False(rig.Center.Handling);
-        Assert.Equal("", rig.Center.Draft);
+        Assert.Equal("", rig.Center.Listening.Draft);
         await rig.Idle();
         Assert.Empty(rig.Actions);
     }, rig => rig.SendDelay = TimeSpan.FromSeconds(5));
@@ -162,8 +163,8 @@ public class EmergencyStopTests
         rig.Mic.Say("Dwayne, open notepad");
         await rig.Until(() => rig.Transcriber.Heard.Count == 1, "recognizing the words");
         rig.Center.EmergencyStop();
-        rig.Center.ToggleMute();
-        Assert.False(rig.Center.Muted);
+        rig.Center.Listening.ToggleMute();
+        Assert.False(rig.Center.Listening.Muted);
         recognized.SetResult();
         await rig.Idle(200);
         Assert.Empty(rig.Actions);
@@ -172,7 +173,7 @@ public class EmergencyStopTests
     [Fact]
     public void A_question_also_when_the_microphone_is_off() => Rig.Run(async rig =>
     {
-        rig.Center.ToggleMute();
+        rig.Center.Listening.ToggleMute();
         await rig.Type("start a timer");
         Assert.Equal("For how long?", rig.Last);
         rig.Center.EmergencyStop();
@@ -213,7 +214,7 @@ public class EmergencyStopTests
         await rig.Until(() => waiting.IsSet, "waiting for the window");
         rig.Center.EmergencyStop();
         there.Set();
-        await rig.Until(() => rig.Center.LastHandled.Length > 0, "the end of it");
+        await rig.Until(() => rig.Center.Dashboard.LastHandled.Length > 0, "the end of it");
         Assert.Equal(["launch Notepad"], rig.Actions);
     });
 
@@ -221,8 +222,8 @@ public class EmergencyStopTests
     public void A_skill_that_runs_by_itself() => Rig.Run(async rig =>
     {
         rig.Windows.Charge = new(50, PluggedIn: true, null); // on battery none does
-        await rig.Center.RefreshSkillsAsync();
-        var run = rig.Center.RunSkillAsync(rig.Center.SkillRows.Single(r => r.Skill.Name == "standup").Skill, "", CommandSource.Skill, planned: true);
+        await rig.Center.Skills.RefreshAsync();
+        var run = rig.Center.Starter.RunAsync(rig.Center.Skills.Rows.Single(r => r.Skill.Name == "standup").Skill, "", CommandSource.Skill, planned: true);
         await rig.Until(() => rig.Code.SkillHeard.Count == 1, "asking Claude"); // who doesn't answer
         rig.Center.EmergencyStop();
         Assert.False(await run);

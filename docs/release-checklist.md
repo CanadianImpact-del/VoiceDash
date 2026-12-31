@@ -19,6 +19,8 @@ account or a virtual machine keeps your own VoiceDash out of it.
 
 - [ ] First start: the notice comes first, and nothing is heard before you accept.
 - [ ] Wake word and a command from across the room; two phrases in a row; a phrase with a long pause.
+- [ ] Only the wake word, and the command a moment later. Ctrl + Alt + Space, and a command without the wake word.
+- [ ] After an answer, "and tomorrow?" without the wake word is heard while the seconds count down, and not after that.
 - [ ] MIC ON sign and red dot come and go with mute, Ctrl + Alt + Space, and the wake word setting.
 - [ ] Unplug the microphone while it listens. The MIC ON sign goes off and the screen says so, and still does after a typed
       question. Plugged back in, it hears you by itself. Try it with a wireless one too, which takes a few seconds.

@@ -24,12 +24,9 @@ public partial class MainWindow : Window
 
     public bool AllowClose { get; set; }
 
-    /// <summary>A line under Status. The note shows when you point at it.</summary>
-    public sealed record Readout(string Label, string Note, string Value);
-
     public event Action? HiddenToTray;
 
-    public MainWindow(CommandCenter center, Services.AppSettings settings, Func<SettingsWindow> openSettings)
+    internal MainWindow(CommandCenter center, Services.AppSettings settings, Func<SettingsWindow> openSettings)
     {
         InitializeComponent();
         // Fit the screen (with Windows scaling, 1600 x 940 can be taller than it).
@@ -43,11 +40,11 @@ public partial class MainWindow : Window
         DataContext = center;
 
         ((INotifyCollectionChanged)center.Log).CollectionChanged += (_, _) => { _atEnd = true; LogScroll.ScrollToEnd(); };
-        center.PropertyChanged += (_, e) =>
+        center.Listening.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(CommandCenter.Draft)) ShowDraft(center.Draft);
-            if (e.PropertyName == nameof(CommandCenter.State)) UpdateCore();
-            if (e.PropertyName == nameof(CommandCenter.Muted)) UpdateMuteIcon(); // the tray menu and the hotkey change it too
+            if (e.PropertyName == nameof(Listening.Draft)) ShowDraft(center.Listening.Draft);
+            if (e.PropertyName == nameof(Listening.State)) UpdateCore();
+            if (e.PropertyName == nameof(Listening.Muted)) UpdateMuteIcon(); // the tray menu and the hotkey change it too
         };
 
         SystemPanel.DataContext = _stats;
@@ -82,21 +79,8 @@ public partial class MainWindow : Window
 
     private void RefreshReadouts()
     {
-        _center.RefreshReadouts();
-        Readouts.ItemsSource = new[]
-        {
-            new Readout("Claude", _center.AiModelState, _center.AiModelText),
-            new Readout("Local model", _center.LocalModelDetail, _center.LocalModelText),
-            new Readout("Hearing", "Speech recognition", _center.SpeechText),
-            new Readout("Voice", "For spoken replies", _center.VoiceText),
-            new Readout("Wake word", _center.WakeWordOn ? "Listening" : "Hotkey only", _center.WakeWordText),
-            new Readout("Apps running", "Of those on the dashboard", $"{_center.RunningCount} of {_center.AppCount}"),
-            new Readout("VoiceDash on for", "Since it started", _center.RunningFor),
-            new Readout("Tokens today", $"{TokenText.Short(_center.OwnTokens.AllTime)} in all",
-                TokenText.Short(_center.OwnTokens.Today)),
-            new Readout("All Claude tokens today", _center.AllSessionTokens is { } all ? $"{TokenText.Short(all.AllTime)} in all" : "Counting…",
-                _center.AllSessionTokens is { } a ? TokenText.Short(a.Today) : "—"),
-        };
+        _center.Dashboard.Refresh();
+        Readouts.ItemsSource = _center.Readouts.Now();
     }
 
     // ---------- the core's ring ----------
@@ -104,7 +88,7 @@ public partial class MainWindow : Window
     /// <summary>The core moves only while VoiceDash is listening and on screen; with the mic off it stops and dims.</summary>
     private void UpdateCore()
     {
-        bool micOn = !_center.IsMutedState;
+        bool micOn = !_center.Listening.Off;
         CoreView.Opacity = micOn ? 1 : 0.3;
         if (micOn && IsVisible && WindowState != WindowState.Minimized) StartRings(); else StopRings();
     }
@@ -180,27 +164,27 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Escape && IsFullScreen && !CommandBox.IsKeyboardFocused) { SetFullScreen(false); e.Handled = true; }
         base.OnPreviewKeyDown(e);
     }
-    private void Talk_Click(object sender, RoutedEventArgs e) => _center.PushToTalk();
+    private void Talk_Click(object sender, RoutedEventArgs e) => _center.Listening.PushToTalk();
     private void Downloads_Click(object sender, RoutedEventArgs e) => _center.HandleTyped("open my downloads");
     private void Stop_Click(object sender, RoutedEventArgs e) => _center.EmergencyStop();
-    private void Resume_Click(object sender, RoutedEventArgs e) { if (_center.Muted) _center.ToggleMute(); }
+    private void Resume_Click(object sender, RoutedEventArgs e) { if (_center.Listening.Muted) _center.Listening.ToggleMute(); }
 
     public void RefreshHints()
     {
         var w = _settings.WakeWord.Length == 0 ? "" : char.ToUpperInvariant(_settings.WakeWord[0]) + _settings.WakeWord[1..];
-        var start = _center.WakeWordOn ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
+        var start = _center.Dashboard.WakeWordOn ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
         TryHint.Text = $"{start}“open Spotify”   “close Notepad”   “what's the date”   “what's the weather in Toronto”   " +
                        "“search for pancake recipes”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
                        "“next tab”   “go to the YouTube tab”   “how many tabs are open”   “how many tokens have I used”   “scroll down”   “summarize this page”   “find pirates on this page”   “click Sign in”   “click the first video”   “search Wikipedia for pirates”   “in the search bar type black holes”   “type hello and press enter”   “do you support setting timers?”   “add a feature to set timers”   “approve”   “show me the changes”   “update yourself”   " +
                        "“on this tab, go to Wikipedia”   “bring Edge to the front”   “make it fullscreen”   “open my downloads”   “play my latest playlist”   “pause the music”   “next song”   " +
                        "“hey Claude, …” for anything else";
-        HotkeyHint.Visibility = _center.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;
+        HotkeyHint.Visibility = _center.Dashboard.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;
         TalkText.Text = $"Talk to {(w.Length > 0 ? w : "VoiceDash")}";
         WakeSwitch.Content = $"Hands-free (“{w}”)";
         ExampleList.ItemsSource = new[] { $"{w}, open Spotify", $"{w}, what's the weather tomorrow", $"{w}, search YouTube for cats",
             $"{w}, scroll down", "Hey Claude, …" };
         RefreshReadouts();
-        ClaudeBadgeText.Text = _center.ClaudeReady ? "Claude connected" : _settings.ClaudeEnabled ? "Claude not set up" : "Claude off";
+        ClaudeBadgeText.Text = _center.Dashboard.ClaudeReady ? "Claude connected" : _settings.ClaudeEnabled ? "Claude not set up" : "Claude off";
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -227,18 +211,18 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.DataContext is not AppTile tile) return;
         var answer = MessageBox.Show(this, $"Remove {tile.Name} from the dashboard? The app itself stays installed.", "VoiceDash",
             MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Yes) _center.RemoveApp(tile.Entry);
+        if (answer == MessageBoxResult.Yes) _center.Apps.Remove(tile.Entry);
     }
 
     private void AddApp_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new AddAppWindow { Owner = this };
-        if (dialog.ShowDialog() == true && dialog.Result is AppEntry app) _center.AddApp(app);
+        if (dialog.ShowDialog() == true && dialog.Result is AppEntry app) _center.Apps.Add(app);
     }
 
     private void Search_TextChanged(object sender, TextChangedEventArgs e)
     {
-        var view = CollectionViewSource.GetDefaultView(_center.Tiles);
+        var view = CollectionViewSource.GetDefaultView(_center.Apps.Tiles);
         var query = TextNormalizer.Normalize(SearchBox.Text);
         view.Filter = query.Length == 0
             ? null
@@ -274,12 +258,12 @@ public partial class MainWindow : Window
 
     private void NewConversation_Click(object sender, RoutedEventArgs e) => _center.HandleTyped("new conversation");
 
-    private void Mute_Click(object sender, RoutedEventArgs e) => _center.ToggleMute();
+    private void Mute_Click(object sender, RoutedEventArgs e) => _center.Listening.ToggleMute();
 
     private void UpdateMuteIcon()
     {
-        MicIcon.Opacity = _center.Muted ? 0.4 : 1;
-        MuteButton.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, _center.Muted ? "Unmute microphone" : "Mute microphone");
+        MicIcon.Opacity = _center.Listening.Muted ? 0.4 : 1;
+        MuteButton.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, _center.Listening.Muted ? "Unmute microphone" : "Mute microphone");
     }
 
     private void ConfirmYes_Click(object sender, RoutedEventArgs e) => _center.AnswerConfirmation(true);

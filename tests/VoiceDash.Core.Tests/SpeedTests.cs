@@ -19,7 +19,7 @@ public sealed class SpeedTests(SpeedTests.Years years, ITestOutputHelper output)
         private readonly List<Exception> _faults = [];
         internal Database Database { get; private set; } = null!;
         internal Memory Memory { get; private set; } = null!;
-        internal Database Open() => new(Path.Combine(_root, "history.db"), _key, _faults.Add);
+        internal Database Open() => new(Path.Combine(_root, "history.db"), _key, DatabaseTables.All, _faults.Add);
 
         public async Task InitializeAsync()
         {

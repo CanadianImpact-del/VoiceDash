@@ -233,5 +233,5 @@ public class PageFetcherTests
         (true, false, false, false, false), // wake word off, and nothing expected
         (true, false, false, true, true), (true, true, true, true, false),
         (false, false, true, true, false) // the notice wasn't accepted
-    ], (accepted, muted, wake, expecting, result) => Assert.Equal(result, Listening.ShouldTranscribe(accepted, muted, wake, expecting)));
+    ], (accepted, muted, wake, expecting, result) => Assert.Equal(result, Hearing.ShouldTranscribe(accepted, muted, wake, expecting)));
 }

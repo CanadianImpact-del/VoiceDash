@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using VoiceDash.App.Features;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -15,12 +16,12 @@ public class BriefAppTests
         try
         {
             // Before the clock moves: what is set after its time isn't missed.
-            await rig.Until(() => { rig.Center.ClockTick(); return rig.Center.SchedulesSet; }, "the schedules");
+            await rig.Until(() => { rig.Center.ClockTick(); return rig.Center._planner.Ready; }, "the schedules");
             await test(rig);
         }
         finally
         {
-            foreach (var folder in new[] { CommandCenter.SkillsFolder, Path.Combine(AppPaths.Folder, "memory") })
+            foreach (var folder in new[] { SkillList.Folder, Path.Combine(AppPaths.Folder, "memory") })
                 if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }, rig =>
@@ -93,7 +94,7 @@ public class BriefAppTests
 
     private static void Put(string tools)
     {
-        var folder = Directory.CreateDirectory(Path.Combine(CommandCenter.SkillsFolder, "night-check")).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(SkillList.Folder, "night-check")).FullName;
         File.WriteAllText(Path.Combine(folder, "SKILL.md"), $"---\nname: night-check\ndescription: A test.\ntriggers: [\"run my night check\"]\ntools: [{tools}]\nmodel: claude\nschedule: daily 15:00\n---\n1. Do it.\n");
     }
 
@@ -105,7 +106,7 @@ public class BriefAppTests
         await rig.Until(() => rig.Texts.Contains("First run."), "the first run");
         await rig.Spoken();
         await rig.Say("that's all"); // closes the time for a follow-up
-        Assert.False(rig.Center.FollowUpOpen);
+        Assert.False(rig.Center.FollowUp.Open);
         await Later(rig, 1); // its schedule is noticed
     }
 
@@ -129,7 +130,7 @@ public class BriefAppTests
         Assert.Contains(rig.Texts, t => t.Contains("wanted", StringComparison.OrdinalIgnoreCase)); // a suggestion
         Assert.Equal(heard + 3, rig.Code.SkillHeard.Count);
         await rig.Until(() => Directory.Exists(Path.Combine(AppPaths.Folder, "memory", "outputs")) && Directory.GetFiles(Path.Combine(AppPaths.Folder, "memory", "outputs")).Length == 1, "a saved result");
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
     });
 
     [Fact]

@@ -13,18 +13,18 @@ public class FollowUpWindowTests
 
         await rig.Say("Dwayne, why is the sky blue?");
         await rig.Until(() => rig.Speaker.IsSpeaking, "the answer");
-        Assert.False(rig.Center.FollowUpOpen); // not before the voice has stopped
+        Assert.False(rig.Center.FollowUp.Open); // not before the voice has stopped
         await rig.Spoken();
-        Assert.True(rig.Center.FollowUpOpen);
-        Assert.Equal(8, rig.Center.FollowUpSeconds);
-        Assert.True(rig.Center.MicLive);
+        Assert.True(rig.Center.FollowUp.Open);
+        Assert.Equal(8, rig.Center.FollowUp.Seconds);
+        Assert.True(rig.Center.Listening.MicLive);
 
         await rig.Say("And what about at sunset?");
         Assert.Equal(2, rig.Code.Asked.Count);
         await rig.Until(() => rig.Speaker.IsSpeaking, "the second answer");
-        Assert.False(rig.Center.FollowUpOpen);
+        Assert.False(rig.Center.FollowUp.Open);
         await rig.Spoken();
-        Assert.True(rig.Center.FollowUpOpen); // the answer opens it again
+        Assert.True(rig.Center.FollowUp.Open); // the answer opens it again
     }, rig => rig.Speaker.Lifelike = true);
 
     [Theory]
@@ -39,7 +39,7 @@ public class FollowUpWindowTests
         await rig.Spoken();
         await rig.Say(words);
         Assert.Empty(rig.Actions);
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
         Assert.Equal((50, false), rig.Windows.Sound);
         Assert.Null(rig.Card);
         Assert.Equal("Say “Dwayne” first for that.", rig.Last);
@@ -72,7 +72,7 @@ public class FollowUpWindowTests
         foreach (var talk in new[] { "Thank you.", "Yes.", "I saw Maria at the doctor's yesterday.", "So.", "The zebra money is in the drawer." }) await rig.Say(talk);
         Assert.Equal(before, rig.Center.Log.Count);
         Assert.Empty(rig.Code.Asked);
-        Assert.True(rig.Center.FollowUpOpen);
+        Assert.True(rig.Center.FollowUp.Open);
         Assert.DoesNotContain("zebra", File.ReadAllText(Path.Combine(AppPaths.Folder, "voice.log")));
     });
 
@@ -89,7 +89,7 @@ public class FollowUpWindowTests
         Assert.Equal([true, true, true, true, true, false], rig.Code.Outcomes.Select(o => o.IsError));
         Assert.Equal(["mute"], rig.Actions); // which is fine
         Assert.Equal((50, true), rig.Windows.Sound);
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
 
         rig.Code.Outcomes.Clear();
         await rig.Say("Dwayne, tell me a story"); // with the name everything works again
@@ -105,7 +105,7 @@ public class FollowUpWindowTests
             rig.Center.ApplySettings();
             await rig.Say("Dwayne, what time is it?");
             await rig.Spoken();
-            Assert.False(rig.Center.FollowUpOpen);
+            Assert.False(rig.Center.FollowUp.Open);
         }
         rig.Settings.FollowUp = false;
         await Never();
@@ -115,10 +115,10 @@ public class FollowUpWindowTests
         rig.Settings.FollowUp = true;
         rig.Policy.Values[PolicyRules.AllowWakeWord] = 0; // an organization that doesn't want an open microphone
         rig.Center.ApplySettings();
-        rig.Center.PushToTalk();
+        rig.Center.Listening.PushToTalk();
         await rig.Say("what time is it");
         await rig.Spoken();
-        Assert.False(rig.Center.FollowUpOpen);
+        Assert.False(rig.Center.FollowUp.Open);
     });
 }
 
@@ -153,11 +153,11 @@ public class EverydayTests
         Assert.Equal("Your pasta timer is done.", rig.Speaker.Said[^1]);
         Assert.Contains("chime", rig.Windows.Did);
         await rig.Spoken();
-        Assert.False(rig.Center.FollowUpOpen);
+        Assert.False(rig.Center.FollowUp.Open);
 
         await rig.Type("cancel the timer");
         Assert.Equal("Cancelled the 1 hour timer.", rig.Last);
-        Assert.Empty(rig.Center.PendingAlarms);
+        Assert.Empty(rig.Center.Timers.Pending);
     });
 
     [Fact]
@@ -172,7 +172,7 @@ public class EverydayTests
         {
             await rig.Until(() => rig.Texts.Any(t => t.StartsWith("You had a reminder")), "The late reminder");
             Assert.Contains("You had a reminder for 2:40 PM: call Sam.", rig.Texts);
-            Assert.Empty(rig.Center.PendingAlarms);
+            Assert.Empty(rig.Center.Timers.Pending);
         }, rig => rig.Clock.Time += TimeSpan.FromHours(2), keepFiles: true);
     }
 

@@ -195,7 +195,7 @@ public sealed class MemorySearchTests : IDisposable
     public MemorySearchTests()
     {
         Directory.CreateDirectory(_root);
-        _db = new Database(Path.Combine(_root, "a.db"), new MemoryKey(), _faults.Add);
+        _db = new Database(Path.Combine(_root, "a.db"), new MemoryKey(), DatabaseTables.All, _faults.Add);
         _memory = new Memory(_db, new MemoryFolder(Path.Combine(_root, "memory")));
     }
     public void Dispose()

@@ -5,46 +5,24 @@ namespace VoiceDash.App.Features;
 
 /// <summary>Opening and closing apps, and what their windows look like.</summary>
 /// <param name="openSite">For "open youtube", which is no app.</param>
-internal sealed class Apps(IFeatureHost host, AppList list, IPrograms programs, IDesktop desktop, Func<Permit, string, (bool Ok, string Message)> openSite,
-    WindowWork windows, Questions questions, Speaking speaking) : ICommandHandler, IToolHandler
+internal sealed class Apps(IAnswering answering, AppList list, IPrograms programs, IDesktop desktop, Func<Permit, string, (bool Ok, string Message)> openSite,
+    WindowWork windows, Questions questions, Speaking speaking) : IFeature
 {
     private string? _lastOpened; // what "it" means in "bring it to the front"
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.Launch, CommandKind.Close, CommandKind.FocusApp, CommandKind.WindowSize, CommandKind.StoreSearch];
+    public IReadOnlyList<Ability> Abilities =>
+    [
+        new("launch_app", (c, phrase, r) => LaunchAsync(r.Permit, c.Target!, phrase), (a, r) => LaunchForModel(r.Permit, a.Target)),
+        new("close_app", (c, _, r) => AskToClose(r, c.Target!), (a, r) => CloseForModel(r, a.Target)),
+        new("focus_app", (c, phrase, r) => FocusAsync(r.Permit, c.Target, phrase),
+            (a, r) => InWindowAsync(() => desktop.Find(a.Target) is { } open ? desktop.BringToFront(r.Permit, open) : (false, $"{a.Target} isn't open."))),
+        new(CommandKind.WindowSize, (c, _, r) => windows.SayAsync(() => Resize(r.Permit, c.Target!, c.Text))),
+        .. new[] { "fullscreen", "exit_fullscreen", "maximize", "minimize" }.Select(size =>
+            new Ability(size, (a, r) => InWindowAsync(() => Resize(r.Permit, size.Replace('_', ' '), a.Target.Length == 0 ? null : a.Target)))),
+        new("store_search", (c, _, r) => speaking.Reply(desktop.StoreSearch(r.Permit, c.Target!).Message), (a, r) => desktop.StoreSearch(r.Permit, a.Target).ForModel()),
+    ];
 
-    public IReadOnlyList<string> Tools { get; } = ["launch_app", "close_app", "focus_app", "fullscreen", "exit_fullscreen", "maximize", "minimize", "store_search"];
-
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
-    {
-        switch (command.Kind)
-        {
-            case CommandKind.Launch: return LaunchAsync(ruling.Permit, command.Target!, phrase);
-            case CommandKind.Close: AskToClose(ruling, command.Target!); break;
-            case CommandKind.FocusApp: return FocusAsync(ruling.Permit, command.Target, phrase);
-            case CommandKind.WindowSize: return windows.SayAsync(() => Resize(ruling.Permit, command.Target!, command.Text));
-            case CommandKind.StoreSearch: speaking.Reply(desktop.StoreSearch(ruling.Permit, command.Target!).Message); break;
-            default: throw new NotSupportedException($"{command.Kind}");
-        }
-        return Task.FromResult(true);
-    }
-
-    public async Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling)
-    {
-        var (tool, target, _) = request.Action;
-        var app = target.Length == 0 ? null : target;
-        return tool switch
-        {
-            "launch_app" => LaunchForModel(ruling.Permit, target),
-            "close_app" => CloseForModel(ruling, target),
-            "focus_app" => await InWindow(() => desktop.Find(target) is { } open ? desktop.BringToFront(ruling.Permit, open) : (false, $"{target} isn't open.")),
-            "fullscreen" or "maximize" or "minimize" => await InWindow(() => Resize(ruling.Permit, tool, app)),
-            "exit_fullscreen" => await InWindow(() => Resize(ruling.Permit, "exit fullscreen", app)),
-            "store_search" => desktop.StoreSearch(ruling.Permit, target).ForModel(),
-            _ => throw new NotSupportedException(tool),
-        };
-
-        async Task<ToolOutcome> InWindow(Func<(bool Ok, string Message)> work) => (await windows.RunAsync(work)).ForModel();
-    }
+    private async Task<ToolOutcome> InWindowAsync(Func<(bool Ok, string Message)> work) => (await windows.RunAsync(work)).ForModel();
 
     // ---------- opening ----------
 
@@ -57,7 +35,7 @@ internal sealed class Apps(IFeatureHost host, AppList list, IPrograms programs, 
         // "open youtube": not an app, but a well-known website.
         else if (WebSites.IsKnown(target)) return windows.SayAsync(() => openSite(permit.Also(PolicyAction.OpenWebsite), target));
         // "open whatever I use for music" isn't an app name; Claude may know what was meant.
-        else host.Unknown(target, phrase.Text);
+        else answering.Unknown(target, phrase.Text);
         return Task.FromResult(true);
     }
 

@@ -10,7 +10,7 @@ public sealed class ScheduleTests : IDisposable
     private Schedules New()
     {
         foreach (var d in _open) d.Dispose();
-        var db = new Database(_file, _key, f => throw f);
+        var db = new Database(_file, _key, DatabaseTables.All, f => throw f);
         _open.Add(db);
         return new Schedules(db);
     }

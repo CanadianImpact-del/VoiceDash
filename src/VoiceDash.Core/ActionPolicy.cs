@@ -333,42 +333,32 @@ public static partial class ActionPolicy
     // ---------- what each command and tool counts as ----------
 
     /// <summary>A command, with all that the rules want to know about it.</summary>
-    public static PolicyRequest RequestFor(VoiceCommand c, Asker by) => new(Of(c), by, Text: c.Kind == CommandKind.FindInPage ? c.Target : null, Harmless: HarmlessChange(c));
+    public static PolicyRequest RequestFor(VoiceCommand c, Asker by) => new(Of(c), by, Text: ToolRegistry.Find(c.Kind)?.Types == true ? c.Target : null, Harmless: HarmlessChange(c));
 
     /// <summary>The same for something a model asks for. Null for a tool without a rule, which must not run.</summary>
     public static PolicyRequest? RequestFor(ActionTag tool, Asker by) =>
-        Of(tool) is { } action ? new(action, by, Text: tool.Action == "find_in_page" ? tool.Target : null, Harmless: HarmlessChange(tool)) : null;
+        ToolRegistry.Find(tool.Action) is { } known ? new(known.Rule, by, Text: known.Types ? tool.Target : null, Harmless: known.Harmless.Contains(tool.Target)) : null;
 
     public static PolicyAction Of(VoiceCommand c) => c.Kind switch
     {
-        CommandKind.Launch => PolicyAction.Launch,
-        CommandKind.Close => PolicyAction.CloseApp,
-        CommandKind.AskClaude => PolicyAction.AskClaude,
-        CommandKind.AskPage => PolicyAction.ReadPage,
-        CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NavigateTab or CommandKind.SiteSearch => PolicyAction.OpenWebsite,
-        CommandKind.NewTab or CommandKind.CloseTab or CommandKind.SwitchTab or CommandKind.ListTabs or CommandKind.Scroll or CommandKind.FindInPage
-            => PolicyAction.BrowserControl,
-        CommandKind.ClickPage => PolicyAction.ClickPage,
-        CommandKind.FocusApp or CommandKind.WindowSize => PolicyAction.WindowControl,
-        CommandKind.OpenFolder => PolicyAction.OpenFolder,
-        CommandKind.StoreSearch => PolicyAction.Launch,
+        // Only asking about it.
         CommandKind.Volume when c.Target == "level" => PolicyAction.Inform,
-        CommandKind.Spotify or CommandKind.Media or CommandKind.Volume => PolicyAction.Media,
         CommandKind.Timer when c.Target == "left" => PolicyAction.Inform,
         CommandKind.Reminder when c.Target == "list" => PolicyAction.Inform,
-        CommandKind.Timer or CommandKind.Reminder => PolicyAction.Timers,
-        CommandKind.Brightness or CommandKind.LockPc => PolicyAction.System,
+        _ when ToolRegistry.Find(c.Kind) is { } tool => tool.Rule,
+        // What no model can ask for.
+        CommandKind.AskClaude => PolicyAction.AskClaude,
+        CommandKind.AskPage => PolicyAction.ReadPage,
+        CommandKind.ListTabs => PolicyAction.BrowserControl,
+        CommandKind.ClickPage => PolicyAction.ClickPage,
         CommandKind.TypeText => PolicyAction.TypeText,
         CommandKind.PressKey => c.Target == "enter" ? PolicyAction.PressEnter : PolicyAction.PressKey,
         CommandKind.CodeWindow => c.Target is "reject" or "changes" ? PolicyAction.CodeReview : PolicyAction.CodeApprove,
-        CommandKind.FeatureRequest => PolicyAction.StartFeatureBuild,
         CommandKind.UpdateSelf => PolicyAction.UpdateSelf,
-        CommandKind.MakeWebsite => PolicyAction.MakeWebsite,
         CommandKind.PlanWebsite => PolicyAction.PlanWebsite,
-        CommandKind.StartWork => PolicyAction.StartWork,
         CommandKind.None or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.NewConversation or CommandKind.Confirm
             or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.Weather or CommandKind.RecentDownloads
-            or CommandKind.FeatureCheck or CommandKind.TokenUsage or CommandKind.Battery => PolicyAction.Inform,
+            or CommandKind.FeatureCheck or CommandKind.TokenUsage => PolicyAction.Inform,
         CommandKind.Brief => c.Target is "on" or "off" ? PolicyAction.Timers : PolicyAction.Inform,
         CommandKind.Earlier => c.Target switch { "again" => PolicyAction.AskClaude, "asked" or "said" or "pause" => PolicyAction.Inform, _ => PolicyAction.Timers },
         CommandKind.Memory => c.Target is "recall" or "search" ? PolicyAction.ReadMemory : PolicyAction.ChangeMemory,
@@ -389,33 +379,5 @@ public static partial class ActionPolicy
     public static bool FineWithoutName(VoiceCommand c) => HarmlessChange(c) || Of(c) == PolicyAction.AskClaude
         || Of(c) == PolicyAction.Inform && c.Kind is not (CommandKind.NewConversation or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.FeatureCheck);
 
-    public static bool HarmlessChange(VoiceCommand c) => c is { Kind: CommandKind.Spotify or CommandKind.Media, Target: "pause" } or { Kind: CommandKind.Volume, Target: "down" or "mute" };
-
-    public static bool HarmlessChange(ActionTag tag) => (tag.Action, tag.Target) is ("spotify" or "media", "pause") or ("volume", "down" or "mute");
-
-    public static PolicyAction? Of(ActionTag tool) => tool.Action switch
-    {
-        "launch_app" or "store_search" => PolicyAction.Launch,
-        "close_app" => PolicyAction.CloseApp,
-        "search" or "open_website" or "navigate_tab" or "site_search" => PolicyAction.OpenWebsite,
-        "new_tab" or "close_tab" or "switch_tab" or "scroll" or "find_in_page" => PolicyAction.BrowserControl,
-        "focus_app" or "fullscreen" or "exit_fullscreen" or "maximize" or "minimize" => PolicyAction.WindowControl,
-        "open_folder" => PolicyAction.OpenFolder,
-        "spotify" or "media" or "volume" => PolicyAction.Media,
-        "timer" or "reminder" => PolicyAction.Timers,
-        "brightness" or "lock_pc" => PolicyAction.System,
-        "battery" or "ask_owner" => PolicyAction.Inform,
-        "git_activity" => PolicyAction.ReadGit,
-        "github_status" => PolicyAction.ReadGitHub,
-        "calendar_today" => PolicyAction.ReadCalendar,
-        "weather_today" => PolicyAction.ReadWeather,
-        "history_summary" => PolicyAction.ReadHistory,
-        "memory_search" => PolicyAction.ReadMemory,
-        "offer_note" => PolicyAction.ChangeMemory,
-        "offer_skill" => PolicyAction.MakeSkill,
-        "offer_feature" => PolicyAction.StartFeatureBuild,
-        "offer_website" => PolicyAction.MakeWebsite,
-        "offer_work" => PolicyAction.StartWork,
-        _ => null,
-    };
+    public static bool HarmlessChange(VoiceCommand c) => c.Target is { } target && ToolRegistry.Find(c.Kind)?.Harmless.Contains(target) == true;
 }

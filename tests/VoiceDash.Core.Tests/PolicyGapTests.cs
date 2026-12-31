@@ -143,7 +143,7 @@ public class PolicyGapTests
         ("spotify", "pause", true), ("media", "pause", true), ("volume", "down", true), ("volume", "mute", true),
         ("spotify", "play", false), ("media", "next", false), ("volume", "up", false), ("volume", "pause", false),
         ("lock_pc", "mute", false)
-    ], (tool, target, fine) => Assert.Equal(fine, ActionPolicy.HarmlessChange(new ActionTag(tool, target))));
+    ], (tool, target, fine) => Assert.Equal(fine, ActionPolicy.RequestFor(new ActionTag(tool, target), Asking.By(CommandSource.Claude))!.Harmless));
 
     [Fact]
     public void A_long_title_is_cut() => Each<int, string?>([(0, "notepad"), (1, "x"), (60, null), (61, "…")], (length, expected) =>

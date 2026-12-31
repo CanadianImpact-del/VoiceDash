@@ -5,17 +5,11 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Work on my sales spreadsheet": Claude Code does it on a copy, and VoiceDash says when it's done.</summary>
-internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
+internal sealed class Jobs(Models models, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop, TimeProvider clock) : IFeature
 {
     private CancellationTokenSource? _watching;
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.StartWork];
-
-    public IReadOnlyList<string> Tools { get; } = ["offer_work"];
-
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling) => StartAsync(ruling, command.Text!);
-
-    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) => Task.FromResult(Offer(ruling, request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
+    public IReadOnlyList<Ability> Abilities => [new("offer_work", (c, _, r) => StartAsync(r, c.Text!), (a, r) => Offer(r, a.Target).ForModel(spoken: ""))]; // it asks out loud itself
 
     /// <summary>Stops waiting for a result. The job itself goes on in its own window.</summary>
     public void Stop() => _watching?.Cancel();
@@ -24,7 +18,7 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
     private async Task<bool> StartAsync(Ruling ruling, string wish, bool offered = false)
     {
         if (Privacy.Filter.Clean(wish).Found) { speaking.Reply(Privacy.SecretInQuestion); return false; }
-        if (!host.ClaudeCodeAllowed) { speaking.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
+        if (!models.ClaudeCodeAllowed) { speaking.Reply("Bigger jobs need Claude Code, and that's turned off."); return false; }
         if (features.Window() is not null) { speaking.Reply("Claude Code is still open from an earlier request. Close that window first, then ask me again."); return false; }
 
         var pressed = stop.Token;
@@ -54,7 +48,7 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
             var (ok, message) = features.StartWork(permit, folder);
             if (ok)
             {
-                host.Handled("a bigger job, with Claude Code", file is null ? ["what you asked for, to Claude"] : ["what you asked for and the file, to Claude"]);
+                lastRequest.Handled("a bigger job, with Claude Code", file is null ? ["what you asked for, to Claude"] : ["what you asked for and the file, to Claude"]);
                 _watching?.Cancel();
                 _ = WatchAsync(permit, folder, (_watching = new CancellationTokenSource()).Token);
             }
@@ -83,10 +77,10 @@ internal sealed class Jobs(IFeatureHost host, StopSwitch stop, Speaking speaking
     {
         var file = Path.Combine(folder, Work.ResultFile);
         DateTime seen = default;
-        var until = host.Now.AddHours(10);
+        var until = clock.GetLocalNow().AddHours(10);
         try
         {
-            while (host.Now < until)
+            while (clock.GetLocalNow() < until)
             {
                 await Task.Delay(AppPaths.Override is null ? 2000 : 50, ended);
                 try

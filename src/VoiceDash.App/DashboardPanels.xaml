@@ -28,21 +28,21 @@
         <DockPanel Margin="4,0,0,6">
             <Button x:Name="PanelsButton" DockPanel.Dock="Right" Content="Panels" FontSize="12" MinHeight="24" Padding="10,0" Click="Panels_Click" ToolTip="Choose which panels to show"/>
             <TextBlock VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Off">
-                <Run Text="{Binding RunningNow, Mode=OneWay}" Foreground="{StaticResource TextBrush}"/><Run Text="   "/><Run Text="{Binding LastHandled, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}"/>
+                <Run Text="{Binding Dashboard.RunningNow, Mode=OneWay}" Foreground="{StaticResource TextBrush}"/><Run Text="   "/><Run Text="{Binding Dashboard.LastHandled, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}"/>
             </TextBlock>
         </DockPanel>
         <UniformGrid x:Name="Row" Columns="2" Margin="0,0,-10,-10">
-            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowBriefPanel, Converter={StaticResource Shown}}">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowBriefPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Style="{StaticResource Hide}" Tag="brief" Click="Hide_Click" AutomationProperties.Name="Hide today's brief"/>
                         <Button DockPanel.Dock="Right" Content="Read it" FontSize="12" MinHeight="26" Padding="8,0" Margin="0,0,6,0" Click="Read_Click"/>
                         <TextBlock Text="Today's brief" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding NextUp, Mode=OneWay}" Style="{StaticResource Small}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Brief.NextUp, Mode=OneWay}" Style="{StaticResource Small}"/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <ItemsControl ItemsSource="{Binding TodaysBrief.Sections, Mode=OneWay}" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Brief.Today.Sections, Mode=OneWay}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="0,0,6,4">
@@ -64,14 +64,14 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <ItemsControl ItemsSource="{Binding TodaysBrief.NotChecked, Mode=OneWay}" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Brief.Today.NotChecked, Mode=OneWay}" Focusable="False">
                                 <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowTimersPanel, Converter={StaticResource Shown}}">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowTimersPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Style="{StaticResource Hide}" Tag="timers" Click="Hide_Click" AutomationProperties.Name="Hide timers and reminders"/>
@@ -92,14 +92,14 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowSkillsPanel, Converter={StaticResource Shown}}">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowSkillsPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Style="{StaticResource Hide}" Tag="skills" Click="Hide_Click" AutomationProperties.Name="Hide skills"/>
                         <TextBlock Text="Skills" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
                     </DockPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding SkillRows}" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Skills.Rows}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,0,6,4">
@@ -115,16 +115,16 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Panel}" Visibility="{Binding ShowMemoryPanel, Converter={StaticResource Shown}}">
+            <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowMemoryPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Button Style="{StaticResource Hide}" Tag="memory" Click="Hide_Click" AutomationProperties.Name="Hide memory"/>
                         <TextBlock Text="Memory" Style="{StaticResource HudTitle}" VerticalAlignment="Center"/>
                         <TextBox x:Name="About" Margin="10,0,6,0" MinHeight="24" Padding="6,1" FontSize="12" AutomationProperties.Name="Search memory" ToolTip="Search your notes and press Enter" KeyDown="About_KeyDown"/>
                     </DockPanel>
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding MemoryNotice, Mode=OneWay}" Style="{StaticResource Small}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Notebook.Notice, Mode=OneWay}" Style="{StaticResource Small}"/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding MemoryRows}" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Notebook.Rows}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Margin="0,0,6,4">

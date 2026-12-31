@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -22,16 +23,33 @@ public class DashboardTests
         png.Save(file);
     }
 
+    /// <summary>What a window shows, it asks for by name. WPF only tells a debugger when there's nothing by that name.</summary>
+    private sealed class WrongNames : TraceListener
+    {
+        public List<string> Found { get; } = [];
+        public WrongNames()
+        {
+            PresentationTraceSources.Refresh();
+            PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
+            PresentationTraceSources.DataBindingSource.Listeners.Add(this);
+        }
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message) => Found.Add(message ?? "");
+        protected override void Dispose(bool disposing) => PresentationTraceSources.DataBindingSource.Listeners.Remove(this);
+    }
+
     [Theory]
     [InlineData(1200, 740)]
     [InlineData(1920, 1040)]
     public void Every_view_shows(double width, double height) => Rig.Run(async rig =>
     {
+        using var wrong = new WrongNames();
+        await rig.Say("Dwayne, remember that the bakery opens at nine");
         rig.Code.Reply = "For the headline, try “Exceptional coffee, imported raw and roasted here for your business.” Would you like more ideas?";
         await rig.Say("Dwayne, suggest a headline for my coffee website");
         await rig.Until(() => rig.Last.EndsWith("ideas?"), "an answer");
         await rig.Say("Dwayne, set a timer for 10 minutes for the pasta");
-        foreach (var name in new[] { "File Explorer", "Paint", "Settings", "Google Chrome", "Microsoft Edge", "Discord", "VS Code" }) rig.Center.AddApp(new AppEntry(name, name + ".exe"));
+        foreach (var name in new[] { "File Explorer", "Paint", "Settings", "Google Chrome", "Microsoft Edge", "Discord", "VS Code" }) rig.Center.Apps.Add(new AppEntry(name, name + ".exe"));
         await rig.Say("Dwayne, plan a website for my bakery");
         await rig.Until(() => rig.Card is not null, "a question with buttons");
 
@@ -51,9 +69,9 @@ public class DashboardTests
             }
             window.CommandTab.IsChecked = true;
             rig.Center.EmergencyStop();
-            rig.Center.ShowPanel("skills", false);
-            rig.Center.ShowPanel("memory", false);
-            rig.Center.ShowPanel("brief", false);
+            rig.Center.Dashboard.ShowPanel("skills", false);
+            rig.Center.Dashboard.ShowPanel("memory", false);
+            rig.Center.Dashboard.ShowPanel("brief", false);
             await Task.Delay(200);
             Shoot(window, $"muted-{width}");
         }
@@ -66,7 +84,8 @@ public class DashboardTests
             Shoot(options, $"settings-{width}");
         }
         finally { options.Close(); }
-    }, rig => rig.Settings.FullScreen = false);
+        Assert.Equal([], wrong.Found);
+    }, rig => { rig.Settings.FullScreen = false; rig.Settings.SaveConversations = true; });
 
     /// <summary>The buttons of a question must be in sight without scrolling, also when it comes in while the window is open.</summary>
     [Fact]
@@ -104,9 +123,9 @@ public class DashboardTests
                 Assert.Equal((button, resume, resume), (System.Windows.Automation.AutomationProperties.GetName(window.MuteButton), window.ResumeButton.IsVisible, window.MicIcon.Opacity < 1));
             }
             await Shows("Mute microphone", resume: false);
-            rig.Center.ToggleMute();
+            rig.Center.Listening.ToggleMute();
             await Shows("Unmute microphone", resume: true);
-            rig.Center.PushToTalk();
+            rig.Center.Listening.PushToTalk();
             await Shows("Mute microphone", resume: false);
             rig.Center.EmergencyStop();
             await Shows("Unmute microphone", resume: true);
