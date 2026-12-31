@@ -127,7 +127,7 @@ public sealed class SkillTests : IDisposable
     {
         Assert.Empty(ToolRegistry.All.Select(t => t.Name).Intersect(ToolRegistry.Facts.Select(t => t.Name)));
         Assert.DoesNotContain("ask_owner", LocalRouter.ReplySchema().ToJsonString());
-        foreach (var tool in ToolRegistry.Facts) { Assert.NotNull(ActionPolicy.Of(new ActionTag(tool.Name, "x"))); Assert.DoesNotContain(tool.Tag, ToolRegistry.TagInstructions); }
+        foreach (var tool in ToolRegistry.Facts) Assert.DoesNotContain(tool.Tag, ToolRegistry.TagInstructions);
     }
 
     // ---------- the policy ----------

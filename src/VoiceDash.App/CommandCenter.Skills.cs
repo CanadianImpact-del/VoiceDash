@@ -247,7 +247,7 @@ internal sealed partial class CommandCenter
                 return new(decision.Reason, Ok: false);
             }
             TimeSpan waited = default;
-            if (decision.Decision == PolicyDecision.AskPhysically && action.Action is not ("offer_skill" or "offer_feature" or "offer_website" or "offer_work" or "offer_note")) // these show a card of their own
+            if (decision.Decision == PolicyDecision.AskPhysically && !ToolRegistry.Find(action.Action)!.AsksFirst)
             {
                 var yes = await _questions.ApproveAsync(request.Action, $"The skill “{run.Skill.SpokenName}” wants to use {action.Action}{(action.Target.Length > 0 ? $" with “{action.Target}”" : "")}. {decision.Reason}", noReply: null).WaitAsync(ct);
                 waited = clock.Elapsed;

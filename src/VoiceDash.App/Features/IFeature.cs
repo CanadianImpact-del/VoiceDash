@@ -9,34 +9,51 @@ namespace VoiceDash.App.Features;
 /// <param name="Stop">Cancelled when the owner presses Emergency stop.</param>
 internal sealed record Phrase(string Text, CommandSource Source, LogEntry Line, CancellationToken Stop);
 
-/// <summary>Something VoiceDash can do, in a class of its own.</summary>
-internal interface IFeature;
+/// <summary>Things VoiceDash can do that belong together, in a class of their own.</summary>
+internal interface IFeature
+{
+    IReadOnlyList<Ability> Abilities { get; }
+}
 
 /// <summary>
-/// The commands a feature carries out. What the rules don't allow never gets here, except typing and keys: those are decided on by the window
-/// that's in front.
+/// One thing VoiceDash can do, for the owner who says it and for a model that asks for it. What the rules don't allow never gets here, except typing
+/// and keys: those are decided on by the window that's in front.
 /// </summary>
-internal interface ICommandHandler : IFeature
+/// <param name="Command">Null when it's no command, such as one of several tools for the same one.</param>
+/// <param name="ForOwner">
+/// Carries out a step of a phrase. The ruling has the permit that everything outside VoiceDash asks for. False when it wasn't done, so the steps after
+/// it must not run. An <see cref="InputRefusedException"/> means that too, and is said.
+/// </param>
+/// <param name="Tool">Its name in <see cref="ToolRegistry"/>, where all the rest is that's to know about it. Null when no model can ask for it.</param>
+internal sealed record Ability(CommandKind? Command, Func<VoiceCommand, Phrase, Ruling, Task<bool>>? ForOwner, string? Tool, Func<ToolRequest, Ruling, Task<ToolOutcome>>? ForModel)
 {
-    IReadOnlyList<CommandKind> Kinds { get; }
+    // Only for the owner.
+    public Ability(CommandKind command, Func<VoiceCommand, Phrase, Ruling, Task<bool>> forOwner) : this(command, forOwner, null, null) { }
+    public Ability(CommandKind command, Action<VoiceCommand, Phrase, Ruling> forOwner) : this(command, Done(forOwner)) { }
 
-    /// <param name="ruling">What the rules said. It has the permit that everything outside VoiceDash asks for.</param>
-    /// <returns>False when it wasn't done, so the steps after it must not run. An <see cref="InputRefusedException"/> means that too, and is said.</returns>
-    Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling);
+    // For both.
+    public Ability(string tool, Func<VoiceCommand, Phrase, Ruling, Task<bool>> forOwner, Func<ToolRequest, Ruling, Task<ToolOutcome>> forModel)
+        : this(ToolRegistry.Find(tool)!.Spoken, forOwner, tool, forModel) { }
+    public Ability(string tool, Func<VoiceCommand, Phrase, Ruling, Task<bool>> forOwner, Func<ToolRequest, Ruling, ToolOutcome> forModel)
+        : this(tool, forOwner, (request, ruling) => Task.FromResult(forModel(request, ruling))) { }
+    public Ability(string tool, Action<VoiceCommand, Phrase, Ruling> forOwner, Func<ToolRequest, Ruling, ToolOutcome> forModel) : this(tool, Done(forOwner), forModel) { }
+
+    // Only for a model.
+    public Ability(string tool, Func<ToolRequest, Ruling, Task<ToolOutcome>> forModel) : this(null, null, tool, forModel) { }
+
+    private static Func<VoiceCommand, Phrase, Ruling, Task<bool>> Done(Action<VoiceCommand, Phrase, Ruling> act) => (command, phrase, ruling) =>
+    {
+        act(command, phrase, ruling);
+        return Task.FromResult(true);
+    };
 }
 
 /// <summary>Something a model asks for.</summary>
 /// <param name="ModelSpeaks">The model puts the result into words itself, as Claude does. When false, VoiceDash says it.</param>
 /// <param name="Question">The owner's words that the model is answering.</param>
-internal sealed record ToolRequest(ActionTag Action, bool ModelSpeaks, string? Question);
-
-/// <summary>The tools a feature carries out for a model. What the rules don't allow never gets here.</summary>
-internal interface IToolHandler : IFeature
+internal sealed record ToolRequest(ActionTag Action, bool ModelSpeaks, string? Question)
 {
-    /// <summary>By their names in <see cref="ToolRegistry"/>.</summary>
-    IReadOnlyList<string> Tools { get; }
-
-    Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling);
+    public string Target => Action.Target;
 }
 
 internal static class ToolOutcomes

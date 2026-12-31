@@ -5,20 +5,17 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Make a website about ...": Claude writes one page, VoiceDash saves it in a new folder and opens it. "Plan a website": Claude Code designs one.</summary>
-internal sealed class Websites(IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
+internal sealed class Websites(IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : IFeature
 {
     private CancellationTokenSource? _making;
 
     public bool Making => _making is not null;
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.MakeWebsite, CommandKind.PlanWebsite];
-
-    public IReadOnlyList<string> Tools { get; } = ["offer_website"];
-
-    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) => Task.FromResult(Offer(ruling, request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
-
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling) =>
-        command.Kind == CommandKind.PlanWebsite ? PlanAsync(ruling, command.Text!, command.Target) : Task.FromResult(Make(ruling.Permit, command.Text));
+    public IReadOnlyList<Ability> Abilities =>
+    [
+        new("offer_website", (c, _, r) => Task.FromResult(Make(r.Permit, c.Text)), (a, r) => Offer(r, a.Target).ForModel(spoken: "")), // it asks out loud itself
+        new(CommandKind.PlanWebsite, (c, _, r) => PlanAsync(r, c.Text!, c.Target)),
+    ];
 
     /// <summary>Starts it. The microphone keeps working meanwhile, since it takes a few minutes.</summary>
     private bool Make(Permit permit, string? wish)

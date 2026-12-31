@@ -6,60 +6,42 @@ namespace VoiceDash.App.Features;
 
 /// <summary>The browser: searching, opening websites, and what's in its tabs. What's said and what a model asks for are done by the same lines.</summary>
 /// <param name="copied">The text the owner copied last.</param>
-internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copied, WindowWork windows, Speaking speaking) : ICommandHandler, IToolHandler
+internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copied, WindowWork windows, Speaking speaking) : IFeature
 {
-    private static readonly Dictionary<string, CommandKind> ByTool = new(StringComparer.Ordinal)
-    {
-        ["search"] = CommandKind.Search,
-        ["open_website"] = CommandKind.OpenWebsite,
-        ["navigate_tab"] = CommandKind.NavigateTab,
-        ["site_search"] = CommandKind.SiteSearch,
-        ["find_in_page"] = CommandKind.FindInPage,
-        ["scroll"] = CommandKind.Scroll,
-        ["new_tab"] = CommandKind.NewTab,
-        ["close_tab"] = CommandKind.CloseTab,
-        ["switch_tab"] = CommandKind.SwitchTab,
-    };
+    public IReadOnlyList<Ability> Abilities =>
+    [
+        Both("search", (c, p) => Search(p, c.Target!, c.Browser)),
+        Both("open_website", (c, p) => Open(p, c.Target!, c.Browser)),
+        Both("new_tab", (c, p) => Opened(NewTabs(p, int.TryParse(c.Text, out var count) ? Math.Clamp(count, 1, 5) : 1, c.Target ?? c.Browser))),
+        Both("close_tab", (c, p) => desktop.CloseTab(p, c.Browser)),
+        Both("switch_tab", (c, p) => SwitchTab(p, c.Target!, c.Browser), onPage: true),
+        Both("scroll", (c, p) => Scroll(p, c.Target!, c.Text, c.Browser), onPage: true),
+        Both("find_in_page", (c, p) => desktop.FindInPage(p, c.Target!, c.Browser), onPage: true),
+        Both("navigate_tab", (c, p) => Opened(Navigate(p, c.Target!, c.Browser)), onPage: true),
+        Both("site_search", (c, p) => Opened(SearchSite(p, c.Target!, c.Text, c.Browser)), onPage: true),
+        new(CommandKind.ListTabs, (c, _, _) => windows.SayAsync(() => desktop.ListTabs(c.Browser, countOnly: c.Text == "count"), onPage: true)),
+    ];
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [.. ByTool.Values, CommandKind.ListTabs];
-
-    public IReadOnlyList<string> Tools { get; } = [.. ByTool.Keys];
-
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
-    {
-        var permit = ruling.Permit;
-        if (command is { Kind: CommandKind.Search, Target: null }) // "search this"
+    /// <summary>VoiceDash says how it went. A model only gets to know it: its own words already say what's happening.</summary>
+    private Ability Both(string tool, Func<VoiceCommand, Permit, (bool Ok, string Message)> act, bool onPage = false) => new(tool,
+        (command, _, ruling) =>
         {
-            if (WhatWasCopied() is { Length: > 0 } words) return windows.SayAsync(() => Search(permit, words, command.Browser, "what you copied"));
-            speaking.Reply("What should I search for? Copy some text and say “search this”, or say “search for” and the words.");
-            return Task.FromResult(true);
-        }
-        return windows.SayAsync(() => Do(command, permit), NeedsPage(command.Kind));
-    }
+            var permit = ruling.Permit;
+            return command is { Kind: CommandKind.Search, Target: null } ? SearchCopiedAsync(permit, command.Browser) : windows.SayAsync(() => act(command, permit), onPage);
+        },
+        async (request, ruling) =>
+        {
+            var ((_, target, browser), permit) = (request.Action, ruling.Permit);
+            return (await windows.RunAsync(() => act(new(CommandKind.None, target.Length > 0 ? target : null, Browser: browser), permit), onPage)).ForModel();
+        });
 
-    // Claude's own words already say what's happening.
-    public async Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling)
+    /// <summary>"Search this".</summary>
+    private Task<bool> SearchCopiedAsync(Permit permit, string? browser)
     {
-        var ((tool, target, browser), permit) = (request.Action, ruling.Permit);
-        return (await windows.RunAsync(() => Do(new(ByTool[tool], target.Length > 0 ? target : null, Browser: browser), permit), NeedsPage(ByTool[tool]))).ForModel();
+        if (WhatWasCopied() is { Length: > 0 } words) return windows.SayAsync(() => Search(permit, words, browser, "what you copied"));
+        speaking.Reply("What should I search for? Copy some text and say “search this”, or say “search for” and the words.");
+        return Task.FromResult(true);
     }
-
-    private static bool NeedsPage(CommandKind kind) => kind is not (CommandKind.Search or CommandKind.OpenWebsite or CommandKind.NewTab or CommandKind.CloseTab);
-
-    private (bool Ok, string Message) Do(VoiceCommand what, Permit permit) => what.Kind switch
-    {
-        CommandKind.Search => Search(permit, what.Target!, what.Browser),
-        CommandKind.OpenWebsite => Open(permit, what.Target!, what.Browser),
-        CommandKind.NewTab => Opened(NewTabs(permit, int.TryParse(what.Text, out var count) ? Math.Clamp(count, 1, 5) : 1, what.Target ?? what.Browser)),
-        CommandKind.CloseTab => desktop.CloseTab(permit, what.Browser),
-        CommandKind.SwitchTab => SwitchTab(permit, what.Target!, what.Browser),
-        CommandKind.ListTabs => desktop.ListTabs(what.Browser, countOnly: what.Text == "count"),
-        CommandKind.Scroll => Scroll(permit, what.Target!, what.Text, what.Browser),
-        CommandKind.FindInPage => desktop.FindInPage(permit, what.Target!, what.Browser),
-        CommandKind.NavigateTab => Opened(Navigate(permit, what.Target!, what.Browser)),
-        CommandKind.SiteSearch => Opened(SearchSite(permit, what.Target!, what.Text, what.Browser)),
-        _ => throw new NotSupportedException($"{what.Kind}"),
-    };
 
     /// <summary>What needs the page that's there now gives it a moment to load first.</summary>
     private (bool Ok, string Message) Opened((bool Ok, string Message) result)

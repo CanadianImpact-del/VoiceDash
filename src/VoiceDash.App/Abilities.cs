@@ -14,16 +14,17 @@ internal sealed class Abilities
     private readonly Func<CommandSource, CancellationToken, Asker> _by;
     private readonly History _history;
     private readonly Speaking _speaking;
-    private readonly Dictionary<CommandKind, ICommandHandler> _commands;
-    private readonly Dictionary<string, IToolHandler> _tools;
+    private readonly Dictionary<CommandKind, Func<VoiceCommand, Phrase, Ruling, Task<bool>>> _commands;
+    private readonly Dictionary<string, Func<ToolRequest, Ruling, Task<ToolOutcome>>> _tools;
 
     /// <param name="by">Who asks, for the rules. The token is cancelled when the owner presses Emergency stop.</param>
     /// <param name="features">Two for the same command or tool are a mistake: this throws then.</param>
     public Abilities(Func<CommandSource, CancellationToken, Asker> by, History history, Speaking speaking, IReadOnlyList<IFeature> features)
     {
         (_by, _history, _speaking) = (by, history, speaking);
-        _commands = features.OfType<ICommandHandler>().SelectMany(f => f.Kinds.Select(kind => (kind, f))).ToDictionary(x => x.kind, x => x.f);
-        _tools = features.OfType<IToolHandler>().SelectMany(f => f.Tools.Select(tool => (tool, f))).ToDictionary(x => x.tool, x => x.f, StringComparer.Ordinal);
+        var all = features.SelectMany(f => f.Abilities).ToList();
+        _commands = all.Where(a => a.Command is not null).ToDictionary(a => a.Command!.Value, a => a.ForOwner!);
+        _tools = all.Where(a => a.Tool is not null).ToDictionary(a => a.Tool!, a => a.ForModel!, StringComparer.Ordinal);
     }
 
     public IReadOnlyCollection<CommandKind> Kinds => _commands.Keys;
@@ -40,7 +41,7 @@ internal sealed class Abilities
             return false;
         }
         if (ruling.By.FollowUp && !ActionPolicy.FineWithoutName(command)) { _speaking.Reply("Say my name first for that."); return false; }
-        try { return await _commands[command.Kind].RunAsync(command, phrase, ruling); }
+        try { return await _commands[command.Kind](command, phrase, ruling); }
         catch (InputRefusedException refused) { _speaking.Reply(refused.Message, phrase.Stop); return false; }
     }
 
@@ -73,7 +74,7 @@ internal sealed class Abilities
     {
         var tool = request.Action.Action;
         if (ruling.Refused) return new ToolOutcome(ruling.Result.Reason, IsError: true);
-        if (ruling.Result.Decision == PolicyDecision.AskPhysically && tool is not ("offer_feature" or "offer_website" or "offer_work")) return CantConfirm(tool); // those bring their own card
+        if (ruling.Result.Decision == PolicyDecision.AskPhysically && !ToolRegistry.Find(tool)!.AsksFirst) return CantConfirm(tool);
         try { return await CarryOutAsync(request, ruling); }
         catch (InputRefusedException ex) { return new ToolOutcome(ex.Message, IsError: true); }
     }
@@ -84,8 +85,8 @@ internal sealed class Abilities
         var tool = request.Action.Action;
         // The owner has to say yes to anything destructive, and only closing an app has a question for that.
         if (ConfirmationGate.RequiresConfirmation(ToolRegistry.Find(tool)!) && tool != "close_app") return CantConfirm(tool);
-        if (!_tools.TryGetValue(tool, out var feature)) return new ToolOutcome($"VoiceDash doesn't know how to do {tool}.", IsError: true);
-        return await feature.RunAsync(request, ruling);
+        if (!_tools.TryGetValue(tool, out var run)) return new ToolOutcome($"VoiceDash doesn't know how to do {tool}.", IsError: true);
+        return await run(request, ruling);
     }
 
     private static ToolOutcome CantConfirm(string tool) => new($"VoiceDash can't confirm {tool}, so it won't do it.", IsError: true);

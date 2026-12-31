@@ -5,11 +5,11 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Remember that…", "what do you know about…", "forget…". Only the owner's own words get here, spoken with the wake word or typed: a model has no way in.</summary>
-internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IFeatureHost host, Understanding understanding, IDesktop desktop, StopSwitch stop, Speaking speaking) : ICommandHandler
+internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IFeatureHost host, Understanding understanding, IDesktop desktop, StopSwitch stop, Speaking speaking) : IFeature
 {
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.Memory];
+    public IReadOnlyList<Ability> Abilities => [new(CommandKind.Memory, RunAsync)];
 
-    public async Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
+    private async Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
     {
         try
         {

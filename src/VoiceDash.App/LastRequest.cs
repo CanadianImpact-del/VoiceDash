@@ -5,10 +5,6 @@ namespace VoiceDash.App;
 /// <summary>Which model handled the last request, and what left the PC for it: a line on the dashboard and, without the words, in the history.</summary>
 internal sealed class LastRequest(History history)
 {
-    public const string ToWeather = "your city, to the weather service", ToGitHub = "your projects' names, to GitHub",
-        ToCalendar = "your calendar link, to its own server", ToNews = "a request for the headlines, to CBC";
-    private const string ToBrowser = "what you asked for, to a website in your browser";
-
     // The history only takes short labels.
     public const string PageNotSent = "page not sent";
     public const string InContext = "answered in context"; // Claude was told the last answer
@@ -32,14 +28,13 @@ internal sealed class LastRequest(History history)
     }
 
     /// <summary>What a command or tool sends out by itself. Both go by their names in the log.</summary>
-    public static IEnumerable<string> SentBy(string name) => name.Split([' ', '+'])[0] switch
+    public static IEnumerable<string> SentBy(string name)
     {
-        "Weather" or "weather_today" => [ToWeather],
-        "Search" or "OpenWebsite" or "NavigateTab" or "SiteSearch" or "StoreSearch" or "search" or "open_website" or "navigate_tab" or "site_search" or "store_search" => [ToBrowser],
-        "github_status" => [ToGitHub],
-        "calendar_today" => [ToCalendar],
-        _ => [],
-    };
+        var word = name.Split([' ', '+'])[0];
+        var sends = word == nameof(CommandKind.Weather) ? ToolRegistry.ToWeather
+            : (ToolRegistry.Find(word) ?? (Enum.TryParse<CommandKind>(word, out var spoken) ? ToolRegistry.Find(spoken) : null))?.Sends;
+        return sends is null ? [] : [sends];
+    }
 
     private void HandledBy(string route, string outcome)
     {

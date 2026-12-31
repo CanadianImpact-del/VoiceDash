@@ -44,10 +44,10 @@ internal sealed partial class CommandCenter
     private void BriefHandled(Brief brief)
     {
         var sent = new List<string>();
-        if (KeyStore.Calendar.Load() is { Length: > 0 } && WhoAsks.May(PolicyAction.ReadCalendar, _who.ByItself)) sent.Add(LastRequest.ToCalendar);
-        if (!string.IsNullOrWhiteSpace(_settings.HomeCity) && WhoAsks.May(PolicyAction.ReadWeather, _who.ByItself)) sent.Add(LastRequest.ToWeather);
-        if (_settings.BriefNews && WhoAsks.May(PolicyAction.ReadNews, _who.ByItself)) sent.Add(LastRequest.ToNews);
-        if (_settings.ProjectFolders.Count > 0 && WhoAsks.May(PolicyAction.ReadGitHub, _who.ByItself) && !brief.NotChecked.Contains(GitHubSource.Missing)) sent.Add(LastRequest.ToGitHub);
+        if (KeyStore.Calendar.Load() is { Length: > 0 } && WhoAsks.May(PolicyAction.ReadCalendar, _who.ByItself)) sent.Add(ToolRegistry.ToCalendar);
+        if (!string.IsNullOrWhiteSpace(_settings.HomeCity) && WhoAsks.May(PolicyAction.ReadWeather, _who.ByItself)) sent.Add(ToolRegistry.ToWeather);
+        if (_settings.BriefNews && WhoAsks.May(PolicyAction.ReadNews, _who.ByItself)) sent.Add("a request for the headlines, to CBC");
+        if (_settings.ProjectFolders.Count > 0 && WhoAsks.May(PolicyAction.ReadGitHub, _who.ByItself) && !brief.NotChecked.Contains(GitHubSource.Missing)) sent.Add(ToolRegistry.ToGitHub);
         _lastRequest.Handled("morning brief, without a model", sent);
     }
 }

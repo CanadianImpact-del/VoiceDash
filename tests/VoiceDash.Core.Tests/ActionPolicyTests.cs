@@ -15,11 +15,10 @@ public class ActionPolicyTests
         ActionPolicy.Decide(new PolicyRequest(action, Asking.By(source), w, field, text, key)).Decision;
 
     [Fact]
-    public void Every_command_and_tool_has_a_rule()
+    public void Every_command_has_a_rule()
     {
         foreach (var kind in Enum.GetValues<CommandKind>()) ActionPolicy.Of(new VoiceCommand(kind, "x")); // throws without one
-        foreach (var tool in ToolRegistry.All) Assert.NotNull(ActionPolicy.Of(new ActionTag(tool.Name, "x")));
-        Assert.Null(ActionPolicy.Of(new ActionTag("format_disk", "c")));
+        Assert.Null(ActionPolicy.RequestFor(new ActionTag("format_disk", "c"), Asking.By(CommandSource.Claude)));
     }
 
     [Fact]

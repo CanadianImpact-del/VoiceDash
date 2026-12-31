@@ -40,42 +40,41 @@ internal sealed partial class CommandCenter
     }
 
     /// <summary>What has no class of its own yet.</summary>
-    private sealed class Rest(CommandCenter center) : ICommandHandler
+    private sealed class Rest(CommandCenter center) : IFeature
     {
-        public IReadOnlyList<CommandKind> Kinds { get; } =
+        public IReadOnlyList<Ability> Abilities =>
         [
-            CommandKind.None, CommandKind.ShowDashboard, CommandKind.HideDashboard, CommandKind.NewConversation, CommandKind.Confirm, CommandKind.Deny,
-            CommandKind.AskClaude, CommandKind.AskPage, CommandKind.Skill, CommandKind.Brief,
+            new(CommandKind.None, (_, _, _) => { }),
+            new(CommandKind.ShowDashboard, (_, _, _) => { center.ShowRequested?.Invoke(); center.Reply("Here's your dashboard."); }),
+            new(CommandKind.HideDashboard, (_, _, _) => { center.HideRequested?.Invoke(); center.Reply("Hiding the dashboard. I'm still listening."); }),
+            new(CommandKind.NewConversation, (_, _, _) => center.StartOver()),
+            new(CommandKind.Confirm, (_, phrase, _) => center.Yes(phrase.Text)),
+            new(CommandKind.Deny, (_, _, _) => center.Reply(NothingAsked)),
+            new(CommandKind.AskClaude, (c, phrase, _) => center.Ask(c.Text ?? phrase.Text, phrase.Text)),
+            new(CommandKind.AskPage, (c, phrase, _) => center._stop.Unwaited(center.AskAboutPageAsync(c.Text ?? phrase.Text, c.Browser))),
+            new(CommandKind.Skill, (c, phrase, _) => center.SkillCommandAsync(c, phrase.Source)),
+            new(CommandKind.Brief, (c, phrase, _) => center.BriefCommandAsync(c, phrase.Text)),
         ];
-
-        public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling) => center.RunAsync(command, phrase);
     }
 
-    private async Task<bool> RunAsync(VoiceCommand command, Phrase phrase)
+    private const string NothingAsked = "There's nothing waiting for a yes or no.";
+
+    private void StartOver()
     {
-        var text = phrase.Text;
-        switch (command.Kind)
-        {
-            case CommandKind.Skill: return await SkillCommandAsync(command, phrase.Source);
-            case CommandKind.Brief: return await BriefCommandAsync(command, text);
-            case CommandKind.ShowDashboard: ShowRequested?.Invoke(); Reply("Here's your dashboard."); break;
-            case CommandKind.HideDashboard: HideRequested?.Invoke(); Reply("Hiding the dashboard. I'm still listening."); break;
-            case CommandKind.NewConversation:
-                _thinking.Cancel();
-                _claude.Reset();
-                _claudeCode.Reset();
-                Kept.NewConversation();
-                _unheard.Forget();
-                _unheard.Reused = null;
-                _claudeAsked = null;
-                Reply("Started a new conversation.");
-                break;
-            // "Would you like me to suggest wording?" - "Yes please."
-            case CommandKind.Confirm when _claudeAsked is { } at && Now - at < TimeSpan.FromMinutes(2): _stop.Unwaited(AskClaudeAsync(Parser.WithoutWakeWord(text))); break;
-            case CommandKind.Confirm or CommandKind.Deny: Reply("There's nothing waiting for a yes or no."); break;
-            case CommandKind.AskClaude: Ask(command.Text ?? text, text); break;
-            case CommandKind.AskPage: _stop.Unwaited(AskAboutPageAsync(command.Text ?? text, command.Browser)); break;
-        }
-        return true;
+        _thinking.Cancel();
+        _claude.Reset();
+        _claudeCode.Reset();
+        Kept.NewConversation();
+        _unheard.Forget();
+        _unheard.Reused = null;
+        _claudeAsked = null;
+        Reply("Started a new conversation.");
+    }
+
+    /// <summary>"Would you like me to suggest wording?" - "Yes please."</summary>
+    private void Yes(string text)
+    {
+        if (_claudeAsked is { } at && Now - at < TimeSpan.FromMinutes(2)) _stop.Unwaited(AskClaudeAsync(Parser.WithoutWakeWord(text)));
+        else Reply(NothingAsked);
     }
 }

@@ -5,17 +5,11 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>"Work on my sales spreadsheet": Claude Code does it on a copy, and VoiceDash says when it's done.</summary>
-internal sealed class Jobs(IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : ICommandHandler, IToolHandler
+internal sealed class Jobs(IFeatureHost host, LastRequest lastRequest, StopSwitch stop, Speaking speaking, Questions questions, IFeatures features, IDesktop desktop) : IFeature
 {
     private CancellationTokenSource? _watching;
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.StartWork];
-
-    public IReadOnlyList<string> Tools { get; } = ["offer_work"];
-
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling) => StartAsync(ruling, command.Text!);
-
-    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) => Task.FromResult(Offer(ruling, request.Action.Target).ForModel(spoken: "")); // it asks out loud itself
+    public IReadOnlyList<Ability> Abilities => [new("offer_work", (c, _, r) => StartAsync(r, c.Text!), (a, r) => Offer(r, a.Target).ForModel(spoken: ""))]; // it asks out loud itself
 
     /// <summary>Stops waiting for a result. The job itself goes on in its own window.</summary>
     public void Stop() => _watching?.Cancel();

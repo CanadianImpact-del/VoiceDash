@@ -12,7 +12,7 @@ public class FeatureTests
     [Fact]
     public void A_feature_never_holds_the_CommandCenter()
     {
-        var features = typeof(ICommandHandler).Assembly.GetTypes().Where(t => t.Namespace == typeof(ICommandHandler).Namespace).ToList();
+        var features = typeof(IFeature).Assembly.GetTypes().Where(t => t.Namespace == typeof(IFeature).Namespace).ToList();
         Assert.Contains(typeof(Websites), features);
         const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         foreach (var type in features)
@@ -58,11 +58,11 @@ public class FeatureTests
         Assert.Equal(refused.Select(_ => "Say my name first for that."), lines.Select(line => line.Text));
     }
 
-    private sealed record Pretend(IReadOnlyList<CommandKind> Kinds, IReadOnlyList<string> Tools) : ICommandHandler, IToolHandler
+    private sealed record Pretend(IReadOnlyList<CommandKind> Kinds, IReadOnlyList<string> Tools) : IFeature
     {
         public List<CommandKind> Done { get; } = [];
 
-        public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling) { Done.Add(command.Kind); return Task.FromResult(true); }
-        public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) => throw new NotSupportedException();
+        public IReadOnlyList<Ability> Abilities =>
+            [.. Kinds.Select(kind => new Ability(kind, (_, _, _) => Done.Add(kind))), .. Tools.Select(tool => new Ability(tool, (_, _) => throw new NotSupportedException()))];
     }
 }

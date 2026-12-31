@@ -22,12 +22,15 @@ public static class ActionTags
     // Longest first, so "close tab" isn't read as "close". Spaces inside a tag's name are optional.
     private static readonly Regex Tag = new(
         @"\[\[\s*(" +
-        string.Join('|', ToolRegistry.All.SelectMany(Spellings).OrderByDescending(t => t.Length)
-            .Select(t => string.Join(@"\s*", t.Split(' ').Select(Regex.Escape)))) +
+        AnyOf(ToolRegistry.All) +
         @")\s*(?::\s*([^\]\r\n]{0," + ToolRegistry.MaxTagLength + @"}?))?\s*\]\]",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static IEnumerable<string> Spellings(ToolDefinition tool) => [tool.Tag, .. tool.TagAliases ?? []];
+    private static IEnumerable<string> Spellings(ToolDefinition tool) => [tool.Tag, .. tool.TagAliases];
+
+    /// <summary>A pattern for their names.</summary>
+    internal static string AnyOf(IEnumerable<ToolDefinition> tools) =>
+        string.Join('|', tools.SelectMany(Spellings).OrderByDescending(t => t.Length).Select(t => string.Join(@"\s*", t.Split(' ').Select(Regex.Escape))));
 
     private static string Squeeze(string tag) => Regex.Replace(tag.ToLowerInvariant(), @"\s+", "");
 
@@ -61,7 +64,7 @@ public static class ActionTags
 public sealed class TagStream
 {
     // Only the tags that describe something to build may be long, so that nothing else holds words back.
-    private static readonly Regex Describes = new(@"^\[\[\s*(?:feature|make\s*website|work\s*on)\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Describes = new(@"^\[\[\s*(?:" + ActionTags.AnyOf(ToolRegistry.All.Where(t => t.Target?.Longest > ToolRegistry.MaxTargetLength)) + @")\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static int Longest(string held) => (Describes.IsMatch(held) ? ToolRegistry.MaxTagLength : ToolRegistry.MaxTargetLength) + 80;
     private readonly List<ActionTag> _actions = [];
     private string _held = "";

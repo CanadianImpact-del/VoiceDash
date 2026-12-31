@@ -9,7 +9,7 @@ namespace VoiceDash.App.Features;
 internal sealed record ComingUp(string What, string When);
 
 /// <summary>Timers and reminders: setting them, asking about them, and saying so when their time has come.</summary>
-internal sealed class Timers(Database database, IWindowsControls windows, TimeProvider clock, Questions questions, Speaking speaking) : ICommandHandler, IToolHandler
+internal sealed class Timers(Database database, IWindowsControls windows, TimeProvider clock, Questions questions, Speaking speaking) : IFeature
 {
     private const string TooMany = "That's more timers and reminders than I can keep. Cancel some first.";
 
@@ -18,28 +18,24 @@ internal sealed class Timers(Database database, IWindowsControls windows, TimePr
     private DateTimeOffset Now => clock.GetLocalNow();
     private TimeZoneInfo Zone => clock.LocalTimeZone;
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.Timer, CommandKind.Reminder];
-
-    public IReadOnlyList<string> Tools { get; } = ["timer", "reminder"];
+    public IReadOnlyList<Ability> Abilities =>
+    [
+        new("timer", (c, _, _) => Do(c), (a, _) => Understand("set a timer for ", a.Target)),
+        new("reminder", (c, _, _) => Do(c), (a, _) => Understand("remind me ", a.Target)),
+    ];
 
     public IReadOnlyList<Alarm> Pending => _alarms.All;
 
     public Task LoadAsync() => _alarms.LoadAsync();
 
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
+    /// <summary>A model puts it in words, which are then understood like the owner's.</summary>
+    private ToolOutcome Understand(string start, string target)
     {
-        Do(command);
-        return Task.FromResult(true);
-    }
-
-    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling)
-    {
-        var (tool, target) = (request.Action.Action, request.Action.Target);
-        var words = tool == "timer" ? "set a timer for " + target : "remind me " + target;
+        var words = start + target;
         if (EverydayCommands.Parse(TextNormalizer.Normalize(words), words) is not { Text: not null, Target: "start" or "add" } command)
-            return Task.FromResult(new ToolOutcome($"I couldn't tell the time in “{target}”.", IsError: true));
+            return new ToolOutcome($"I couldn't tell the time in “{target}”.", IsError: true);
         Do(command);
-        return Task.FromResult(new ToolOutcome("VoiceDash did that and is telling the user.", Spoken: ""));
+        return new ToolOutcome("VoiceDash did that and is telling the user.", Spoken: "");
     }
 
     private void Do(VoiceCommand command) { if (command.Kind == CommandKind.Timer) Timer(command); else Reminder(command); }

@@ -5,25 +5,18 @@ namespace VoiceDash.App.Features;
 
 /// <summary>"Do you support X?", having Claude Code build it, and updating to another version.</summary>
 internal sealed class Builds(IFeatureHost host, StopSwitch stop, Speaking speaking, Questions questions, History history, IFeatures features, IUpdates updates)
-    : ICommandHandler, IToolHandler
+    : IFeature
 {
     /// <summary>Was this copy installed, so it updates from the published releases instead of from source?</summary>
     public bool CanInstall => updates.IsInstalled;
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.FeatureCheck, CommandKind.FeatureRequest, CommandKind.UpdateSelf];
-
-    public IReadOnlyList<string> Tools { get; } = ["offer_feature"];
-
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
-    {
-        if (command.Kind == CommandKind.UpdateSelf) return UpdateAsync(ruling, command.Target == "previous");
-        if (command.Kind == CommandKind.FeatureCheck) stop.Unwaited(CheckAsync(ruling, command.Target!, command.Text, phrase.Text)); // what comes after it needn't wait
-        else Offer(ruling, command.Target!, phrase.Text, alreadyAsked: false);
-        return Task.FromResult(true);
-    }
-
-    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling) =>
-        Task.FromResult(Offer(ruling, request.Action.Target, request.Question ?? request.Action.Target, alreadyAsked: request.ModelSpeaks).ForModel(spoken: "")); // it asks out loud itself
+    public IReadOnlyList<Ability> Abilities =>
+    [
+        new("offer_feature", (c, phrase, r) => Offer(r, c.Target!, phrase.Text, alreadyAsked: false),
+            (a, r) => Offer(r, a.Target, a.Question ?? a.Target, alreadyAsked: a.ModelSpeaks).ForModel(spoken: "")), // it asks out loud itself
+        new(CommandKind.FeatureCheck, (c, phrase, r) => stop.Unwaited(CheckAsync(r, c.Target!, c.Text, phrase.Text))), // what comes after it needn't wait
+        new(CommandKind.UpdateSelf, (c, _, r) => UpdateAsync(r, c.Target == "previous")),
+    ];
 
     /// <summary>"Do you support X?": yes if VoiceDash understands it; otherwise Claude checks the wider list, then offers to build it.</summary>
     private async Task CheckAsync(Ruling ruling, string feature, string? howToSay, string spoken)

@@ -4,45 +4,26 @@ using VoiceDash.Core;
 namespace VoiceDash.App.Features;
 
 /// <summary>What the PC itself has buttons for: sound, brightness, players, the battery and the lock.</summary>
-internal sealed class PcControls(IWindowsControls pc, IDesktop desktop, WindowWork windows, StopSwitch stop, Speaking speaking) : ICommandHandler, IToolHandler
+internal sealed class PcControls(IWindowsControls pc, IDesktop desktop, WindowWork windows, StopSwitch stop, Speaking speaking) : IFeature
 {
-    public IReadOnlyList<CommandKind> Kinds { get; } =
-        [CommandKind.Volume, CommandKind.Brightness, CommandKind.Media, CommandKind.Spotify, CommandKind.Battery, CommandKind.LockPc];
+    public IReadOnlyList<Ability> Abilities =>
+    [
+        Level("volume", ChangeVolume),
+        Level("brightness", ChangeBrightness),
+        new("media", (c, _, r) => Play(r.Permit, c.Target!), (a, r) => Telling(() => Play(r.Permit, a.Target))),
+        new("spotify", (c, phrase, r) => SpotifyOrPlayerAsync(r.Permit, c, phrase.Text), (a, r) => StartSpotify(r.Permit, a.Target)),
+        new("battery", (_, _, _) => speaking.Reply(Battery()), (_, _) => Telling(() => speaking.Reply(Battery()))),
+        new("lock_pc", (_, _, r) => Lock(r.Permit), (_, r) => Telling(() => Lock(r.Permit))),
+    ];
 
-    public IReadOnlyList<string> Tools { get; } = ["volume", "brightness", "media", "spotify", "battery", "lock_pc"];
+    private Ability Level(string tool, Func<Permit, string, string?, (bool Ok, string Message)> change) => new(tool,
+        (c, _, r) => speaking.Reply(change(r.Permit, c.Target!, c.Text).Message),
+        (a, r) => change(r.Permit, int.TryParse(a.Target, out _) ? "set" : a.Target, a.Target).ForModel());
 
-    public Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
+    private static ToolOutcome Telling(Action act)
     {
-        var permit = ruling.Permit;
-        switch (command.Kind)
-        {
-            case CommandKind.Volume: speaking.Reply(ChangeVolume(permit, command.Target!, command.Text).Message); break;
-            case CommandKind.Brightness: speaking.Reply(ChangeBrightness(permit, command.Target!, command.Text).Message); break;
-            case CommandKind.Media: stop.Unwaited(stop.TellAsync(PlayerAsync(permit, command.Target!))); break;
-            case CommandKind.Spotify: return SpotifyOrPlayerAsync(permit, command, phrase.Text);
-            case CommandKind.Battery: speaking.Reply(Battery()); break;
-            case CommandKind.LockPc: Lock(permit); break;
-            default: throw new NotSupportedException($"{command.Kind}");
-        }
-        return Task.FromResult(true);
-    }
-
-    public Task<ToolOutcome> RunAsync(ToolRequest request, Ruling ruling)
-    {
-        var ((tool, target, _), permit) = (request.Action, ruling.Permit);
-        var action = int.TryParse(target, out var _) ? "set" : target;
-        return Task.FromResult(tool switch
-        {
-            "volume" => ChangeVolume(permit, action, target).ForModel(),
-            "brightness" => ChangeBrightness(permit, action, target).ForModel(),
-            "media" => Telling(() => stop.Unwaited(stop.TellAsync(PlayerAsync(permit, target)))),
-            "spotify" => StartSpotify(permit, target),
-            "battery" => Telling(() => speaking.Reply(Battery())),
-            "lock_pc" => Telling(() => Lock(permit)),
-            _ => throw new NotSupportedException(tool),
-        });
-
-        static ToolOutcome Telling(Action act) { act(); return new ToolOutcome("VoiceDash did that and is telling the user.", Spoken: ""); }
+        act();
+        return new ToolOutcome("VoiceDash did that and is telling the user.", Spoken: "");
     }
 
     private (bool Ok, string Message) ChangeVolume(Permit permit, string action, string? percent)
@@ -82,7 +63,9 @@ internal sealed class PcControls(IWindowsControls pc, IDesktop desktop, WindowWo
 
     // ---------- players ----------
 
-    /// <summary>Whatever is playing, in any app.</summary>
+    /// <summary>Whatever is playing, in any app. Nobody waits for it: it says itself how it went.</summary>
+    private void Play(Permit permit, string action) => stop.Unwaited(stop.TellAsync(PlayerAsync(permit, action)));
+
     private async Task<string> PlayerAsync(Permit permit, string action)
     {
         try

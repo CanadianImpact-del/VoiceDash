@@ -6,12 +6,12 @@ namespace VoiceDash.App.Features;
 
 /// <summary>Gives an answer again when nothing about it can have changed, and answers what the owner asks about the history.</summary>
 internal sealed class EarlierAnswers(KeptAnswers kept, IFeatureHost host, WhoAsks who, Understanding understanding, UnheardByClaude unheard, LastRequest lastRequest, StopSwitch stop,
-    Questions questions, Speaking speaking) : ICommandHandler
+    Questions questions, Speaking speaking) : IFeature
 {
     /// <summary>The last question for a model. For "ask again".</summary>
     public (string Question, bool ForClaude)? LastAsked { get; set; }
 
-    public IReadOnlyList<CommandKind> Kinds { get; } = [CommandKind.Earlier];
+    public IReadOnlyList<Ability> Abilities => [new(CommandKind.Earlier, RunAsync)];
 
     /// <summary>Gives or offers an earlier answer. True when no model is needed now.</summary>
     /// <param name="askClaude">What happens when it's offered and the owner wants a new one, without the local model.</param>
@@ -55,7 +55,7 @@ internal sealed class EarlierAnswers(KeptAnswers kept, IFeatureHost host, WhoAsk
         };
     }
 
-    public async Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
+    private async Task<bool> RunAsync(VoiceCommand command, Phrase phrase, Ruling ruling)
     {
         switch (command.Target)
         {
