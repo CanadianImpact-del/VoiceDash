@@ -53,6 +53,15 @@ The tests use a made-up browser. In Edge and in Chrome or Firefox, with a few ta
 - [ ] In the Restricted profile, with `wikipedia.org` approved: "go to Wikipedia in this tab" opens a new tab, because it may not
       type an address. Any other site is refused.
 
+### Searching on the dashboard
+
+The tests use made-up results and no internet:
+
+- [ ] "Search for pancake recipes": numbered cards come up and no browser opens. "Open the second one in the browser" opens that one.
+- [ ] "Show me pictures of cars", "show the second one", "next picture", "back to the pictures", "close the pictures". It looks right in a small
+      window and in full screen.
+- [ ] Without internet: it says that it couldn't reach the service, and the search opens in the browser.
+
 ### Claude, for real
 
 The tests use a stand-in for Claude. A few minutes with the real one show what they can't:

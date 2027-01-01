@@ -67,7 +67,16 @@ public class DashboardTests
                 await Task.Delay(100);
                 Shoot(window, $"{name}-{width}");
             }
-            window.CommandTab.IsChecked = true;
+            rig.Search = (_, pictures) => Task.FromResult(pictures ? CardsTests.Pictures(6) : CardsTests.Pages(6));
+            foreach (var (said, name) in new[] { ("search for pictures of cars", "pictures"), ("show the first one", "picture"), ("search for cars", "results") })
+            {
+                await rig.Say("Dwayne, " + said); // whichever view was open
+                await rig.Until(() => rig.Center.Cards.Items.All(c => !c.Waiting), "the pictures");
+                await Task.Delay(100);
+                Assert.Equal((true, name == "picture"), (window.CommandTab.IsChecked, rig.Center.Cards.Open is not null));
+                Shoot(window, $"{name}-{width}");
+            }
+            rig.Center.Cards.Close();
             rig.Center.EmergencyStop();
             rig.Center.Dashboard.ShowPanel("skills", false);
             rig.Center.Dashboard.ShowPanel("memory", false);
@@ -85,7 +94,7 @@ public class DashboardTests
         }
         finally { options.Close(); }
         Assert.Equal([], wrong.Found);
-    }, rig => { rig.Settings.FullScreen = false; rig.Settings.SaveConversations = true; });
+    }, rig => { rig.Settings.FullScreen = false; rig.Settings.SaveConversations = true; }, pages: CardsTests.Offline);
 
     /// <summary>The buttons of a question must be in sight without scrolling, also when it comes in while the window is open.</summary>
     [Fact]

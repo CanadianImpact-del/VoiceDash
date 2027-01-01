@@ -222,6 +222,7 @@ public class PageFetcherTests
         using var pages = Fetcher(server);
         Assert.Contains("bank.test", (await Assert.ThrowsAsync<PageRefusedException>(() => pages.ReadAsync(new Uri("http://a.test/"), ["bank.test"], default))).Message);
         await Assert.ThrowsAsync<PageRefusedException>(() => pages.ReadAsync(new Uri("http://loop.test/"), [], default));
+        await Assert.ThrowsAsync<PageRefusedException>(() => pages.PictureAsync(Ruling.On(new(PolicyAction.SearchWeb, Asking.By(CommandSource.Voice))).Permit, new("http://a.test/car.jpg"), Asking.Developer, default)); // not encrypted
         using var odd = Fetcher(new Server(_ => To("file:///C:/Windows/win.ini")));
         await Assert.ThrowsAsync<PageRefusedException>(() => odd.ReadAsync(new Uri("http://a.test/"), [], default));
     }

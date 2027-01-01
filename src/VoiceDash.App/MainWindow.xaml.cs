@@ -47,6 +47,8 @@ public partial class MainWindow : Window
             if (e.PropertyName == nameof(Listening.Muted)) UpdateMuteIcon(); // the tray menu and the hotkey change it too
         };
 
+        center.Cards.Wanted += () => CommandTab.IsChecked = true;
+
         SystemPanel.DataContext = _stats;
         VersionText.Text = "v" + AppVersion.Current.Split('+')[0];
         _clock.Tick += (_, _) => Tick();
@@ -174,14 +176,14 @@ public partial class MainWindow : Window
         var w = _settings.WakeWord.Length == 0 ? "" : char.ToUpperInvariant(_settings.WakeWord[0]) + _settings.WakeWord[1..];
         var start = _center.Dashboard.WakeWordOn ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
         TryHint.Text = $"{start}“open Spotify”   “close Notepad”   “what's the date”   “what's the weather in Toronto”   " +
-                       "“search for pancake recipes”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
+                       "“search for pancake recipes”   “show me pictures of cars”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
                        "“next tab”   “go to the YouTube tab”   “how many tabs are open”   “how many tokens have I used”   “scroll down”   “summarize this page”   “find pirates on this page”   “click Sign in”   “click the first video”   “search Wikipedia for pirates”   “in the search bar type black holes”   “type hello and press enter”   “do you support setting timers?”   “add a feature to set timers”   “approve”   “show me the changes”   “update yourself”   " +
                        "“on this tab, go to Wikipedia”   “bring Edge to the front”   “make it fullscreen”   “open my downloads”   “play my latest playlist”   “pause the music”   “next song”   " +
                        "“hey Claude, …” for anything else";
         HotkeyHint.Visibility = _center.Dashboard.HotkeyAvailable ? Visibility.Visible : Visibility.Collapsed;
         TalkText.Text = $"Talk to {(w.Length > 0 ? w : "VoiceDash")}";
         WakeSwitch.Content = $"Hands-free (“{w}”)";
-        ExampleList.ItemsSource = new[] { $"{w}, open Spotify", $"{w}, what's the weather tomorrow", $"{w}, search YouTube for cats",
+        ExampleList.ItemsSource = new[] { $"{w}, open Spotify", $"{w}, what's the weather tomorrow", $"{w}, show me pictures of cars",
             $"{w}, scroll down", "Hey Claude, …" };
         RefreshReadouts();
         ClaudeBadgeText.Text = _center.Dashboard.ClaudeReady ? "Claude connected" : _settings.ClaudeEnabled ? "Claude not set up" : "Claude off";

@@ -60,6 +60,7 @@ internal sealed class CommandCenter : IDisposable
     public SkillList Skills { get; }
     public SkillStarter Starter { get; }
     public MorningBrief Brief { get; }
+    public Cards Cards { get; }
 
     private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
 
@@ -100,7 +101,10 @@ internal sealed class CommandCenter : IDisposable
         var pages = new PageQuestions(_claude, _models, desktop, _pages, windows, lastRequest, _who, _stop, Speaking);
         var answering = new Answering(_claude, question => pages.AskAsync(question), _models, _understanding, lastRequest, _stop, Speaking);
 
-        var web = new Web(desktop, _pages, _services.Copied, windows, lastRequest, Speaking);
+        var web = new Web(desktop, _pages, windows, lastRequest);
+        Cards = new Cards(_pages, Opener, _who, _stop);
+        Cards.Wanted += () => ShowRequested?.Invoke();
+        var searching = new Searching(settings, _services.Online, Cards, web.Search, _services.Copied, windows, lastRequest, Speaking);
         var apps = new Apps(answering, Apps, programs, desktop, (permit, site) => web.Open(permit, site, null), windows, lastRequest, _questions, Speaking);
         var pc = new PcControls(_services.Windows, desktop, windows, _stop, Speaking);
         var typing = new Typing(desktop, windows, _questions, Speaking);
@@ -131,7 +135,7 @@ internal sealed class CommandCenter : IDisposable
 
         _abilities = new Abilities(_who.InPhrase, _history, Speaking,
         [
-            answering, pages, _earlier, web, apps, pc, typing, _websites, _jobs, _builds, Timers, _planner, show, new SkillCommands(Skills, Starter, maker, Speaking),
+            answering, pages, _earlier, web, searching, apps, pc, typing, _websites, _jobs, _builds, Timers, _planner, show, new SkillCommands(Skills, Starter, maker, Speaking),
             new Folders(desktop, Speaking), new CodeWindow(features, desktop, windows, lastRequest, _questions, Speaking),
             new QuickAnswers(settings, _services.Online, SearchAsync, _tokens, lastRequest, _stop, Speaking, _services.Clock),
             new MemoryNotes(Notebook, _tidy, answering, _understanding, desktop, _stop, Speaking, _services.Clock),
@@ -142,7 +146,7 @@ internal sealed class CommandCenter : IDisposable
             new LocalAnswers(_models, notes, Kept, unheard, lastRequest, _thinking, Speaking, (action, words, pressed) => _abilities.RunAsync(action, CommandSource.LocalModel, _who.FollowUp, words, pressed)),
             new ClaudeAnswers(unheard, lastRequest),
         ];
-        _phrases = new Phrases(_understanding, _questions, Skills, Starter, _briefReader, _websites.Stop, apps.Close,
+        _phrases = new Phrases(_understanding, _questions, Skills, Starter, _briefReader, _websites.Stop, apps.Close, searching.Means,
             new Steps(_abilities, desktop, _history, lastRequest, _who, _stop, Speaking), lastRequest, _history, Speaking);
 
         if (settings.LoadNotice is { } notice) Speaking.Show(notice);
@@ -306,6 +310,7 @@ internal sealed class CommandCenter : IDisposable
         Brief.Forget();
         _briefReader.DontOffer();
         Log.Clear();
+        Cards.Close();
         Listening.Forget();
         bool history = _database.Locked ? await _database.StartFreshAsync() && Privacy.DeleteSetAside() : await _history.ClearAsync();
         return files && history;

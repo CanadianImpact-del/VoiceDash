@@ -93,9 +93,11 @@ public interface IOnline
     Task<string> NewsAsync(Permit permit, CancellationToken ct);
     /// <summary>A calendar as it comes.</summary>
     Task<string> CalendarAsync(Permit permit, Uri link, CancellationToken ct);
+    /// <summary>What a search service finds for these words, as it comes: see <see cref="WebSearch"/>.</summary>
+    Task<string> SearchAsync(Permit permit, string words, bool pictures, CancellationToken ct);
 }
 
-/// <summary>News and calendars come only encrypted, also when the address leads on to another, without cookies, and only so much.</summary>
+/// <summary>All of it comes only encrypted, also when the address leads on to another, without cookies, and only so much.</summary>
 public sealed class Online : IOnline
 {
     private const int Most = 10_000_000;
@@ -115,13 +117,26 @@ public sealed class Online : IOnline
         return GetAsync(permit, link, ct);
     }
 
-    private static async Task<string> GetAsync(Permit permit, Uri address, CancellationToken ct)
+    public Task<string> SearchAsync(Permit permit, string words, bool pictures, CancellationToken ct)
+    {
+        var service = pictures ? WebSearch.Pictures(words) : WebSearch.Pages;
+        Policies.Check(permit, PolicyAction.SearchWeb, site: service);
+        return GetAsync(permit, service, ct, pictures ? null : WebSearch.PagesRequest(words));
+    }
+
+    /// <param name="question">For a service that wants to be sent something.</param>
+    private static async Task<string> GetAsync(Permit permit, Uri address, CancellationToken ct, string? question = null)
     {
         for (int i = 0; i < 4; i++)
         {
             permit.StillWanted();
-            using var request = new HttpRequestMessage(HttpMethod.Get, address);
+            using var request = new HttpRequestMessage(question is null ? HttpMethod.Get : HttpMethod.Post, address);
             request.Headers.UserAgent.ParseAdd("VoiceDash/1.0");
+            if (question is not null)
+            {
+                request.Content = new StringContent(question, Encoding.UTF8, "application/json");
+                request.Headers.Accept.ParseAdd("application/json, text/event-stream");
+            }
             using var response = await Http.SendAsync(request, ct);
             if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } next)
             {

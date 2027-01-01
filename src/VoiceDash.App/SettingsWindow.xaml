@@ -173,6 +173,15 @@
 
                 <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                     <StackPanel>
+                        <TextBlock Text="Searching the web" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="ResultsHere" Content="Show results and pictures on the dashboard, not in the browser"/>
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Your search words go to You.com, or to Openverse for pictures, without your name or an account. Both are free and only take so many searches; then the search opens in your browser. “Google cats” and “search for cats in Chrome” always open there."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                    <StackPanel>
                         <TextBlock Text="Weather" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
                         <Label Content="Your city" Target="{Binding ElementName=CityBox}"/>
                         <TextBox x:Name="CityBox" Width="300" HorizontalAlignment="Left"/>

@@ -28,8 +28,11 @@ internal sealed class Opener(WhoAsks who, IDesktop desktop, Speaking speaking)
     public void Link(string link)
     {
         if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri is { Scheme: "https", Host: "github.com" } || NewsFeed.IsArticle(uri)))
-            Open(new(PolicyAction.OpenWebsite, who.AtTheScreen), permit => desktop.Open(permit, uri, null));
+            Page(uri);
     }
+
+    /// <summary>The page that a card on the dashboard is about.</summary>
+    public void Page(Uri address) => Open(new(PolicyAction.OpenWebsite, who.AtTheScreen), permit => desktop.Open(permit, address, null));
 
     public void SoundSettings() => WindowsSettings("sound");
     public void MicrophoneSettings() => WindowsSettings("privacy-microphone");

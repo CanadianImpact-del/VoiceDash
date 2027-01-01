@@ -70,6 +70,8 @@ public enum PolicyAction
     PlanWebsite,
     /// <summary>Copying a file the owner named into a new folder and starting Claude Code there.</summary>
     StartWork,
+    /// <summary>Sending search words to a search service, and getting what it found for the dashboard: pages, pictures and news.</summary>
+    SearchWeb,
 }
 
 /// <summary>What's known about a skill that is to run.</summary>
@@ -262,7 +264,7 @@ public static partial class ActionPolicy
         PolicyAction.Inform or PolicyAction.AskClaude or PolicyAction.ReadPage or PolicyAction.Launch or PolicyAction.OpenWebsite or PolicyAction.BrowserControl
             or PolicyAction.ClickPage or PolicyAction.WindowControl or PolicyAction.OpenFolder or PolicyAction.Media or PolicyAction.Timers or PolicyAction.System
             or PolicyAction.RunSkill or PolicyAction.ReadGit or PolicyAction.ReadGitHub or PolicyAction.ReadCalendar or PolicyAction.ReadWeather or PolicyAction.ReadNews
-            or PolicyAction.ReadHistory or PolicyAction.ReadMemory or PolicyAction.ChangeMemory or PolicyAction.MakeWebsite => PolicyResult.Allowed,
+            or PolicyAction.ReadHistory or PolicyAction.ReadMemory or PolicyAction.ChangeMemory or PolicyAction.MakeWebsite or PolicyAction.SearchWeb => PolicyResult.Allowed,
         _ => Block("I have no rule for that, so I won't do it."),
     };
 
@@ -366,6 +368,7 @@ public static partial class ActionPolicy
         CommandKind.AskClaude => PolicyAction.AskClaude,
         CommandKind.AskPage => PolicyAction.ReadPage,
         CommandKind.Weather => PolicyAction.ReadWeather,
+        CommandKind.Card => c.Target == "browser" ? PolicyAction.OpenWebsite : PolicyAction.SearchWeb,
         CommandKind.ListTabs => PolicyAction.BrowserControl,
         CommandKind.ClickPage => PolicyAction.ClickPage,
         CommandKind.TypeText => PolicyAction.TypeText,

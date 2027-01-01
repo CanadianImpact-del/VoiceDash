@@ -8,8 +8,9 @@ namespace VoiceDash.App;
 /// <summary>Takes what the owner said or typed. It may answer something that VoiceDash asked, or stop what's under way. Anything else is one or more commands, which are carried out.</summary>
 /// <param name="stopWebsite">False when none is being made.</param>
 /// <param name="closeApp">For a yes to the question whether to close one.</param>
+/// <param name="aboutCards">What the words mean for the cards on the dashboard. Null when there are none, or when it's about something else.</param>
 internal sealed class Phrases(Understanding understanding, Questions questions, SkillList skills, SkillStarter starter, BriefReader brief, Func<bool> stopWebsite, Action<Permit, AppEntry> closeApp,
-    Steps steps, LastRequest lastRequest, History history, Speaking speaking)
+    Func<string, VoiceCommand?> aboutCards, Steps steps, LastRequest lastRequest, History history, Speaking speaking)
 {
     /// <summary>Nobody has to be listened to for this one.</summary>
     public event Action? Typed;
@@ -35,6 +36,7 @@ internal sealed class Phrases(Understanding understanding, Questions questions, 
         var clock = Stopwatch.StartNew();
         var commands = understanding.Parser.ParseAll(text); // "open Edge and search for..." is several, run in order
         bool asked = questions.AwaitingYesNo || questions.AwaitingClick;
+        if (aboutCards(words) is { } card) commands = [card];
         if (!asked && skills.CommandIn(text) is { } trigger) commands = [trigger];
         var command = commands[0];
         bool no = command.Kind == CommandKind.Deny || FollowUp.IsDone(words);

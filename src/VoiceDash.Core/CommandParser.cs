@@ -88,26 +88,12 @@ public sealed class CommandParser
             "tell me today's date"];
     private static readonly HashSet<string> Here =
         ["here", "outside", "today", "now", "right now", "tomorrow", "this week", "my area", "my location", "where i am", "me"];
-    private static readonly HashSet<string> Deictic = ["this", "that", "it", "these", "those"];
-    private static readonly string[] SearchPrefixes =
-        ["search the web for ",
-            "search online for ",
-            "search duckduckgo for ",
-            "search google for ",
-            "search the internet for ",
-            "search for ",
-            "look up ",
-            "google ",
-            "search "];
-    private static readonly string[] SearchSuffixes =
-        [" online", " on the web", " on the internet", " on duckduckgo", " on google"];
     private static readonly Regex WeatherWords = new(
         @"\b(weather|temperature|forecast)\b" +
         @"|\b(?:will|is|does|gonna)\s+it\s+(?:be\s+going\s+to\s+|going\s+to\s+|gonna\s+)?(?:rain|snow|be\s+(?:cold|warm|hot|sunny|windy|nice))\b" +
         @"|\bhow\s+(?:cold|warm|hot)\s+(?:is\s+it|will\s+it\s+be|is\s+it\s+going\s+to\s+be)\b", RegexOptions.CultureInvariant);
     // Greedy start, so the last "in/for/at" wins: "weather for tomorrow in toronto" -> "toronto".
     private static readonly Regex WeatherPlace = new(@"^.*\b(?:in|for|at|near)\s+(.+)$", RegexOptions.CultureInvariant);
-    private static readonly Regex LookUp = new(@"^look (.+) up$", RegexOptions.CultureInvariant);
     private static readonly Regex NewTab = new(
         @"^(?:(?:open|start|make|create|give me)\s+)?(?:a\s+|another\s+)?new\s+(?:(?<b>\w+)\s+)?tab(?:\s+(?:in|on)\s+(?<b2>.+))?$", RegexOptions.CultureInvariant);
     private static readonly Regex CloseTab = new(@"^(?:close|shut)\s+(?:this|the|that|current|my)?\s*(?:current\s+)?tab$", RegexOptions.CultureInvariant);
@@ -479,11 +465,12 @@ public sealed class CommandParser
         // Questions about the page on screen: "summarize this page", "what's the price on this website?"
         if (AboutPage.IsMatch(text) && !NewTab.IsMatch(text))
             return new VoiceCommand(CommandKind.AskPage, Text: original.Trim().TrimEnd('.'));
+        if (SearchPhrases.ForPictures(core) is { } pictures) return pictures with { Browser = inBrowser };
         if (inBrowser is not null)
         {
             foreach (var site in new[] { InNewTab.Match(core), GoTo.Match(core), OpenDomain.Match(core) })
                 if (site.Success) return new VoiceCommand(CommandKind.OpenWebsite, site.Groups[1].Value, Browser: inBrowser);
-            if (TrySearch(core, out var q)) return new VoiceCommand(CommandKind.Search, q, Browser: inBrowser);
+            if (SearchPhrases.Parse(core) is { } there) return there with { Browser = inBrowser };
             // "open youtube in edge": an app doesn't open inside a browser, so it's a website.
             if (!NewTab.IsMatch(core) && TryVerb(core, LaunchVerbs, out var site2) && site2 is not null && Browsers.Find(site2) is null)
                 return new VoiceCommand(CommandKind.OpenWebsite, site2, Browser: inBrowser);
@@ -491,7 +478,7 @@ public sealed class CommandParser
         // Websites before search and weather: "take me to the weather network" is a site.
         foreach (var site in new[] { InNewTab.Match(text), GoTo.Match(text), OpenDomain.Match(text) })
             if (site.Success) return new VoiceCommand(CommandKind.OpenWebsite, site.Groups[1].Value);
-        if (TrySearch(text, out var query)) return new VoiceCommand(CommandKind.Search, query);
+        if (SearchPhrases.Parse(text) is { } search) return search;
         if (TryWeather(text, out var place)) return new VoiceCommand(CommandKind.Weather, place, Text: WeatherText.When(text));
 
         var tab = NewTab.Match(text);
@@ -676,6 +663,7 @@ public sealed class CommandParser
     {
         var result = new List<VoiceCommand>();
         string? browser = null; // the browser this sentence is about
+        bool tab = false;       // and a new tab in it
         for (int i = 0; i < commands.Count; i++)
         {
             var c = commands[i];
@@ -689,11 +677,12 @@ public sealed class CommandParser
                 continue; // playing opens Spotify anyway
             if (c.Kind == CommandKind.NewTab && next is { Kind: CommandKind.Search or CommandKind.OpenWebsite })
             {
-                browser = Browsers.Find(c.Target) ?? browser; // searches and websites get a new tab anyway
+                (browser, tab) = (Browsers.Find(c.Target) ?? browser, true); // searches and websites get a new tab anyway
                 continue;
             }
             if (IsWeb(c) && c.Browser is null && browser is not null)
                 c = c.Kind == CommandKind.NewTab ? c with { Target = c.Target ?? browser } : c with { Browser = browser };
+            if (tab && c is { Kind: CommandKind.Search, Browser: null }) c = c with { Detail = SearchPhrases.InBrowser };
             result.Add(c);
         }
         return result;
@@ -780,44 +769,6 @@ public sealed class CommandParser
             }
         } while (changed);
         return text;
-    }
-
-    /// <summary>"search for X", "look X up", "google X"... query is null for "search this" (use the clipboard).</summary>
-    private static bool TrySearch(string text, out string? query)
-    {
-        query = null;
-        if (text is "search" or "look it up" or "look this up" or "look that up" or "search it" or "search this" or "search that")
-            return true;
-
-        string? rest = null;
-        var lookUp = LookUp.Match(text);
-        if (lookUp.Success) rest = lookUp.Groups[1].Value;
-        else
-        {
-            foreach (var prefix in SearchPrefixes)
-            {
-                if (text.StartsWith(prefix, StringComparison.Ordinal)) { rest = text[prefix.Length..]; break; }
-            }
-        }
-        if (rest is null) return false;
-
-        bool trimmed;
-        do
-        {
-            trimmed = false;
-            foreach (var suffix in SearchSuffixes)
-            {
-                if (rest.EndsWith(suffix, StringComparison.Ordinal) && rest.Length > suffix.Length)
-                {
-                    rest = rest[..^suffix.Length];
-                    trimmed = true;
-                }
-            }
-        } while (trimmed);
-
-        rest = rest.Trim();
-        query = rest.Length == 0 || Deictic.Contains(rest) ? null : rest;
-        return true;
     }
 
     /// <summary>Anything about the weather. place is null for "here" (the user's home city).</summary>

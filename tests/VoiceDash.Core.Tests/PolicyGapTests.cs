@@ -172,7 +172,7 @@ public class PolicyGapTests
         [
             PolicyAction.Inform, PolicyAction.AskClaude, PolicyAction.ReadPage, PolicyAction.Launch, PolicyAction.OpenWebsite, PolicyAction.BrowserControl, PolicyAction.WindowControl,
             PolicyAction.OpenFolder, PolicyAction.Media, PolicyAction.Timers, PolicyAction.System, PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar,
-            PolicyAction.ReadWeather, PolicyAction.ReadNews, PolicyAction.ReadHistory, PolicyAction.ReadMemory, PolicyAction.ChangeMemory, PolicyAction.MakeWebsite,
+            PolicyAction.ReadWeather, PolicyAction.ReadNews, PolicyAction.ReadHistory, PolicyAction.ReadMemory, PolicyAction.ChangeMemory, PolicyAction.MakeWebsite, PolicyAction.SearchWeb,
         ];
         var results = Enum.GetValues<PolicyAction>().ToDictionary(a => a, a => ActionPolicy.Decide(new PolicyRequest(a, Asking.By(CommandSource.Voice))));
         Assert.Equal(free, results.Where(r => r.Value.Decision == PolicyDecision.Allow).Select(r => r.Key));
@@ -188,9 +188,9 @@ public class PolicyGapTests
         // Unsaved work, what Enter sends or runs, what Claude Code then does, and notes.
         PolicyAction.CloseApp or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.ChangeMemory => (true, false),
         PolicyAction.ClickPage => (true, true),
-        // To Claude, a website, GitHub, the calendar's provider, the weather service or CBC.
+        // To Claude, a website, a search service, GitHub, the calendar's provider, the weather service or CBC.
         PolicyAction.AskClaude or PolicyAction.ReadPage or PolicyAction.MakeSkill or PolicyAction.MakeWebsite or PolicyAction.PlanWebsite or PolicyAction.StartWork or PolicyAction.StartFeatureBuild
-            or PolicyAction.OpenWebsite or PolicyAction.UpdateSelf or PolicyAction.ReadGitHub or PolicyAction.ReadCalendar or PolicyAction.ReadWeather or PolicyAction.ReadNews => (false, true),
+            or PolicyAction.OpenWebsite or PolicyAction.SearchWeb or PolicyAction.UpdateSelf or PolicyAction.ReadGitHub or PolicyAction.ReadCalendar or PolicyAction.ReadWeather or PolicyAction.ReadNews => (false, true),
         // What a skill does is asked for one by one.
         PolicyAction.Inform or PolicyAction.Launch or PolicyAction.BrowserControl or PolicyAction.WindowControl or PolicyAction.OpenFolder or PolicyAction.Media or PolicyAction.TypeText or PolicyAction.PressKey
             or PolicyAction.CodeReview or PolicyAction.Timers or PolicyAction.System or PolicyAction.RunSkill or PolicyAction.ReadGit or PolicyAction.ReadHistory or PolicyAction.ReadMemory => (false, false),

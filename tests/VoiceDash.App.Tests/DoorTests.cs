@@ -70,7 +70,7 @@ public class DoorTests
         (typeof(IPrograms), new RealPrograms(), new FakePrograms()), (typeof(IFeatures), new RealFeatures(), new FakeFeatures()),
         (typeof(IWindowsControls), new WindowsControls(), new FakeWindows()), (typeof(IUpdates), new PublishedReleases(), new FakeUpdates()),
         (typeof(IClaude), new ClaudeAssistant(), new FakeClaude()), (typeof(IClaude), new ClaudeCodeAssistant(), new FakeClaude()), (typeof(ICommandRunner), new CommandRunner(), new FakeCommands()),
-        (typeof(IOnline), new Online(), new FakeOnline((_, _) => Task.FromResult<string?>(null), () => Task.FromResult(""), _ => Task.FromResult(""))),
+        (typeof(IOnline), new Online(), new FakeOnline((_, _) => Task.FromResult<string?>(null), () => Task.FromResult(""), _ => Task.FromResult(""), (_, _) => Task.FromResult(""))),
         // These are the same in a test.
         (typeof(PageFetcher), new PageFetcher(), new PageFetcher()), (typeof(MemoryFolder), new MemoryFolder("x"), new MemoryFolder("x")), (typeof(Website), new Website("x", "x"), new Website("x", "x")),
     ];

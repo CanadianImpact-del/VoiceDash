@@ -49,11 +49,11 @@ claude search cake (Edge)
 claude search cake
     on screen: You: hey claude, do it
     asks Claude: do it
-    does: open https://duckduckgo.com/?q=cake
-    tells Claude: Searching for cake.
+    comes to the front
+    tells Claude: 2 results are on the user's dashboard. You can't see them.
     aloud: Sure.
     on screen: Claude: Sure.
-    Last request: Claude. Left this PC: your question, to Claude; what you asked for, to a website in your browser.
+    Last request: Claude. Left this PC: your question, to Claude; what you searched for, to You.com.
     history: Typed command; Claude search Allow ok; Claude: answered (LocalOff)
 claude open_website youtube
     on screen: You: hey claude, do it
@@ -494,26 +494,23 @@ waits 1
 claude search cake
     on screen: You: hey claude, do it
     asks Claude: do it
-    does: open https://duckduckgo.com/?q=cake
-    tells Claude: Searching for cake.
+    comes to the front
+    tells Claude: 2 results are on the user's dashboard. You can't see them.
     aloud: Sure.
     on screen: Claude: Sure.
-    Last request: Claude. Left this PC: your question, to Claude; what you asked for, to a website in your browser.
+    Last request: Claude. Left this PC: your question, to Claude; what you searched for, to You.com.
     history: Typed command; Claude search Allow ok; Claude: answered (LocalOff)
 claude find_in_page ferry
     on screen: You: hey claude, do it
     asks Claude: do it
-    now: Thinking, microphone on: Asking Claude… (The reply will be spoken as it arrives)
-    history: Typed command
-waits 2
-waits 1
     does: find ferry
     tells Claude: Done.
     aloud: Sure.
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
-    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
-    history: Claude find_in_page Allow ok; Claude: answered (LocalOff)
+    history: Typed command; Claude find_in_page Allow ok; Claude: answered (LocalOff)
+waits 2
+waits 1
 
 # Claude isn't there
 given claude is there = false
@@ -833,9 +830,9 @@ types search this site for tomatoes
     history: Typed command; parser: SiteSearch
 types search nowhere for tomatoes
     on screen: You: search nowhere for tomatoes
-    does: open https://duckduckgo.com/?q=nowhere for tomatoes
-    answers: Searching for nowhere for tomatoes.
-    Last request: a command, without a model. Left this PC: what you asked for, to a website in your browser.
+    comes to the front
+    answers: Here are 2 results for nowhere for tomatoes. The first is Page 1, from example.com.
+    Last request: a command, without a model. Left this PC: what you searched for, to You.com.
     history: Typed command; parser: Search
 
 # Claude breaks down
@@ -1131,15 +1128,18 @@ claude launch_app notepad
 # Claude, and the browser says no
 given page = https://en.wikipedia.org/wiki/Main_Page | Wikipedia
 given the browser says no = I couldn't switch to Edge. Click on it and try again.
+given the search finds = nothing, it's offline
 claude search cake
     on screen: You: hey claude, do it
     asks Claude: do it
+    comes to the front
     does: open https://duckduckgo.com/?q=cake
     tells Claude that it failed: I couldn't switch to Edge. Click on it and try again.
     aloud: Sure.
     on screen: Claude: Sure.
-    Last request: Claude. Left this PC: your question, to Claude.
+    Last request: Claude. Left this PC: your question, to Claude; what you searched for, to You.com.
     history: Typed command; Claude search Allow failed; Claude: answered (LocalOff)
+    in the error log: Searching the web: System.Net.Http.HttpRequestException: nothing, it's offline
 claude open_website my bank
     on screen: You: hey claude, do it
     asks Claude: do it
@@ -1195,14 +1195,17 @@ claude maximize
     Last request: Claude. Left this PC: your question, to Claude.
     history: Typed command; Claude maximize Allow failed; Claude: answered (LocalOff)
 given the browser refuses = I don't type there.
+given the search finds = nothing, it's offline
 claude search cake
     on screen: You: hey claude, do it
     asks Claude: do it
+    comes to the front
     tells Claude that it failed: I don't type there.
     aloud: Sure.
     on screen: Claude: Sure.
-    Last request: Claude. Left this PC: your question, to Claude.
+    Last request: Claude. Left this PC: your question, to Claude; what you searched for, to You.com.
     history: Typed command; Claude search Allow failed; Claude: answered (LocalOff)
+    in the error log: Searching the web: System.Net.Http.HttpRequestException: nothing, it's offline
 claude find_in_page ferry
     on screen: You: hey claude, do it
     asks Claude: do it
@@ -1226,9 +1229,9 @@ given the local model = {"kind":"tool","name":"search","args":{"target":"cake"}}
 types I'm hungry for something sweet
     on screen: You: I'm hungry for something sweet
     asks the local model: I'm hungry for something sweet
-    does: open https://duckduckgo.com/?q=cake
-    answers: Searching for cake.
-    Last request: the local model. Left this PC: what you asked for, to a website in your browser.
+    comes to the front
+    answers: Here are 2 results for cake. The first is Page 1, from example.com.
+    Last request: the local model. Left this PC: what you searched for, to You.com.
     history: Typed command; LocalModel search Allow ok; local: search
 given the local model = {"kind":"tool","name":"launch_app","args":{"target":"visual"}}
 types I want to write a program

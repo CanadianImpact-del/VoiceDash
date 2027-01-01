@@ -32,7 +32,8 @@ yourself" then installs the newest one, and "go back to the previous version" un
 Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt + Space. Typing the same things works too.
 
 - **Apps:** "open Spotify", "close Notepad", "bring Edge to the front", "make it fullscreen", "open my downloads"
-- **Browser:** "go to YouTube", "search for pancake recipes", "new tab", "next tab", "scroll down", "find pirates on this page"
+- **Searching:** "search for pancake recipes", "show me pictures of cars". What's found comes up on numbered cards on the dashboard, without a browser and without Claude: "show the second one", "next picture", "open it in the browser", "close the results". Pages are found by You.com. Pictures are found with [Openverse](https://openverse.org), which has those whose makers let others use them; VoiceDash is made using Openverse but is not endorsed or certified by it. "Google cats" and "search for cats in Edge" open the browser, and so does any search when the service has no answer
+- **Browser:** "go to YouTube", "new tab", "next tab", "scroll down", "find pirates on this page"
 - **Clicking on web pages:** "click Sign in", "press the Subscribe button", "click the first video", "open the third link"
 - **Typing:** "type hello", "press tab", "press enter"
 - **Music and video:** "play my latest playlist", "pause the video", "next"
@@ -52,7 +53,7 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
   built from source.
 
 The dashboard also shows today's brief, timers and reminders, skills and memory in four small panels. Hide any of them with ✕;
-"Panels" brings them back.
+"Panels" brings them back. They make room while there's something a search found.
 
 For a more natural voice, open Settings and compare them: they all run on your PC, and the names are hidden until you choose.
 
@@ -66,7 +67,7 @@ Doing things (opening, typing, closing...) always needs the word.
 - VoiceDash doesn't type into terminals, password boxes or programs running as administrator.
 - A question about a web page can't make VoiceDash do anything, whatever the page says.
 - Things that look like passwords, keys and card numbers are taken out before anything goes to Claude.
-- Every download is checked against a known hash.
+- Every program, voice and model it downloads is checked against a known hash.
 - The **Restricted** profile allows approved apps and sites only. Organizations can enforce it: [docs/policy.md](docs/policy.md).
 
 [docs/threat-model.md](docs/threat-model.md) says what this doesn't protect against. To report a security problem, see

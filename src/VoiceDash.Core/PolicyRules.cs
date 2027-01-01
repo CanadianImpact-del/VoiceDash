@@ -58,7 +58,7 @@ public sealed class PolicyRules
         { PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar, PolicyAction.ReadWeather, PolicyAction.ReadNews, PolicyAction.ReadHistory, PolicyAction.ReadMemory };
 
     /// <summary>What the Restricted profile only has when the organization lists it.</summary>
-    private static readonly HashSet<PolicyAction> OnlyWhenListed = [.. Sources, PolicyAction.ChangeMemory];
+    private static readonly HashSet<PolicyAction> OnlyWhenListed = [.. Sources, PolicyAction.ChangeMemory, PolicyAction.SearchWeb];
 
     public PolicyProfile Profile { get; private init; }
     public bool Claude { get; private init; }

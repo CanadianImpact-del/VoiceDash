@@ -43,6 +43,8 @@ public sealed class AppSettings
     public bool StartMinimized { get; set; } = true;
     /// <summary>Open covering the whole screen, taskbar included. F11 or Esc switches back.</summary>
     public bool FullScreen { get; set; } = true;
+    /// <summary>Show what a search finds on the dashboard, instead of opening the browser. The words go to You.com then, or to Openverse for pictures.</summary>
+    public bool ResultsHere { get; set; } = true;
     /// <summary>Where "what's the weather" means. Empty until the user sets it.</summary>
     public string HomeCity { get; set; } = "";
 

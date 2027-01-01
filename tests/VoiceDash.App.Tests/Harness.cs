@@ -441,6 +441,7 @@ internal sealed class Rig : IDisposable
     public Notes<string> LookedUp { get; } = [];
     public Func<Uri, Task<string>> Calendar = _ => throw new HttpRequestException("offline");
     public Func<Task<string>> News = () => Task.FromResult("<rss><channel></channel></rss>");
+    public Func<string, bool, Task<string>> Search = (_, _) => throw new HttpRequestException("offline"); // the words, and whether it's for pictures
     public FakeCommands Commands { get; } = new();
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20), SendDelay = TimeSpan.FromMilliseconds(20);
     public Func<string> Copied = () => "";
@@ -510,7 +511,7 @@ internal sealed class Rig : IDisposable
         Copied = () => Copied(),
         SendDelay = SendDelay,
         AfterSpeaking = AfterSpeaking,
-        Online = new FakeOnline((city, when) => { LookedUp.Add($"the weather in {city}{(when is null ? "" : ", " + when)}"); return Weather(city); }, () => News(), link => Calendar(link)),
+        Online = new FakeOnline((city, when) => { LookedUp.Add($"the weather in {city}{(when is null ? "" : ", " + when)}"); return Weather(city); }, () => News(), link => Calendar(link), (words, pictures) => Search(words, pictures)),
         Commands = Commands,
         Hello = async (_, what) => { HelloAsked++; HelloComes(what); if (HelloOpen is { } open) await open.Task; return HelloProblem; },
     });
@@ -713,9 +714,10 @@ public sealed class FakeCommands : ICommandRunner
 }
 
 /// <summary>The weather, the news and calendars, as a test wants them.</summary>
-internal sealed class FakeOnline(Func<string, string?, Task<string?>> weather, Func<Task<string>> news, Func<Uri, Task<string>> calendar) : IOnline
+internal sealed class FakeOnline(Func<string, string?, Task<string?>> weather, Func<Task<string>> news, Func<Uri, Task<string>> calendar, Func<string, bool, Task<string>> search) : IOnline
 {
     public Task<string?> WeatherAsync(Permit permit, string city, string? when, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadWeather); return weather(city, when); }
     public Task<string> NewsAsync(Permit permit, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadNews); return news(); }
     public Task<string> CalendarAsync(Permit permit, Uri link, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadCalendar); return calendar(link); }
+    public Task<string> SearchAsync(Permit permit, string words, bool pictures, CancellationToken ct) { Policies.Check(permit, PolicyAction.SearchWeb); return search(words, pictures); }
 }

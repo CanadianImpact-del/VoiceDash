@@ -19,7 +19,7 @@ public sealed record FetchedPage(Uri Address, string Title, string Text);
 /// </summary>
 public sealed class PageFetcher : IDisposable
 {
-    private const int MaxBytes = 4_000_000, MaxRedirects = 10;
+    private const int MaxBytes = 4_000_000, MaxPictureBytes = 3_000_000, MaxRedirects = 10;
     private static readonly HttpRequestOptionsKey<CancellationToken> Until = new("until");
     private readonly HttpClient _http;
 
@@ -86,7 +86,8 @@ public sealed class PageFetcher : IDisposable
         permit.Check(PolicyAction.ReadPage, now, site: address);
         return Task.Run(async () =>
         {
-            var (final, body, type) = await DownloadAsync(permit, address, now, now.BlockedSites, ct);
+            var (final, bytes, sent) = await DownloadAsync(permit, address, now, now.BlockedSites, ct);
+            var (body, type) = (Words(bytes, sent), sent?.MediaType ?? "text/html");
             var (title, text) = type.Contains("html", StringComparison.OrdinalIgnoreCase) || type.Contains("xml", StringComparison.OrdinalIgnoreCase)
                 ? PageText.Extract(body)
                 : ("", body.Length > PageText.MaxChars ? body[..PageText.MaxChars] : body);
@@ -98,20 +99,28 @@ public sealed class PageFetcher : IDisposable
     public Task<string> HtmlAsync(Permit permit, Uri address, PolicyRules now, CancellationToken ct)
     {
         permit.Check(PolicyAction.OpenWebsite, now, site: address);
-        return Task.Run(async () => (await DownloadAsync(permit, address, now, [], ct)).Body, ct);
+        return Task.Run(async () => { var (_, bytes, sent) = await DownloadAsync(permit, address, now, [], ct); return Words(bytes, sent); }, ct);
     }
 
-    private async Task<(Uri Address, string Body, string Type)> DownloadAsync(Permit permit, Uri address, PolicyRules now, IReadOnlyCollection<string> blocked, CancellationToken stop)
+    /// <summary>A picture for a card on the dashboard, as it comes. Whoever shows it has to look at what it really is.</summary>
+    public Task<byte[]> PictureAsync(Permit permit, Uri address, PolicyRules now, CancellationToken ct)
+    {
+        permit.Check(PolicyAction.SearchWeb, now, site: address);
+        if (address.Scheme != "https") throw new PageRefusedException("That picture isn't sent encrypted.");
+        return Task.Run(async () => (await DownloadAsync(permit, address, now, now.BlockedSites, ct, picture: true)).Bytes, ct);
+    }
+
+    private async Task<(Uri Address, byte[] Bytes, MediaTypeHeaderValue? Type)> DownloadAsync(Permit permit, Uri address, PolicyRules now, IReadOnlyCollection<string> blocked, CancellationToken stop, bool picture = false)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(Longest);
-        try { return await FollowAsync(permit, address, now, blocked, limit.Token); }
+        try { return await FollowAsync(permit, address, now, blocked, picture, limit.Token); }
         // A stop closes the connection. The request may notice that before it hears of the stop.
         catch (Exception ex) when (limit.IsCancellationRequested && ex is not OperationCanceledException) { throw new OperationCanceledException(ex.Message, ex, limit.Token); }
         finally { limit.Cancel(); } // whatever is still going on for it, such as a site that only now lets itself be reached
     }
 
-    private async Task<(Uri Address, string Body, string Type)> FollowAsync(Permit permit, Uri address, PolicyRules now, IReadOnlyCollection<string> blocked, CancellationToken ct)
+    private async Task<(Uri Address, byte[] Bytes, MediaTypeHeaderValue? Type)> FollowAsync(Permit permit, Uri address, PolicyRules now, IReadOnlyCollection<string> blocked, bool picture, CancellationToken ct)
     {
         for (int i = 0; i <= MaxRedirects; i++)
         {
@@ -120,6 +129,7 @@ public sealed class PageFetcher : IDisposable
             if (PageRules.IsBlocked(address, blocked)) throw new PageRefusedException($"{PageRules.SiteName(address)} is on your list of sites I don't read.");
             using var request = new HttpRequestMessage(HttpMethod.Get, address);
             request.Options.Set(Until, ct);
+            if (picture) request.Headers.Accept.ParseAdd("image/jpeg, image/png, */*;q=0.5"); // some refuse without the last one
             HttpResponseMessage response;
             try { response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct); }
             catch (HttpRequestException ex) when (ex.InnerException is PageRefusedException refused) { throw refused; }
@@ -133,28 +143,34 @@ public sealed class PageFetcher : IDisposable
                     continue;
                 }
                 response.EnsureSuccessStatusCode();
-                return await BodyAsync(address, response, ct);
+                return (address, await BodyAsync(response, picture, ct), response.Content.Headers.ContentType);
             }
         }
         throw new PageRefusedException("That page kept sending me somewhere else.");
     }
 
-    private static async Task<(Uri, string, string)> BodyAsync(Uri address, HttpResponseMessage response, CancellationToken ct)
+    private static async Task<byte[]> BodyAsync(HttpResponseMessage response, bool picture, CancellationToken ct)
     {
         var type = response.Content.Headers.ContentType?.MediaType ?? "text/html";
-        if (!type.StartsWith("text/", StringComparison.OrdinalIgnoreCase) && !type.Contains("xml", StringComparison.OrdinalIgnoreCase))
-            throw new NotSupportedException(type);
+        bool fits = picture ? type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+            : type.StartsWith("text/", StringComparison.OrdinalIgnoreCase) || type.Contains("xml", StringComparison.OrdinalIgnoreCase);
+        if (!fits) throw new NotSupportedException(type);
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         var buffer = new MemoryStream();
         var chunk = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0 && buffer.Length < MaxBytes) buffer.Write(chunk, 0, read);
+        int read, most = picture ? MaxPictureBytes : MaxBytes;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0 && buffer.Length < most) buffer.Write(chunk, 0, read);
+        if (picture && read > 0) throw new NotSupportedException("The picture is too large."); // the start of a page is good for something, the start of a picture isn't
+        return buffer.ToArray();
+    }
 
+    private static string Words(byte[] bytes, MediaTypeHeaderValue? type)
+    {
         Encoding encoding;
-        try { encoding = response.Content.Headers.ContentType?.CharSet is { Length: > 0 } cs ? Encoding.GetEncoding(cs.Trim('"')) : Encoding.UTF8; }
+        try { encoding = type?.CharSet is { Length: > 0 } cs ? Encoding.GetEncoding(cs.Trim('"')) : Encoding.UTF8; }
         catch (ArgumentException) { encoding = Encoding.UTF8; }
-        return (address, encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length), type);
+        return encoding.GetString(bytes);
     }
 
     public void Dispose() => _http.Dispose();

@@ -4,13 +4,11 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App.Features;
 
-/// <summary>The browser: searching, opening websites, and what's in its tabs. What's said and what a model asks for are done by the same lines.</summary>
-/// <param name="copied">The text the owner copied last.</param>
-internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copied, WindowWork windows, LastRequest lastRequest, Speaking speaking) : IFeature
+/// <summary>The browser: opening websites and searches, and what's in its tabs. What's said and what a model asks for are done by the same lines.</summary>
+internal sealed class Web(IDesktop desktop, PageFetcher pages, WindowWork windows, LastRequest lastRequest) : IFeature
 {
     public IReadOnlyList<Ability> Abilities =>
     [
-        Both("search", (c, p) => Search(p, c.Target!, c.Browser)),
         Both("open_website", (c, p) => Open(p, c.Target!, c.Browser)),
         Both("new_tab", (c, p) => Opened(NewTabs(p, int.TryParse(c.Text, out var count) ? Math.Clamp(count, 1, 5) : 1, c.Target ?? c.Browser))),
         Both("close_tab", (c, p) => desktop.CloseTab(p, c.Browser)),
@@ -27,21 +25,13 @@ internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copi
         (command, _, ruling) =>
         {
             var permit = ruling.Permit;
-            return command is { Kind: CommandKind.Search, Target: null } ? SearchCopiedAsync(permit, command.Browser) : windows.SayAsync(() => act(command, permit), onPage);
+            return windows.SayAsync(() => act(command, permit), onPage);
         },
         async (request, ruling) =>
         {
             var ((_, target, browser), permit) = (request.Action, ruling.Permit);
             return (await windows.RunAsync(() => act(new(CommandKind.None, target.Length > 0 ? target : null, Browser: browser), permit), onPage)).ForModel();
         });
-
-    /// <summary>"Search this".</summary>
-    private Task<bool> SearchCopiedAsync(Permit permit, string? browser)
-    {
-        if (WhatWasCopied() is { Length: > 0 } words) return windows.SayAsync(() => Search(permit, words, browser, "what you copied"));
-        speaking.Reply("What should I search for? Copy some text and say “search this”, or say “search for” and the words.");
-        return Task.FromResult(true);
-    }
 
     /// <summary>What needs the page that's there now gives it a moment to load first.</summary>
     private (bool Ok, string Message) Opened((bool Ok, string Message) result)
@@ -63,21 +53,10 @@ internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copi
     private static (Uri Address, bool Known) AddressOf(string spoken) =>
         WebSites.Resolve(spoken) is { } known ? (known, true) : (SearchFor("\\" + spoken), false);
 
-    /// <summary>For "search this", on one line and not too long. Empty when it's nothing, or something else than text.</summary>
-    private string WhatWasCopied()
-    {
-        try
-        {
-            var words = string.Join(' ', copied().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            return words.Length > 300 ? words[..300] : words;
-        }
-        catch (System.Runtime.InteropServices.COMException) { return ""; } // another program is busy with the clipboard
-    }
-
     /// <param name="called">How to say what's searched for, when that isn't by the words themselves.</param>
-    public (bool Ok, string Message) Search(Permit permit, string words, string? browser = null, string? called = null)
+    public (bool Ok, string Message) Search(Permit permit, string words, string? browser = null, string? called = null, bool pictures = false)
     {
-        var (ok, used) = Website(desktop.Open(permit, SearchFor(words), browser));
+        var (ok, used) = Website(desktop.Open(permit, new Uri(SearchFor(words) + (pictures ? "&iax=images&ia=images" : "")), browser));
         return ok ? (true, $"Searching for {called ?? words}{(browser is null ? "" : $" in {used}")}.") : (false, used);
     }
 

@@ -34,7 +34,9 @@ The line above the dashboard's panels says what left the PC for the last request
 | CBC | A normal request for its public list of headlines, without anything about you | The morning brief is made, and "Include the top news headlines" is on |
 | Your calendar's provider | A request for your private calendar link | A skill or the morning brief uses your calendar, at most every 10 minutes |
 | GitHub, through your own `gh` | Requests for runs, pull requests and reviews | A skill or the morning brief uses GitHub |
-| The site you name, DuckDuckGo, or the Microsoft Store | Your search words, or what you copied | You ask for a search, or say "search this"; it opens in your browser, or in the Store |
+| You.com | Your search words, or what you copied | You ask for a search, or a model does for you. The results come up on the dashboard. You.com may use the words to improve its service |
+| Openverse | Your search words, and a request for each picture that's shown | You ask for pictures. They come from Openverse's own copies, so the sites they're from don't hear of it |
+| The site you name, DuckDuckGo, or the Microsoft Store | Your search words, or what you copied | You name a site, a browser or a search engine, showing results on the dashboard is off in Settings, or the search service has no answer. It opens in your browser, or in the Store |
 | Hugging Face, GitHub, PyPI | A download request | A speech model, voice or program is needed for the first time |
 | GitHub | A request for the list of releases, and the download | You ask an installed copy to update or go back. It never checks by itself |
 
@@ -42,8 +44,10 @@ Each of these sees your internet address, as any website does. What Anthropic do
 reach it: with your own Claude account through Claude Code, or with an API key. Its own privacy terms apply.
 
 **What's taken out first.** Things that look like passwords, keys and card numbers are removed from pages and answers, and a
-question that holds one isn't sent. It works by patterns, so an unusual secret can be missed: don't ask about pages that
-show one. You can list sites whose pages are never read, and pages on your own network are refused unless you allow them.
+question, or a search for the dashboard, that holds one isn't sent. It works by patterns, so an unusual secret can be missed: don't
+ask about pages that show one. You can list sites whose pages are never read, and pages on your own network are refused unless you allow them.
+
+**What a search finds** is only shown. No model gets to see it, and it's only kept in memory until you close it or search again.
 
 **The local model** and the copy of Wikipedia, if you set them up, run on your PC and send nothing.
 

@@ -32,7 +32,7 @@ public sealed class SkillsAloneTests : IDisposable
         var router = new LocalRouter(local);
         var models = new Models(new FakeClaude(), _claude, local, router, new TokenCounter(), apps, new FakeWindows(), Dispatcher.CurrentDispatcher);
         var facts = new Facts(settings, history, lastRequest, _clock, git, new GitHubSource(new FakeCommands(), git),
-            new FakeOnline((city, _) => Task.FromResult<string?>($"It's sunny in {city}."), () => throw new HttpRequestException("offline"), _ => throw new HttpRequestException("offline")));
+            new FakeOnline((city, _) => Task.FromResult<string?>($"It's sunny in {city}."), () => throw new HttpRequestException("offline"), _ => throw new HttpRequestException("offline"), (_, _) => throw new HttpRequestException("offline")));
         var notebook = new Notebook(_database, settings, who, understanding, stop, questions, speaking);
         var notes = new NotesForModels(notebook, local, router, who, thinking, questions, speaking, _clock);
         var skills = new SkillList(settings, apps, understanding, history);
