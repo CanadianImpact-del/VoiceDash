@@ -38,6 +38,8 @@ function Get-Runtime {
     Get-ItemProperty "HKLM:\SOFTWARE\$list", "HKLM:\SOFTWARE\WOW6432Node\$list" |
         Where-Object { $_.DisplayName -match '^Microsoft Visual C\+\+ (?=.*x64).*(Redistributable|Minimum|Additional)' -and $_.DisplayVersion -like '14.*' }
 }
+# What Windows wrote down about VoiceDash crashing since this began.
+function Get-Crash { Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime'; StartTime = $began } -ErrorAction SilentlyContinue | Where-Object Message -match 'VoiceDash' | ForEach-Object Message }
 function Get-Running { Get-Process VoiceDash -ErrorAction SilentlyContinue | Where-Object Path -like "$folder\*" }
 
 function Wait-For([string]$What, [int]$Seconds, [scriptblock]$Look) {
@@ -67,7 +69,8 @@ function Find-All([string]$Type, [string]$Name) {
     finally { $active.Dispose() }
 }
 function Find-One([string]$Type, [string]$Name) {
-    Wait-For "$Type '$Name' on the screen" 60 { Find-All $Type $Name | Where-Object { $_.Current.IsEnabled } | Select-Object -Last 1 }
+    # One that's shown: every line of the conversation has an Approve button, which is hidden and has no size unless the line asks for it.
+    Wait-For "$Type '$Name' on the screen" 60 { Find-All $Type $Name | Where-Object { $_.Current.IsEnabled -and $_.Current.BoundingRectangle.Width -gt 0 } | Select-Object -Last 1 }
 }
 function Push-Button([string]$Name) {
     $button = Find-One Button $Name
@@ -122,6 +125,7 @@ $new, $old = (Get-Package $Release), (Get-Package $Before)
 if (Test-Path $folder) { throw "$folder is there already. Uninstall it first." }
 if (Get-Process VoiceDash -ErrorAction SilentlyContinue) { throw 'Exit your own VoiceDash first: only one can run.' }
 $null = New-Item -ItemType Directory -Force "$work\feed", "$work\data"
+$began = Get-Date
 $env:VOICEDASH_DATA, $env:VOICEDASH_UPDATES, $env:VOICEDASH_TEST_WAV = "$work\data", "$work\feed", "$work\talk.wav"
 try {
     Invoke-Step 'The files are the ones that were built' {
@@ -139,8 +143,9 @@ try {
     $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
     $voice.SetOutputToWaveFile("$work\talk.wav", (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, 'Sixteen', 'Mono'))
     $talk = New-Object System.Speech.Synthesis.PromptBuilder
-    foreach ($time in 1..3) { $talk.AppendBreak([TimeSpan]::FromSeconds(3)); $talk.AppendText('Dwayne, what time is it?') }
-    $talk.AppendBreak([TimeSpan]::FromSeconds(3))
+    # It goes on for two minutes, longer than any version runs here. So something is being said and understood whatever else happens, also when it closes.
+    foreach ($time in 1..30) { $talk.AppendBreak([TimeSpan]::FromSeconds(2)); $talk.AppendText('Dwayne, what time is it?') }
+    $talk.AppendBreak([TimeSpan]::FromSeconds(2))
     $voice.Speak($talk)
     $voice.Dispose()
 
@@ -189,6 +194,7 @@ try {
         $null = Wait-Text "Go back from VoiceDash .* to $([regex]::Escape($old.Version))"
         Push-Button 'Approve'
         Wait-Start $old.Version
+        if ($crash = Get-Crash) { throw "It crashed when it closed: $crash" } # the new version: it's the one that closed here
         Send-Words 'what do you know about the test bike'
         Wait-Text 'bike is blue'
     }
@@ -227,7 +233,9 @@ try {
 }
 catch {
     Write-Host "`n$_`n$($_.ScriptStackTrace)"
-    foreach ($file in "$work\setup.log", $log, "$work\data\errors.log") {
+    Write-Host "`nOn the screen: $((Find-All Text | ForEach-Object { $_.Current.Name } | Select-Object -Unique) -join ' | ')"
+    Get-Crash | Write-Host
+    foreach ($file in "$work\setup.log", "$env:LOCALAPPDATA\velopack\velopack_$id.log", $log, "$work\data\errors.log") {
         Write-Host "`n$(Split-Path $file -Leaf):"
         Get-Content $file -Tail 30 -ErrorAction SilentlyContinue | Write-Host
     }
