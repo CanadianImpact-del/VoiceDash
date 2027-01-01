@@ -181,10 +181,11 @@ public class EverydayTests
     {
         var shown = new List<string>();
         rig.Center.NotificationRequested += (title, text) => shown.Add($"{title}: {text}");
-        await rig.Type("remind me a week from now about the dentist");
+        await rig.Say("Dwayne, remind me a week from now about the dentist");
         Assert.EndsWith(": the dentist. When should I remind you beforehand?", rig.Last);
         Assert.Single(rig.Center.Timers.Pending); // kept before anything is answered
-        await rig.Type("the day before");
+        await rig.Spoken();
+        await rig.Say("The day before."); // an answer needs no wake word
         Assert.StartsWith("Okay, also at ", rig.Last);
         await rig.Type("what are my reminders");
         Assert.StartsWith("You have one reminder: ", rig.Last);

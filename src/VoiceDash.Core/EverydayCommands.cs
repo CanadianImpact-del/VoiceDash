@@ -45,7 +45,8 @@ public static partial class EverydayCommands
     [GeneratedRegex(@"\s+(?:to|about|that)\s+", RegexOptions.IgnoreCase)] private static partial Regex Joins();
     [GeneratedRegex(@"\b(?:in|at|on|by|tomorrow|today|tonight|next|this|noon|midnight|the\s+day\s+after|monday|tuesday|wednesday|thursday|friday|saturday|sunday" +
         @"|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?=\.?\s)" +
-        @"|\w+(?=(?:\s+\w+){1,6}?\s+from\s+(?:now|today)\b))\b", RegexOptions.IgnoreCase)] private static partial Regex TimeBegins();
+        @"|\w+(?=(?:\s+\w+){1,6}?\s+from\s+(?:now|today)\b))\b", RegexOptions.IgnoreCase)]
+    private static partial Regex TimeBegins();
 
     /// <param name="text">Normalized, without the wake word and "please".</param>
     /// <param name="original">As said, for the words of a reminder.</param>
