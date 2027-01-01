@@ -114,6 +114,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - A natural voice isn't given up after one hiccup: it's started again first. Pocket TTS no longer gets marks without words, which made it stall.
 - VoiceDash starts on a PC without a sound device.
 - Closing VoiceDash waits for the last things to be written, also when the PC is busy.
+- Closing VoiceDash, or updating it, while it was turning speech into words could crash it. It now lets that finish first, for up to
+  five seconds.
 - No voice is downloaded while spoken replies are off.
 - Started without loudspeakers or a headset, VoiceDash speaks once there is one. It used to stay silent until you restarted it.
 - With Speak replies off, the screen no longer keeps saying "Heard: …" while a card waits for your click or your yes.

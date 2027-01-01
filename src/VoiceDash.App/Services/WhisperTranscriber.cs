@@ -126,10 +126,14 @@ public sealed class WhisperTranscriber : ITranscriber
         return text.Length == 0 ? null : text; // callers filter phantom phrases ("yeah" is real after a question)
     }
 
+    /// <summary>
+    /// Waits for a transcription that's running: freeing the model that it uses crashes VoiceDash. When that takes too long the models stay,
+    /// and Windows frees them once VoiceDash has ended.
+    /// </summary>
     public void Dispose()
     {
-        _accurate?.Dispose();
+        if (!_gate.Wait(TimeSpan.FromSeconds(5))) return;
+        _accurate?.Dispose(); // the gate stays shut, so that nothing begins after this
         _fast?.Dispose();
-        _gate.Dispose();
     }
 }
