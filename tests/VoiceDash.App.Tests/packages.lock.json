@@ -198,8 +198,8 @@
       },
       "System.Speech": {
         "type": "Transitive",
-        "resolved": "10.0.16",
-        "contentHash": "QbTte2DjebKrpVEOA68Z5KkiQcfXCYi7trC5SAzsVduRQt8f92TblzsyOYP7/0vx23vg7+RoXG5dhmEaS9xu5w=="
+        "resolved": "11.0.1",
+        "contentHash": "kzaJI1ujTh0mSShffSUTmVn0CzgLIbEVMaejorRRckfvSU0eOfHKifs3L/M2HhrUDJuiVky50eT//pOiibP5tg=="
       },
       "Velopack": {
         "type": "Transitive",
@@ -270,7 +270,7 @@
           "Anthropic": "[13.25.0, )",
           "Microsoft.ML.OnnxRuntime": "[1.32.0, )",
           "NAudio.WinMM": "[2.2.1, )",
-          "System.Speech": "[10.0.16, )",
+          "System.Speech": "[11.0.1, )",
           "Velopack": "[1.2.161, )",
           "VoiceDash.Core": "[1.0.0, )",
           "Whisper.net": "[1.8.1, )",
