@@ -117,3 +117,5 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
   soon as it may. It used to say that there was no microphone.
 - The installer also installs Microsoft's Visual C++ runtime when Windows has none, or an old one. Without it VoiceDash started, but
   couldn't hear or speak with a natural voice. A VoiceDash that was built from source says what's missing and where to get it.
+- After going back to a version that can't read what a newer one saved, VoiceDash says so: history and reminders are back after the next
+  update. It used to say nothing, and reminders just didn't come.

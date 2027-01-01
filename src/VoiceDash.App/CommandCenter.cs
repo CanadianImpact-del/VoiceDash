@@ -255,13 +255,23 @@ internal sealed class CommandCenter : IDisposable
     private void DatabaseFault(Exception ex)
     {
         AppPaths.LogError("The database", ex);
-        if (ex is DatabaseLockedException)
-            _ui.BeginInvoke(() => Speaking.Show(DatabaseLockedText + " You can start a new one in Settings, under Privacy."));
+        var text = ex switch
+        {
+            DatabaseLockedException => DatabaseLockedText + " You can start a new one in Settings, under Privacy.",
+            NewerDatabaseException => NewerDatabaseText, // somebody went back a version
+            _ => null,
+        };
+        if (text is not null) _ui.BeginInvoke(() => Speaking.Show(text));
     }
 
+    private const string WithoutDatabase = " Until then I don't keep any history, and a new reminder only lasts until I'm closed. Everything else works.";
+
     public const string DatabaseLockedText =
-        "I can't open my encrypted history: its key is missing or belongs to another Windows account, or the file is damaged. " +
-        "The files are untouched and I'm not keeping any history. Everything else works.";
+        "I can't open my encrypted history and reminders: the key is missing or belongs to another Windows account, or the file is damaged. " +
+        "The files are untouched." + WithoutDatabase;
+
+    public const string NewerDatabaseText =
+        "A newer version of me changed how my history and reminders are kept, so I can't read them. They're untouched, and back once you update." + WithoutDatabase;
 
     public bool DatabaseLocked => _database.Locked;
 
