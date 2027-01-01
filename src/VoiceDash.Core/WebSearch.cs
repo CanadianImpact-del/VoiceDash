@@ -13,7 +13,20 @@ namespace VoiceDash.Core;
 public sealed record WebCard(string Title, Uri Address, string Text, DateTimeOffset? Published = null, Uri? Picture = null)
 {
     public string Site => PageRules.SiteName(Address);
+
+    /// <summary>"12 minutes ago", "3 hours ago", "Dec 24, 2026". Empty when nobody knows.</summary>
+    public string Ago(DateTimeOffset now) => Published is not { } then ? "" : (now - then) switch
+    {
+        { TotalMinutes: < -5 } => "", // a clock is wrong
+        { TotalMinutes: < 1.5 } => "just now",
+        { TotalMinutes: < 60 } age => $"{age.TotalMinutes:0} minutes ago",
+        { TotalHours: < 1.5 } => "1 hour ago",
+        { TotalHours: < 24 } age => $"{age.TotalHours:0} hours ago",
+        _ => then.ToOffset(now.Offset).ToString("MMM d, yyyy", CultureInfo.InvariantCulture),
+    };
 }
+
+public enum SearchKind { Pages, Pictures, News }
 
 /// <summary>
 /// Searches the web without a browser, a sign-in or a model: pages with You.com's free search, and pictures with Openverse, which has those whose makers
@@ -31,13 +44,13 @@ public static class WebSearch
     private static readonly Uri PicturesHome = new("https://api.openverse.org/");
 
     /// <summary>What You.com gets: the words, and nothing about who asks. It takes 50 words at most.</summary>
-    public static string PagesRequest(string words) => JsonSerializer.Serialize(new
+    /// <param name="news">Only what's new this week.</param>
+    public static string PagesRequest(string words, bool news = false)
     {
-        jsonrpc = "2.0",
-        id = 1,
-        method = "tools/call",
-        @params = new { name = "you-search", arguments = new { query = Shorten(words, 50, 400), count = Most } },
-    });
+        var wanted = new Dictionary<string, object> { ["query"] = Shorten(words, 50, 400), ["count"] = Most };
+        if (news) wanted["freshness"] = "week";
+        return JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = "you-search", arguments = wanted } });
+    }
 
     /// <summary>What Openverse gets: the same. It leaves out what isn't for everybody by itself.</summary>
     public static Uri Pictures(string words) => new(PicturesHome, $"v1/images/?page_size={Most}&q={Uri.EscapeDataString(Shorten(words, 30, 200))}");
@@ -110,7 +123,7 @@ public static class WebSearch
         from.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? Clean(value.GetString()!, longest) : "";
 
     /// <summary>On one line, without what's only for a browser.</summary>
-    private static string Clean(string text, int longest) => GitSource.Line(WebUtility.HtmlDecode(Regex.Replace(text, "</?[A-Za-z][^<>]{0,200}>", " ")), longest);
+    internal static string Clean(string text, int longest) => GitSource.Line(WebUtility.HtmlDecode(Regex.Replace(text, "</?[A-Za-z][^<>]{0,200}>", " ")), longest);
 
     private static DateTimeOffset? When(JsonElement from, string name) =>
         from.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String

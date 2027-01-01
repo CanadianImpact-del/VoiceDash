@@ -61,7 +61,6 @@ internal sealed class Facts(AppSettings settings, History history, LastRequest l
 
     public async Task<Fact<IReadOnlyList<Headline>>> NewsAsync(Permit permit, CancellationToken ct)
     {
-        if (!settings.BriefNews) return Fact<IReadOnlyList<Headline>>.Off("The news is turned off in Settings.");
         lastRequest.Sent("a request for the headlines", "CBC");
         try { return NewsFeed.Read(await online.NewsAsync(permit, ct)); }
         catch (Exception ex) when (ex is not InputRefusedException)

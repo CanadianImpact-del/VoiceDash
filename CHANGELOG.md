@@ -16,7 +16,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
   volume down and muting work then. The notice at the first start explains it, so it's shown again.
 - Clicking links, buttons and videos on web pages: "click Sign in", "click the first video". Buttons that buy, send, delete,
   install or allow something need a click on Approve. Off in the Restricted profile.
-- Searches on the dashboard: "search for pancake recipes" and "show me pictures of cars" put what's found on numbered cards, without a browser and without Claude. "Show the second one", "next picture", "close the results". Say "in Edge" or "google ..." for the browser, which also opens when the search service has no answer. Settings can turn it off.
+- Searches on the dashboard: "search for pancake recipes" and "show me pictures of cars" put what's found on numbered cards, without a browser and without Claude. "Show the second one", "next picture", "close the results". A page you open is there to read, or opens in the browser when it can't be shown that way. Say "in Edge" or "google ..." for the browser, which also opens when the search service has no answer. Settings can turn it off.
+- "What's in the news" shows CBC's top stories with their pictures and reads out the first three, and "any news about the ferry" searches for it. Claude isn't asked for that any more.
 - Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
 - Four panels on the dashboard, each of which can be hidden: today's brief, timers and reminders, skills, and memory. A line above them says what's running, which model handled the last request, and what left the PC for it.
 - Built-in skills: standup, project status, wrap-up, and learn my week, which asks about your week and suggests skills.

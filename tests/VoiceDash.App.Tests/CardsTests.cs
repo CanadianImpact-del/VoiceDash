@@ -77,6 +77,76 @@ public class CardsTests
         Assert.Equal((1, 4), (asked, rig.Actions.Count()));
     }, pages: Offline);
 
+    private static readonly string Article = string.Concat(Enumerable.Range(1, 9).Select(i => $"<p>Paragraph {i} says, in a whole sentence, what there is to know about this page.</p>"));
+
+    [Fact]
+    public void A_page_is_read_on_the_dashboard_if_it_can_be() => Rig.Run(async rig =>
+    {
+        var (cards, scrolled) = (rig.Center.Cards, new List<string>());
+        cards.Scrolled += (where, howFar) => scrolled.Add($"{where} {howFar}");
+        rig.Search = (_, _) => Task.FromResult(Pages(2).Replace("https:", "http:")); // as the pages of this test are
+        await rig.Say("Dwayne, search for doors");
+
+        await rig.Say("Dwayne, open the first one");
+        Assert.Equal(("Here it is, from example.com: Page 1.", 9, 1), (rig.Last, cards.Article.Count, cards.Open?.Number));
+        await rig.Say("Dwayne, scroll down a bit"); // another window is in front
+        cards.InFront = true;
+        await rig.Say("Dwayne, scroll down a bit");
+        await rig.Say("Dwayne, scroll to the top");
+        Assert.Equal(["down small", "top "], scrolled);
+        Assert.Equal(["scroll down, small"], rig.Actions);
+
+        await rig.Say("Dwayne, next page"); // it has nothing to read
+        Assert.Equal("I can't show that page here, so I opened it in your browser.", rig.Last);
+        Assert.Equal((null, 2), (cards.Open, cards.Items.Count));
+        Assert.Equal("open http://example.com/2", rig.Actions.Last());
+        cards.Choose(cards.Items[0]);
+        await rig.Until(() => cards.Article.Count == 9, "the article after a click");
+        await rig.Say("Dwayne, close the article");
+        Assert.Equal((null, 0, true), (cards.Open, cards.Article.Count, cards.Shown));
+        Assert.Equal(2, rig.Actions.Count());
+    }, pages: ListeningAndPrivacyTests.Pages(request => request.StartsWith("GET /1 ", StringComparison.Ordinal) ? Article : "<div id=app></div>"));
+
+    [Fact]
+    public void The_news_comes_without_a_model() => Rig.Run(async rig =>
+    {
+        var cards = rig.Center.Cards;
+        await rig.Say("Dwayne, what's in the news");
+        Assert.Equal(("CBC has no headlines right now.", false), (rig.Last, cards.Shown));
+        rig.Settings.BriefNews = false; // that's only about the brief
+        rig.News = () => Task.FromResult($"<rss><channel>{string.Concat(Enumerable.Range(1, 9).Select(i => $"<item><title>Story {i}</title><link>https://www.cbc.ca/{i}</link><pubDate>{rig.Clock.GetUtcNow().AddHours(i == 1 ? -2000 : -2):R}</pubDate></item>"))}</channel></rss>");
+        await rig.Say("Dwayne, what's in the news");
+        Assert.Equal("In the news from CBC: Story 1. Story 2. Story 3.", rig.Last);
+        Assert.Equal(("In the news", "From CBC", 6), (cards.Title, cards.Source, cards.Items.Count));
+        Assert.Equal(["cbc.ca", "cbc.ca · 2 hours ago"], cards.Items.Take(2).Select(i => i.From)); // the first one's date can't be right
+
+        var asked = new List<string>();
+        rig.Search = (words, _) => { asked.Add(words); return Task.FromResult(Pages(3)); };
+        await rig.Say("Dwayne, any news about the ferry?");
+        Assert.Equal("Here's news about the ferry. The first is Page 1, from example.com.", rig.Last);
+        Assert.Equal(("News about the ferry", "the ferry news"), (cards.Title, Assert.Single(asked)));
+        Assert.Empty(rig.Actions);
+        rig.Search = (_, _) => throw new HttpRequestException("offline");
+        await rig.Say("Dwayne, any news about the ferry?");
+        Assert.Equal("I couldn't reach You.com. I opened the search in your browser instead.", rig.Last);
+        Assert.Empty(rig.Code.Asked);
+    }, pages: Offline);
+
+    [Fact]
+    public void Closing_them_while_they_are_looked_for_is_no_failure() => Rig.Run(async rig =>
+    {
+        var answer = new TaskCompletionSource<string>();
+        rig.Search = (_, _) => answer.Task;
+        rig.Center.HandleTyped("search for doors");
+        await rig.Until(() => rig.Center.Cards.Looking, "the search");
+        int lines = rig.Texts.Count();
+        rig.Center.Cards.Close();
+        answer.SetResult(Pages(2));
+        await rig.Idle();
+        Assert.Equal((false, lines), (rig.Center.Cards.Shown, rig.Texts.Count()));
+        Assert.Empty(rig.Actions);
+    }, pages: Offline);
+
     [Fact]
     public void A_model_only_hears_that_something_was_found() => Rig.Run(async rig =>
     {

@@ -64,15 +64,49 @@
 
         <DataTemplate x:Key="PageCard">
             <Button Style="{StaticResource CardButton}" Click="Card_Click" AutomationProperties.Name="{Binding Title, Mode=OneWay}" ToolTip="{Binding Title, Mode=OneWay}">
-                <DockPanel Margin="12,11,12,11">
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <ContentControl Content="{Binding Mode=OneWay}" ContentTemplate="{StaticResource Number}" Focusable="False" Margin="0,0,9,0"/>
-                        <TextBlock Text="{Binding Site, Mode=OneWay}" Style="{StaticResource Small}" Foreground="{StaticResource PaleGreenBrush}" VerticalAlignment="Center"/>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition>
+                            <RowDefinition.Style>
+                                <Style TargetType="RowDefinition">
+                                    <Setter Property="Height" Value="0"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding HasPicture, Mode=OneWay}" Value="True"><Setter Property="Height" Value="4*"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </RowDefinition.Style>
+                        </RowDefinition>
+                        <RowDefinition Height="5*"/>
+                    </Grid.RowDefinitions>
+                    <Border CornerRadius="9,9,0,0" Background="{StaticResource HoverBrush}"/>
+                    <Border CornerRadius="9,9,0,0" Background="{Binding Cover, Mode=OneWay}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <DockPanel Grid.Row="1" Margin="12,11,12,11">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <ContentControl Content="{Binding Mode=OneWay}" ContentTemplate="{StaticResource Number}" Focusable="False" Margin="0,0,9,0"/>
+                            <TextBlock Text="{Binding From, Mode=OneWay}" Style="{StaticResource Small}" Foreground="{StaticResource PaleGreenBrush}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Title, Mode=OneWay}" Style="{StaticResource HudTitle}" TextWrapping="Wrap" MaxHeight="58"/>
+                        <TextBlock Text="{Binding Text, Mode=OneWay}" Style="{StaticResource HudLabel}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" Visibility="{Binding Summary, RelativeSource={RelativeSource AncestorType=local:CardsPanel}}"/>
                     </DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding Title, Mode=OneWay}" Style="{StaticResource HudTitle}" TextWrapping="Wrap" MaxHeight="40"/>
-                    <TextBlock Text="{Binding Text, Mode=OneWay}" Style="{StaticResource HudLabel}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="0,5,0,0"/>
-                </DockPanel>
+                </Grid>
             </Button>
+        </DataTemplate>
+
+        <!-- A paragraph, a heading or one line of a list -->
+        <DataTemplate x:Key="Part">
+            <DockPanel x:Name="Line" Margin="0,0,0,13">
+                <TextBlock x:Name="Mark" DockPanel.Dock="Left" Text="{Binding Marker, Mode=OneTime}" MinWidth="28" FontSize="16" LineHeight="25" Foreground="{StaticResource MutedTextBrush}" Visibility="Collapsed"/>
+                <TextBlock x:Name="Words" Text="{Binding Text, Mode=OneTime}" FontSize="16" LineHeight="25" TextWrapping="Wrap"/>
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind, Mode=OneTime}" Value="Heading">
+                    <Setter TargetName="Words" Property="FontFamily" Value="{StaticResource UiStrong}"/>
+                    <Setter TargetName="Words" Property="FontSize" Value="19"/>
+                    <Setter TargetName="Line" Property="Margin" Value="0,12,0,8"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind, Mode=OneTime}" Value="Item">
+                    <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Line" Property="Margin" Value="0,0,0,8"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
 
@@ -120,7 +154,7 @@
                 </ItemsControl>
             </ScrollViewer>
 
-            <!-- One of them, large -->
+            <!-- One of them, large or to read -->
             <DockPanel>
                 <DockPanel.Style>
                     <Style TargetType="DockPanel">
@@ -135,10 +169,34 @@
                     </StackPanel>
                     <StackPanel VerticalAlignment="Center" DataContext="{Binding Cards.Open, Mode=OneWay}">
                         <TextBlock Style="{StaticResource HudTitle}" FontSize="16"><Run Text="{Binding Number, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}"/><Run Text="  "/><Run Text="{Binding Title, Mode=OneWay}"/></TextBlock>
-                        <TextBlock Style="{StaticResource Small}" Margin="0,1,0,0"><Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Site, Mode=OneWay}"/></TextBlock>
+                        <TextBlock Style="{StaticResource Small}" Margin="0,1,0,0" Visibility="{Binding DataContext.Cards.Pictures, Mode=OneWay, RelativeSource={RelativeSource AncestorType=local:CardsPanel}, Converter={StaticResource BoolToVis}}">
+                            <Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Site, Mode=OneWay}"/>
+                        </TextBlock>
                     </StackPanel>
                 </DockPanel>
-                <Grid>
+                <ScrollViewer x:Name="Article" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="The article">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Cards.Pictures, Mode=OneWay}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <StackPanel MaxWidth="720" Margin="4,6,20,24">
+                        <TextBlock Text="{Binding Cards.Open.Title, Mode=OneWay}" FontFamily="{StaticResource UiStrong}" FontSize="23" LineHeight="31" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Cards.Open.From, Mode=OneWay}" Style="{StaticResource Small}" FontSize="14" Foreground="{StaticResource PaleGreenBrush}" Margin="0,7,0,16"/>
+                        <Image x:Name="ArticlePicture" Source="{Binding Cards.Open.Picture, Mode=OneWay}" Stretch="Uniform" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality">
+                            <Image.Style>
+                                <Style TargetType="Image">
+                                    <Setter Property="Margin" Value="0,0,0,18"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding Cards.Open.Picture, Mode=OneWay}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Image.Style>
+                        </Image>
+                        <TextBlock Text="Loading…" Style="{StaticResource HudLabel}" FontSize="16" Visibility="{Binding Cards.Fetching, Mode=OneWay, Converter={StaticResource BoolToVis}}"/>
+                        <ItemsControl ItemsSource="{Binding Cards.Article, Mode=OneWay}" ItemTemplate="{StaticResource Part}" Focusable="False"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <Grid Visibility="{Binding Cards.Pictures, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">

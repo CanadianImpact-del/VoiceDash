@@ -57,7 +57,7 @@ public enum PolicyAction
     ReadGitHub,
     ReadCalendar,
     ReadWeather,
-    /// <summary>CBC's headlines, for the brief.</summary>
+    /// <summary>CBC's headlines, for the brief and the dashboard, and the pictures that go with them.</summary>
     ReadNews,
     /// <summary>Counts of what VoiceDash did.</summary>
     ReadHistory,
@@ -70,7 +70,7 @@ public enum PolicyAction
     PlanWebsite,
     /// <summary>Copying a file the owner named into a new folder and starting Claude Code there.</summary>
     StartWork,
-    /// <summary>Sending search words to a search service, and getting what it found for the dashboard: pages, pictures and news.</summary>
+    /// <summary>Sending search words to a search service, and getting what it found for the dashboard.</summary>
     SearchWeb,
 }
 
@@ -351,7 +351,7 @@ public static partial class ActionPolicy
     // ---------- what each command and tool counts as ----------
 
     /// <summary>A command, with all that the rules want to know about it.</summary>
-    public static PolicyRequest RequestFor(VoiceCommand c, Asker by) => new(Of(c), by, Text: ToolRegistry.Find(c.Kind)?.Types == true ? c.Target : null, Harmless: HarmlessChange(c) || AsksWeather(c));
+    public static PolicyRequest RequestFor(VoiceCommand c, Asker by) => new(Of(c), by, Text: ToolRegistry.Find(c.Kind)?.Types == true ? c.Target : null, Harmless: HarmlessChange(c) || AsksWhatsOn(c));
 
     /// <summary>The same for something a model asks for. Null for a tool without a rule, which must not run.</summary>
     public static PolicyRequest? RequestFor(ActionTag tool, Asker by) =>
@@ -368,7 +368,8 @@ public static partial class ActionPolicy
         CommandKind.AskClaude => PolicyAction.AskClaude,
         CommandKind.AskPage => PolicyAction.ReadPage,
         CommandKind.Weather => PolicyAction.ReadWeather,
-        CommandKind.Card => c.Target == "browser" ? PolicyAction.OpenWebsite : PolicyAction.SearchWeb,
+        CommandKind.News => c.Target is null ? PolicyAction.ReadNews : PolicyAction.SearchWeb,
+        CommandKind.Card => c.Target == "browser" ? PolicyAction.OpenWebsite : PolicyAction.Inform, // it's there already; for a page or a larger picture there's a question of its own
         CommandKind.ListTabs => PolicyAction.BrowserControl,
         CommandKind.ClickPage => PolicyAction.ClickPage,
         CommandKind.TypeText => PolicyAction.TypeText,
@@ -396,11 +397,11 @@ public static partial class ActionPolicy
     /// May this be said right after an answer, without the wake word? Questions and what only says something, and pausing,
     /// turning the volume down and muting.
     /// </summary>
-    public static bool FineWithoutName(VoiceCommand c) => HarmlessChange(c) || AsksWeather(c) || Of(c) == PolicyAction.AskClaude
-        || Of(c) == PolicyAction.Inform && c.Kind is not (CommandKind.NewConversation or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.FeatureCheck);
+    public static bool FineWithoutName(VoiceCommand c) => HarmlessChange(c) || AsksWhatsOn(c) || Of(c) == PolicyAction.AskClaude
+        || Of(c) == PolicyAction.Inform && c.Kind is not (CommandKind.NewConversation or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.FeatureCheck or CommandKind.Card);
 
-    /// <summary>"And tomorrow?" The name of a city goes out for it, but those are the owner's own words.</summary>
-    private static bool AsksWeather(VoiceCommand c) => c.Kind == CommandKind.Weather;
+    /// <summary>"And tomorrow?", "any news about the ferry?" The name of a city or the topic goes out for it, but those are the owner's own words.</summary>
+    private static bool AsksWhatsOn(VoiceCommand c) => c.Kind is CommandKind.Weather or CommandKind.News;
 
     public static bool HarmlessChange(VoiceCommand c) => c.Target is { } target && ToolRegistry.Find(c.Kind)?.Harmless.Contains(target) == true;
 }

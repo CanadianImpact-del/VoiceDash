@@ -719,5 +719,5 @@ internal sealed class FakeOnline(Func<string, string?, Task<string?>> weather, F
     public Task<string?> WeatherAsync(Permit permit, string city, string? when, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadWeather); return weather(city, when); }
     public Task<string> NewsAsync(Permit permit, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadNews); return news(); }
     public Task<string> CalendarAsync(Permit permit, Uri link, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadCalendar); return calendar(link); }
-    public Task<string> SearchAsync(Permit permit, string words, bool pictures, CancellationToken ct) { Policies.Check(permit, PolicyAction.SearchWeb); return search(words, pictures); }
+    public Task<string> SearchAsync(Permit permit, string words, SearchKind kind, CancellationToken ct) { Policies.Check(permit, PolicyAction.SearchWeb); return search(words, kind == SearchKind.Pictures); }
 }

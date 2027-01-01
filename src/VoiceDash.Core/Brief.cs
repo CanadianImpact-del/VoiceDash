@@ -44,7 +44,7 @@ public sealed record Brief(DateOnly Day, DateTimeOffset At, IReadOnlyList<BriefS
                 day.Events.Select(e => new BriefLine($"{e.Time}: {e.Title}{(e.Location is { } l ? $" ({l})" : "")}")));
         }
         if (f.Weather.Data is { } weather) Add("weather", "Weather", Short(weather.Report, 160), [new(weather.Report)]);
-        if (f.News.Data is { } news) Add("news", "News", $"In the news from CBC: {string.Join(" ", news.Take(MostSpoken).Select(h => Sentence(h.Title)))}", news.Select(h => new BriefLine(h.Title, h.Link)));
+        if (f.News.Data is { } news) Add("news", "News", Say(news), news.Select(h => new BriefLine(h.Title, h.Link)));
         // Open pull requests of the owner's own projects only need a look, so they're on the dashboard and not spoken.
         if (f.GitHub.Data is { } h) Add("pulls", "Open pull requests", "", h.OpenPullRequests.Select(p => new BriefLine($"{p.Project} #{p.Number}: {p.Title}", p.Link)));
         if (f.Git.Data is { } repos)
@@ -164,6 +164,9 @@ public sealed record Brief(DateOnly Day, DateTimeOffset At, IReadOnlyList<BriefS
         return s[..(cut > max / 2 ? cut : max)].TrimEnd(',', ' ') + (max > 100 ? "." : "");
     }
     /// <summary>A headline, cut later than other titles: half of one can say something else.</summary>
+    /// <summary>The first few, one after the other.</summary>
+    public static string Say(IEnumerable<Headline> news) => $"In the news from CBC: {string.Join(" ", news.Take(MostSpoken).Select(h => Sentence(h.Title)))}";
+
     private static string Sentence(string s) => s.Length <= 140 && s[^1] is '?' or '!' ? s : Short(s, 140);
     private static string Few(IEnumerable<string> items, string between = ", ")
     {

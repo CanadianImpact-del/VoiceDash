@@ -58,6 +58,10 @@ The tests use a made-up browser. In Edge and in Chrome or Firefox, with a few ta
 The tests use made-up results and no internet:
 
 - [ ] "Search for pancake recipes": numbered cards come up and no browser opens. "Open the second one in the browser" opens that one.
+- [ ] "Open the first one": its text comes up to be read, and "scroll down" moves it while the dashboard is in front. A page that can't be shown
+      that way, such as one on Reddit, opens in the browser, and it says so.
+- [ ] "What's in the news": six stories from CBC with their pictures, and the first three are read out. "Open the first one", "next story",
+      "any news about the ferry".
 - [ ] "Show me pictures of cars", "show the second one", "next picture", "back to the pictures", "close the pictures". It looks right in a small
       window and in full screen.
 - [ ] Without internet: it says that it couldn't reach the service, and the search opens in the browser.

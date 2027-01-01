@@ -466,6 +466,7 @@ public sealed class CommandParser
         if (AboutPage.IsMatch(text) && !NewTab.IsMatch(text))
             return new VoiceCommand(CommandKind.AskPage, Text: original.Trim().TrimEnd('.'));
         if (SearchPhrases.ForPictures(core) is { } pictures) return pictures with { Browser = inBrowser };
+        if (NewsPhrases.Parse(core) is { } news) return inBrowser is null ? news : new VoiceCommand(CommandKind.Search, $"{news.Target} news".Trim(), Browser: inBrowser);
         if (inBrowser is not null)
         {
             foreach (var site in new[] { InNewTab.Match(core), GoTo.Match(core), OpenDomain.Match(core) })

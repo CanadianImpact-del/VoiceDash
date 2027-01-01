@@ -43,7 +43,7 @@ public class HtmlReaderTests
     }
 
     private static string[] Nasty =>
-        ["<!--", "<", "<a", "</a", "<meta ", "<br", "<li", "<title>", "<script>", "<main>", "<form>", "<input name=q>", "<nav>", "<nav><form><svg>", "<a b=\"", "<a b='>", "a=\"", "\n•", "&", "<li>"];
+        ["<!--", "<", "<a", "</a", "<meta ", "<br", "<li", "<title>", "<script>", "<main>", "<form>", "<input name=q>", "<nav>", "<nav><form><svg>", "<a b=\"", "<a b='>", "a=\"", "\n•", "&", "<li>", "<b>a", "<script type=application/ld+json>", "<h1>See also</h1>"];
 
     /// <summary>Patterns that searched the rest of the page again for every tag needed minutes for some of these.</summary>
     [Fact]
@@ -51,7 +51,7 @@ public class HtmlReaderTests
     {
         var many = string.Concat(Enumerable.Repeat(piece, 1_000_000 / piece.Length));
         foreach (var html in new[] { many, $"<nav><form><p title=\"{many}", piece + new string(' ', many.Length) })
-            foreach (var read in new Action[] { () => PageText.Extract(html), () => SiteSearch.FromPageForm(html, new Uri("https://a.test/"), "x"), () => LookUp.ArticleText(html) })
+            foreach (var read in new Action[] { () => PageText.Extract(html), () => SiteSearch.FromPageForm(html, new Uri("https://a.test/"), "x"), () => LookUp.ArticleText(html), () => ArticleText.Read(html) })
             {
                 var took = Speed.OfProcessor(read);
                 Assert.True(took.TotalSeconds < 1, $"{took.TotalMilliseconds} ms"); // it's about 50

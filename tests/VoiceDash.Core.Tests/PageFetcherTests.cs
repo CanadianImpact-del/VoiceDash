@@ -223,6 +223,9 @@ public class PageFetcherTests
         Assert.Contains("bank.test", (await Assert.ThrowsAsync<PageRefusedException>(() => pages.ReadAsync(new Uri("http://a.test/"), ["bank.test"], default))).Message);
         await Assert.ThrowsAsync<PageRefusedException>(() => pages.ReadAsync(new Uri("http://loop.test/"), [], default));
         await Assert.ThrowsAsync<PageRefusedException>(() => pages.PictureAsync(Ruling.On(new(PolicyAction.SearchWeb, Asking.By(CommandSource.Voice))).Permit, new("http://a.test/car.jpg"), Asking.Developer, default)); // not encrypted
+        // An article for the dashboard: the same, and nothing at all where pages aren't read.
+        Task<IReadOnlyList<ArticlePart>> Article(PolicyRules rules) => pages.ArticleAsync(Ruling.On(new(PolicyAction.OpenWebsite, Asking.By(CommandSource.Voice))).Permit, new("http://a.test/"), rules, default);
+        Assert.Contains("bank.test", (await Assert.ThrowsAsync<PageRefusedException>(() => Article(PolicyRules.From(new UserChoices { BlockedSites = ["bank.test"] })))).Message);
         using var odd = Fetcher(new Server(_ => To("file:///C:/Windows/win.ini")));
         await Assert.ThrowsAsync<PageRefusedException>(() => odd.ReadAsync(new Uri("http://a.test/"), [], default));
     }

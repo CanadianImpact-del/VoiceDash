@@ -63,7 +63,7 @@ internal sealed class MorningBrief(AppSettings settings, Facts facts, Notebook n
             }
             var calendar = From(PolicyAction.ReadCalendar, permit => facts.CalendarAsync(permit, 0, limit.Token));
             var weather = From(PolicyAction.ReadWeather, permit => facts.WeatherAsync(permit, "", limit.Token));
-            var news = From(PolicyAction.ReadNews, permit => facts.NewsAsync(permit, limit.Token));
+            var news = From(PolicyAction.ReadNews, permit => settings.BriefNews ? facts.NewsAsync(permit, limit.Token) : Task.FromResult(Fact<IReadOnlyList<Headline>>.Off("The news is turned off in Settings.")));
             var hub = From(PolicyAction.ReadGitHub, permit => settings.ProjectFolders.Count == 0 ? Task.FromResult(Fact<GitHubStatus>.Off("No project folders are chosen in Settings.")) : facts.GitHubAsync(permit, "", limit.Token));
             var git = From(PolicyAction.ReadGit, permit => facts.GitAsync(permit, "last working day", limit.Token));
             var folder = notebook.Folder;

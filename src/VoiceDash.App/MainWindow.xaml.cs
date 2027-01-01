@@ -48,6 +48,8 @@ public partial class MainWindow : Window
         };
 
         center.Cards.Wanted += () => CommandTab.IsChecked = true;
+        Activated += (_, _) => center.Cards.InFront = true;
+        Deactivated += (_, _) => center.Cards.InFront = false;
 
         SystemPanel.DataContext = _stats;
         VersionText.Text = "v" + AppVersion.Current.Split('+')[0];
@@ -176,7 +178,7 @@ public partial class MainWindow : Window
         var w = _settings.WakeWord.Length == 0 ? "" : char.ToUpperInvariant(_settings.WakeWord[0]) + _settings.WakeWord[1..];
         var start = _center.Dashboard.WakeWordOn ? $"Start with “{w}”: " : "Press Ctrl + Alt + Space, then: ";
         TryHint.Text = $"{start}“open Spotify”   “close Notepad”   “what's the date”   “what's the weather in Toronto”   " +
-                       "“search for pancake recipes”   “show me pictures of cars”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
+                       "“search for pancake recipes”   “show me pictures of cars”   “what's in the news”   “search this” (what you copied)   “new tab”   “go to YouTube”   “close this tab”   " +
                        "“next tab”   “go to the YouTube tab”   “how many tabs are open”   “how many tokens have I used”   “scroll down”   “summarize this page”   “find pirates on this page”   “click Sign in”   “click the first video”   “search Wikipedia for pirates”   “in the search bar type black holes”   “type hello and press enter”   “do you support setting timers?”   “add a feature to set timers”   “approve”   “show me the changes”   “update yourself”   " +
                        "“on this tab, go to Wikipedia”   “bring Edge to the front”   “make it fullscreen”   “open my downloads”   “play my latest playlist”   “pause the music”   “next song”   " +
                        "“hey Claude, …” for anything else";

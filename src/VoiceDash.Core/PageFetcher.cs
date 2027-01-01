@@ -102,10 +102,19 @@ public sealed class PageFetcher : IDisposable
         return Task.Run(async () => { var (_, bytes, sent) = await DownloadAsync(permit, address, now, [], ct); return Words(bytes, sent); }, ct);
     }
 
+    /// <summary>An article for the owner to read on the dashboard. No model gets it. Not from a blocked site either.</summary>
+    /// <returns>Empty when the page has none.</returns>
+    public Task<IReadOnlyList<ArticlePart>> ArticleAsync(Permit permit, Uri address, PolicyRules now, CancellationToken ct)
+    {
+        permit.Check(PolicyAction.OpenWebsite, now, site: address);
+        if (!now.Pages || now.Profile == PolicyProfile.Restricted) throw new PageRefusedException("Reading web pages is turned off on this PC.");
+        return Task.Run(async () => { var (_, bytes, sent) = await DownloadAsync(permit, address, now, now.BlockedSites, ct); return ArticleText.Read(Words(bytes, sent)); }, ct);
+    }
+
     /// <summary>A picture for a card on the dashboard, as it comes. Whoever shows it has to look at what it really is.</summary>
     public Task<byte[]> PictureAsync(Permit permit, Uri address, PolicyRules now, CancellationToken ct)
     {
-        permit.Check(PolicyAction.SearchWeb, now, site: address);
+        permit.Check(permit.For == PolicyAction.ReadNews ? PolicyAction.ReadNews : PolicyAction.SearchWeb, now, site: address); // the news has pictures of its own
         if (address.Scheme != "https") throw new PageRefusedException("That picture isn't sent encrypted.");
         return Task.Run(async () => (await DownloadAsync(permit, address, now, now.BlockedSites, ct, picture: true)).Bytes, ct);
     }

@@ -102,7 +102,7 @@ internal sealed class CommandCenter : IDisposable
         var answering = new Answering(_claude, question => pages.AskAsync(question), _models, _understanding, lastRequest, _stop, Speaking);
 
         var web = new Web(desktop, _pages, windows, lastRequest);
-        Cards = new Cards(_pages, Opener, _who, _stop);
+        Cards = new Cards(_pages, Opener, _who, _stop, lastRequest, Speaking, _services.Clock);
         Cards.Wanted += () => ShowRequested?.Invoke();
         var searching = new Searching(settings, _services.Online, Cards, web.Search, _services.Copied, windows, lastRequest, Speaking);
         var apps = new Apps(answering, Apps, programs, desktop, (permit, site) => web.Open(permit, site, null), windows, lastRequest, _questions, Speaking);
@@ -135,7 +135,7 @@ internal sealed class CommandCenter : IDisposable
 
         _abilities = new Abilities(_who.InPhrase, _history, Speaking,
         [
-            answering, pages, _earlier, web, searching, apps, pc, typing, _websites, _jobs, _builds, Timers, _planner, show, new SkillCommands(Skills, Starter, maker, Speaking),
+            answering, pages, _earlier, web, searching, new Headlines(facts, Cards, searching.NewsAsync, Speaking, _services.Clock), apps, pc, typing, _websites, _jobs, _builds, Timers, _planner, show, new SkillCommands(Skills, Starter, maker, Speaking),
             new Folders(desktop, Speaking), new CodeWindow(features, desktop, windows, lastRequest, _questions, Speaking),
             new QuickAnswers(settings, _services.Online, SearchAsync, _tokens, lastRequest, _stop, Speaking, _services.Clock),
             new MemoryNotes(Notebook, _tidy, answering, _understanding, desktop, _stop, Speaking, _services.Clock),

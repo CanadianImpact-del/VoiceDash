@@ -51,6 +51,8 @@ public enum CommandKind
     /// when it's for the browser although none was named, as with "google cats"; everything else is shown on the dashboard.
     /// </summary>
     Search,
+    /// <summary>Target is what it should be about, or null for the headlines.</summary>
+    News,
     /// <summary>
     /// The cards on the dashboard. Target is "open" (Detail is the number, or "last"), "next", "previous", "all", "close", "close one",
     /// or "browser" (Detail is the number, or null for the one that's open).

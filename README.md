@@ -32,7 +32,8 @@ yourself" then installs the newest one, and "go back to the previous version" un
 Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt + Space. Typing the same things works too.
 
 - **Apps:** "open Spotify", "close Notepad", "bring Edge to the front", "make it fullscreen", "open my downloads"
-- **Searching:** "search for pancake recipes", "show me pictures of cars". What's found comes up on numbered cards on the dashboard, without a browser and without Claude: "show the second one", "next picture", "open it in the browser", "close the results". Pages are found by You.com. Pictures are found with [Openverse](https://openverse.org), which has those whose makers let others use them; VoiceDash is made using Openverse but is not endorsed or certified by it. "Google cats" and "search for cats in Edge" open the browser, and so does any search when the service has no answer
+- **Searching:** "search for pancake recipes", "show me pictures of cars". What's found comes up on numbered cards on the dashboard, without a browser and without Claude: "show the second one", "next picture", "open it in the browser", "close the results". A page you open is there to read, without everything around it; one that can't be shown that way opens in the browser. Pages are found by You.com. Pictures are found with [Openverse](https://openverse.org), which has those whose makers let others use them; VoiceDash is made using Openverse but is not endorsed or certified by it. "Google cats" and "search for cats in Edge" open the browser, and so does any search when the service has no answer
+- **News:** "what's in the news" shows CBC's top stories and reads out the first three. "Open the first one" and "scroll down" to read. "Any news about the ferry" searches for it
 - **Browser:** "go to YouTube", "new tab", "next tab", "scroll down", "find pirates on this page"
 - **Clicking on web pages:** "click Sign in", "press the Subscribe button", "click the first video", "open the third link"
 - **Typing:** "type hello", "press tab", "press enter"
@@ -88,7 +89,7 @@ VoiceDash can try a small model on your own PC before Claude, for phrases that a
 
 The local model can also answer from a copy of Wikipedia on your PC. Download [kiwix-tools](https://download.kiwix.org/release/kiwix-tools/) and a `.zim` file from [Kiwix](https://download.kiwix.org/zim/wikipedia/) (`wikipedia_en_all_mini` has the introduction of every article, about 13 GB), then set both paths in Settings › Local model.
 
-The model names the article to read, `kiwix-serve` finds it along with the best search matches, and the model answers only from those. If the answer isn't there, Claude gets the question. News, prices and "who is ... now" always go to Claude, because the copy is as old as its download.
+The model names the article to read, `kiwix-serve` finds it along with the best search matches, and the model answers only from those. If the answer isn't there, Claude gets the question. Questions about what happened lately, prices and "who is ... now" always go to Claude, because the copy is as old as its download.
 
 ### Is a big local model any good at coding?
 

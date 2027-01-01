@@ -53,6 +53,17 @@ public class WebSearchTests
         Assert.Equal("fix a door", Words(WebSearch.PagesRequest(" fix a\n door ")));
         Assert.Equal(50, Words(WebSearch.PagesRequest(string.Join(' ', Enumerable.Range(1, 90)))).Split(' ').Length);
         Assert.Equal("https://api.openverse.org/v1/images/?page_size=6&q=red%20%26%20blue", WebSearch.Pictures("red & blue").AbsoluteUri);
+        Assert.Contains("\"freshness\":\"week\"", WebSearch.PagesRequest("ferry news", news: true));
+        Assert.DoesNotContain("freshness", WebSearch.PagesRequest("ferry news"));
+    }
+
+    [Fact]
+    public void Says_how_old_it_is()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.FromHours(-5));
+        string Ago(double minutes) => new WebCard("", new("https://a.test/"), "", now.AddMinutes(-minutes).ToUniversalTime()).Ago(now);
+        Assert.Equal(["", "just now", "12 minutes ago", "1 hour ago", "3 hours ago", "Dec 29, 2026"], new double[] { -60, 1, 12, 61, 185, 1500 }.Select(Ago));
+        Assert.Equal("", new WebCard("", new("https://a.test/"), "").Ago(now));
     }
 
     // ---------- what's said ----------
