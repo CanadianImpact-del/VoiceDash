@@ -356,7 +356,7 @@ says Dwayne, press enter
     on screen only: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     not aloud, the voice is off: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -629,7 +629,7 @@ says Dwayne, press enter
     on screen only: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     not aloud, the voice is off: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 clicks Test voice
     not aloud, the voice is off: Hi, I'm your VoiceDash. It's 2 degrees and cloudy right now. Want me to open Spotify?
@@ -639,7 +639,6 @@ types what time is it
     on screen: You: what time is it
     answers: It's 2:30 PM.
     Last request: a command, without a model. Nothing left this PC.
-    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Typed command; parser: Time
 
 # Only its name

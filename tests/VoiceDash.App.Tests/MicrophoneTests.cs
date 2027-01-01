@@ -283,6 +283,17 @@ public class LostMicrophoneTests
         Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
     }, rig => rig.Mic.Plugged = null);
 
+    /// <summary>With the voice off, nothing says that the words are dealt with.</summary>
+    [Theory]
+    [InlineData("Dwayne, press enter")]
+    [InlineData("Dwayne, close notepad")]
+    public void Words_dont_stay_on_screen_while_a_card_waits(string phrase) => Rig.Run(async rig =>
+    {
+        await rig.Say(phrase);
+        Assert.True(rig.Center.Log[^1] is { AwaitingClick: true } or { AwaitingAnswer: true });
+        Assert.Equal(MicState.Listening, rig.Center.Listening.State);
+    }, rig => { rig.Settings.SpeakReplies = false; rig.Programs.Running.Add("Notepad"); });
+
     /// <summary>Each of these goes back to the resting state in a place of its own.</summary>
     /// <param name="end">What it says at the end.</param>
     [Theory]

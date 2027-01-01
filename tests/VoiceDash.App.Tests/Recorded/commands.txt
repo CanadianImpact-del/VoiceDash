@@ -769,7 +769,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -824,7 +824,7 @@ says Dwayne, click delete my account
     on screen: Click “Delete my account” on shop.test. That could buy, send, change or delete something.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, click delete my account”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -1237,7 +1237,7 @@ says Dwayne, type hello and press enter
     on screen: Type “hello” in Foo. I can't tell what kind of box has the keyboard.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, type hello and press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
