@@ -106,3 +106,4 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - VoiceDash starts on a PC without a sound device.
 - Closing VoiceDash waits for the last things to be written, also when the PC is busy.
 - No voice is downloaded while spoken replies are off.
+- Started without loudspeakers or a headset, VoiceDash speaks once there is one. It used to stay silent until you restarted it.

@@ -45,7 +45,7 @@ public sealed class SpeakerTests : IDisposable
 
     public SpeakerTests()
     {
-        _speaker = new Speaker(_piper, [_pocket, _kokoro], _output, hasSound: true);
+        _speaker = new Speaker(_piper, [_pocket, _kokoro], _output, () => true);
         _speaker.Notice += n => { lock (_notices) _notices.Add(n); };
         _speaker.Started += () => Interlocked.Increment(ref _started);
         _speaker.Finished += () => Interlocked.Increment(ref _finished);
@@ -133,7 +133,7 @@ public sealed class SpeakerTests : IDisposable
     private async Task<(Speaker, SpeechOutput)> PlayOn(Func<IWavePlayer> device)
     {
         var output = new SpeechOutput { NewDevice = device };
-        var speaker = new Speaker(_piper, [], output, hasSound: true);
+        var speaker = new Speaker(_piper, [], output, () => true);
         speaker.Notice += n => { lock (_notices) _notices.Add(n); };
         speaker.Configure(_piper.Voices[0], 0, 0);
         await speaker.WaitUntilReadyAsync();
@@ -167,7 +167,7 @@ public sealed class SpeakerTests : IDisposable
             Assert.Equal(TimeSpan.Zero, output.Waiting); // at once
             await rig.Until(() => rig.Center.Listening.State == MicState.Listening, "listening again");
             Assert.True(!rig.Mic.Paused && rig.Center.Listening.MicLive);
-        }, rig => rig.Voice = new Speaker(_piper, [], output, hasSound: true));
+        }, rig => rig.Voice = new Speaker(_piper, [], output, () => true));
     }
 
     [Fact]
@@ -201,6 +201,23 @@ public sealed class SpeakerTests : IDisposable
         output.NewDevice = Nothing;
         await Say("Six.");
         Assert.Equal(2, _notices.Count);
+    }
+
+    [Fact]
+    public async Task Started_without_anything_to_play_on_it_speaks_once_there_is()
+    {
+        bool sound = false;
+        using var speaker = new Speaker(_pocket, [], _output, () => sound);
+        speaker.Configure(_pocket.Voices[0], 0, 0);
+        speaker.Say("One.");
+        Assert.False(speaker.IsSpeaking); // or the microphone would wait for the end of it
+        Assert.Equal(0, _pocket.Prepares);
+        sound = true;
+        speaker.Say(""); // whatever comes first gets the voice ready
+        await speaker.WaitUntilReadyAsync();
+        speaker.Say("Two.");
+        await Until(() => !speaker.IsSpeaking);
+        Assert.Equal(["Two."], _pocket.Spoken);
     }
 
     [Fact]

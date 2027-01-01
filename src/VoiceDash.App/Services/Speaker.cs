@@ -34,7 +34,8 @@ public sealed class Speaker : ISpeaker
     private int _queued, _volume = 100, _rate, _slow;
     private bool _givenUp;
     private bool _silent; // there's nothing to play sound on, and that was said
-    private readonly bool _hasSound;
+    private readonly Func<bool> _hasSound;
+    private bool _waiting; // for something to play sound on, since the voice was chosen
     private IReadOnlyDictionary<string, string> _pronunciations = new Dictionary<string, string>();
 
     private sealed record Sentence(string Text, CancellationToken Stop, ISpeechEngine? With = null, TaskCompletionSource<VoiceMeasure?>? Measure = null);
@@ -44,10 +45,10 @@ public sealed class Speaker : ISpeaker
     /// <summary>Something to tell the user, such as a voice download starting or failing.</summary>
     public event Action<string>? Notice;
 
-    public Speaker() : this(new PiperVoice(), [new LocalSpeechEngine(LocalSpeech.Pocket), new LocalSpeechEngine(LocalSpeech.Kokoro)], new SpeechOutput(), HasSound()) { }
+    public Speaker() : this(new PiperVoice(), [new LocalSpeechEngine(LocalSpeech.Pocket), new LocalSpeechEngine(LocalSpeech.Kokoro)], new SpeechOutput(), HasSound) { }
 
     /// <summary>For tests.</summary>
-    internal Speaker(ISpeechEngine piper, IReadOnlyList<ISpeechEngine> others, ISpeechOutput output, bool hasSound)
+    internal Speaker(ISpeechEngine piper, IReadOnlyList<ISpeechEngine> others, ISpeechOutput output, Func<bool> hasSound)
     {
         (_piper, _engines, _output, _hasSound) = (piper, [piper, .. others], output, hasSound);
         try { _windows = new WindowsVoices(); }
@@ -58,7 +59,7 @@ public sealed class Speaker : ISpeaker
         new Thread(Work) { IsBackground = true, Name = "Speech" }.Start();
     }
 
-    private static bool HasSound() => NAudio.Wave.WaveInterop.waveOutGetNumDevs() > 0; // without one, replies show as text
+    private static bool HasSound() => NAudio.Wave.WaveInterop.waveOutGetNumDevs() > 0;
 
     public bool Enabled { get; set; } = true;
     public bool IsSpeaking => Volatile.Read(ref _queued) > 0;
@@ -70,9 +71,10 @@ public sealed class Speaker : ISpeaker
     /// <summary>voice is a name from Voices; null means the default natural voice.</summary>
     public void Configure(string? voice, int rate, int volume)
     {
-        if (!_hasSound || !Enabled) return; // nothing to download or start for a voice that isn't used
-        (_rate, _volume, _slow, _givenUp) = (rate, volume, 0, false);
+        if (!Enabled) return; // nothing to download or start for a voice that isn't used
         voice ??= NaturalVoice.Default.Name;
+        (_voice, _rate, _volume, _slow, _givenUp) = (voice, rate, volume, 0, false);
+        if (_waiting = !_hasSound()) return; // nor for one that can't be heard: replies are only on screen
         _chosen = _engines.FirstOrDefault(e => e.Voices.Contains(voice));
         if (_chosen is null && NaturalVoice.Find(voice) is { } allowed) (_chosen, voice) = (_piper, allowed.Name); // one that isn't allowed here
         (_voice, _restarted) = (voice, 0);
@@ -101,7 +103,9 @@ public sealed class Speaker : ISpeaker
 
     public void Say(string? text)
     {
-        if (!Enabled || !_hasSound) return;
+        if (!Enabled) return;
+        if (_waiting) Configure(_voice, _rate, _volume); // a headset may have been plugged in since
+        if (_waiting) return;
         var clean = SpeechText.Clean(text);
         if (clean.Length > 0) Add(new Sentence(clean, _speaking.Token));
     }
@@ -273,7 +277,7 @@ public sealed class Speaker : ISpeaker
     public Task<VoiceMeasure?> PlayAsync(string voice, string text)
     {
         ISpeechEngine? engine = _engines.FirstOrDefault(e => e.Voices.Contains(voice)) ?? _windows;
-        if (!_hasSound || engine is null) return Task.FromResult<VoiceMeasure?>(null);
+        if (!_hasSound() || engine is null) return Task.FromResult<VoiceMeasure?>(null);
         var measure = new TaskCompletionSource<VoiceMeasure?>();
         Add(new Sentence(SpeechText.Clean(text), _speaking.Token, engine, measure));
         return measure.Task;

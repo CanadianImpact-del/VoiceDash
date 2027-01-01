@@ -1,7 +1,7 @@
 # Baseline, 1 January 2027
 
 What VoiceDash was on this day, before the changes of this year: the version, its tests, its speed and its known mistakes. It's what
-later versions are compared with. The numbers are what was measured, and no targets.
+later versions are compared with. The numbers are what was measured, and no targets. Mistakes that were repaired since say so.
 
 ## The version
 
@@ -83,7 +83,7 @@ words are being recognized, while they're on screen, and before each step of som
 | 1 | The screen says "Listening" from the first moment, and not only once it can hear. The first time, while the speech model is downloaded, that's minutes | Start it with an empty `VOICEDASH_DATA` folder | Medium | Code |
 | 2 | When listening can't start, such as without internet the first time, it's never tried again | The same without internet, then connect | Medium | Code |
 | 3 | When Windows' privacy settings block the microphone, it doesn't say so. All it knows is "Check that it's plugged in" | Windows settings › Privacy & security › Microphone, turn off desktop apps | Medium | Code |
-| 4 | Started without loudspeakers or a headset, it stays silent after one is plugged in | Turn off all sound outputs in Windows, start it, turn one on | Low | Code |
+| 4 | Started without loudspeakers or a headset, it stays silent after one is plugged in | Turn off all sound outputs in Windows, start it, turn one on | Low | Repaired |
 | 5 | With "Speak replies" off, the screen keeps saying "Heard: …" while a card waits for a click or a yes | Say "Dwayne, press enter" in Notepad | Low | Code |
 | 6 | `voice.log` has no dates and says nothing about the microphone coming and going, so problems can't be looked up later | Read it | Medium | Code |
 | 7 | Nothing shows how VoiceDash does with a real voice, room and microphone | | High | A person with a microphone |
