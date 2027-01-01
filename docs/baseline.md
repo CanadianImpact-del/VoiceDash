@@ -74,7 +74,7 @@ one that gives no sound, and what the screen says meanwhile, also while it's mut
 words are being recognized, while they're on screen, and before each step of something longer (`EmergencyStopTests`, `NothingHangsTests`).
 
 **Not tested:** Emergency stop in the middle of a phrase, and everything in [the release checklist](release-checklist.md) under
-"Microphone". That takes a person, a room and a few microphones.
+"Microphone". That takes a person, a room and a few microphones. Since then there's [a test for it](microphone-test.md) that says what to do.
 
 ## Known mistakes
 
@@ -86,7 +86,7 @@ words are being recognized, while they're on screen, and before each step of som
 | 4 | Started without loudspeakers or a headset, it stays silent after one is plugged in | Turn off all sound outputs in Windows, start it, turn one on | Low | Repaired |
 | 5 | With "Speak replies" off, the screen keeps saying "Heard: …" while a card waits for a click or a yes | Say "Dwayne, press enter" in Notepad | Low | Repaired |
 | 6 | `voice.log` has no dates and says nothing about the microphone coming and going, so problems can't be looked up later | Read it | Medium | Repaired |
-| 7 | Nothing shows how VoiceDash does with a real voice, room and microphone | | High | A person with a microphone |
+| 7 | Nothing shows how VoiceDash does with a real voice, room and microphone | [The microphone test](microphone-test.md), which nobody has done yet | High | A person with a microphone |
 | 8 | Asking Claude, the weather, news, calendar, web pages, Git and GitHub: the rules are asked first, but what does it would also run without their permit | `DoorTests`, the list `WithoutPermit` | Medium | Code |
 | 9 | No release was ever made, so installing, updating and going back were only tried by hand, and nothing is signed | [Release checklist](release-checklist.md) | High | The repository's owner |
 | 10 | When VoiceDash crashes, nothing makes sure that the program of a Piper voice ends too. Windows does that for its other helpers | `PiperVoice.cs` doesn't use `JobObject` | Low | Code |

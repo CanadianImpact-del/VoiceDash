@@ -17,6 +17,8 @@ account or a virtual machine keeps your own VoiceDash out of it.
 
 ### Microphone
 
+- [ ] `scripts/microphone-test.ps1`, which tells you what to say and do. The numbers aren't worse than the last ones in
+      [microphone-test.md](microphone-test.md).
 - [ ] First start: the notice comes first, and nothing is heard before you accept.
 - [ ] Wake word and a command from across the room; two phrases in a row; a phrase with a long pause.
 - [ ] Only the wake word, and the command a moment later. Ctrl + Alt + Space, and a command without the wake word.
@@ -29,6 +31,8 @@ account or a virtual machine keeps your own VoiceDash out of it.
 - [ ] With the other sound devices turned off in Windows: unplug the headset in the middle of an answer. It listens again at
       once, or says that the microphone is gone. Plugged in again, it speaks.
 - [ ] Started without any microphone: it says so, and typing works. Plug one in: it hears you.
+- [ ] Started without anything to play sound on: replies are on screen. Plug a headset in: it speaks.
+- [ ] Started without internet and with an empty `VOICEDASH_DATA` folder: it says that it can't listen and keeps trying. Connect: it listens.
 
 ### Approvals and typing
 

@@ -145,6 +145,7 @@ After changing a package, `dotnet restore` updates the `packages.lock.json` file
 from the same folder first, because its files are locked. To try a build without touching your own data, set `VOICEDASH_DATA` to
 the full path of an empty folder before starting it. VoiceDash doesn't start when it isn't a full path.
 
-The numbers and known mistakes that changes are compared with: [docs/baseline.md](docs/baseline.md). Releases:
+The numbers and known mistakes that changes are compared with: [docs/baseline.md](docs/baseline.md). How well it hears you, with a
+test that tells you what to say: [docs/microphone-test.md](docs/microphone-test.md). Releases:
 [docs/release-checklist.md](docs/release-checklist.md). What changed: [CHANGELOG.md](CHANGELOG.md). What VoiceDash uses
 from others, and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). VoiceDash itself has no license yet.
