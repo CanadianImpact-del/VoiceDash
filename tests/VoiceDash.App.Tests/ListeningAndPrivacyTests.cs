@@ -75,7 +75,10 @@ public class ListeningAndPrivacyTests
     public void Words_are_written_down_only_when_asked() => Rig.Run(async rig =>
     {
         await rig.Say("Dwayne, open notepad");
+        await rig.Say("open notepad");
+        await rig.Say("I opened a notepad");
         Assert.DoesNotContain("otepad", File.ReadAllText(VoiceLog.FilePath));
+        Assert.Single(File.ReadAllLines(VoiceLog.FilePath), line => line.EndsWith("a command, without my name")); // the name may have been missed
         rig.Settings.LogHeardWords = true;
         rig.Center.ApplySettings();
         await rig.Say("Dwayne, open notepad");

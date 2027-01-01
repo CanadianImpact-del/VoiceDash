@@ -37,6 +37,7 @@ internal sealed class CommandCenter : IDisposable
     private readonly Websites _websites;
     private readonly Jobs _jobs;
     private readonly Builds _builds;
+    private readonly TidyNotes _tidy;
     private readonly EarlierAnswers _earlier;
     private readonly SkillRuns _skillRuns;
     private readonly BriefReader _briefReader;
@@ -55,11 +56,11 @@ internal sealed class CommandCenter : IDisposable
     public Timers Timers { get; }
     public IReadOnlyList<ComingUp> Upcoming => Timers.Upcoming;
     public Notebook Notebook { get; }
-    public TidyNotes Tidy { get; }
     public KeptAnswers Kept { get; }
     public SkillList Skills { get; }
     public SkillStarter Starter { get; }
     public MorningBrief Brief { get; }
+    public Cards Cards { get; }
 
     private static PolicyRules Rules => Policies.Current; // the settings with the organization's policy on top
 
@@ -100,7 +101,10 @@ internal sealed class CommandCenter : IDisposable
         var pages = new PageQuestions(_claude, _models, desktop, _pages, windows, lastRequest, _who, _stop, Speaking);
         var answering = new Answering(_claude, question => pages.AskAsync(question), _models, _understanding, lastRequest, _stop, Speaking);
 
-        var web = new Web(desktop, _pages, _services.Copied, windows, lastRequest, Speaking);
+        var web = new Web(desktop, _pages, windows, lastRequest);
+        Cards = new Cards(_pages, Opener, _who, _stop, lastRequest, Speaking, _services.Clock);
+        Cards.Wanted += () => ShowRequested?.Invoke();
+        var searching = new Searching(settings, _services.Online, Cards, web.Search, _services.Copied, windows, lastRequest, Speaking);
         var apps = new Apps(answering, Apps, programs, desktop, (permit, site) => web.Open(permit, site, null), windows, lastRequest, _questions, Speaking);
         var pc = new PcControls(_services.Windows, desktop, windows, _stop, Speaking);
         var typing = new Typing(desktop, windows, _questions, Speaking);
@@ -111,16 +115,16 @@ internal sealed class CommandCenter : IDisposable
         _builds.Leave += () => ExitRequested?.Invoke();
         Task<(bool, string)> SearchAsync(Asker by, string words) => windows.RunAsync(() => web.Search(Ruling.On(new(PolicyAction.OpenWebsite, by)).Permit, words));
         Timers = new Timers(_database, _services.Windows, _services.Clock, _questions, Speaking);
-        Tidy = new TidyNotes(Notebook, _models, lastRequest, _thinking, _stop, _questions, Speaking);
+        _tidy = new TidyNotes(Notebook, _models, lastRequest, _thinking, _stop, _questions, Speaking);
         _earlier = new EarlierAnswers(Kept, answering, _who, _understanding, unheard, lastRequest, _stop, _questions, Speaking, _services.Clock);
         var show = new ShowAndHide(Speaking);
         show.Show += () => ShowRequested?.Invoke();
         show.Hide += () => HideRequested?.Invoke();
 
         var git = new GitSource(_services.Commands);
-        var facts = new Facts(settings, _history, lastRequest, _services.Clock, git, new GitHubSource(_services.Commands, git), _services.Calendar, _services.Weather, _services.News);
+        var facts = new Facts(settings, _history, lastRequest, _services.Clock, git, new GitHubSource(_services.Commands, git), _services.Online);
         Skills = new SkillList(settings, Apps, _understanding, _history);
-        var maker = new SkillMaker(Skills, _models, lastRequest, _who, _thinking, _questions, Speaking);
+        var maker = new SkillMaker(Skills, _models, lastRequest, _thinking, _questions, Speaking);
         var tools = new SkillTools(facts, notes, pc.Battery, maker, _history, _thinking, _questions, Speaking,
             (action, ruling) => _abilities!.CarryOutAsync(new ToolRequest(action, ModelSpeaks: true, Question: null), ruling));
         _skillRuns = new SkillRuns(tools, Skills, _models, Notebook, _history, lastRequest, _thinking, _stop, Speaking, _services.Clock);
@@ -131,10 +135,10 @@ internal sealed class CommandCenter : IDisposable
 
         _abilities = new Abilities(_who.InPhrase, _history, Speaking,
         [
-            answering, pages, _earlier, web, apps, pc, typing, _websites, _jobs, _builds, Timers, _planner, show, new SkillCommands(Skills, Starter, maker, Speaking),
+            answering, pages, _earlier, web, searching, new Headlines(facts, Cards, searching.NewsAsync, Speaking, _services.Clock), apps, pc, typing, _websites, _jobs, _builds, Timers, _planner, show, new SkillCommands(Skills, Starter, maker, Speaking),
             new Folders(desktop, Speaking), new CodeWindow(features, desktop, windows, lastRequest, _questions, Speaking),
-            new QuickAnswers(settings, _services.Weather, SearchAsync, _tokens, lastRequest, _stop, Speaking, _services.Clock),
-            new MemoryNotes(Notebook, Tidy, answering, _understanding, desktop, _stop, Speaking, _services.Clock),
+            new QuickAnswers(settings, _services.Online, SearchAsync, _tokens, lastRequest, _stop, Speaking, _services.Clock),
+            new MemoryNotes(Notebook, _tidy, answering, _understanding, desktop, _stop, Speaking, _services.Clock),
         ]);
         answering.Chain =
         [
@@ -142,7 +146,7 @@ internal sealed class CommandCenter : IDisposable
             new LocalAnswers(_models, notes, Kept, unheard, lastRequest, _thinking, Speaking, (action, words, pressed) => _abilities.RunAsync(action, CommandSource.LocalModel, _who.FollowUp, words, pressed)),
             new ClaudeAnswers(unheard, lastRequest),
         ];
-        _phrases = new Phrases(_understanding, _questions, Skills, Starter, _briefReader, _websites.Stop, apps.Close,
+        _phrases = new Phrases(_understanding, _questions, Skills, Starter, _briefReader, _websites.Stop, apps.Close, searching.Means,
             new Steps(_abilities, desktop, _history, lastRequest, _who, _stop, Speaking), lastRequest, _history, Speaking);
 
         if (settings.LoadNotice is { } notice) Speaking.Show(notice);
@@ -163,7 +167,7 @@ internal sealed class CommandCenter : IDisposable
         FollowUp = new FollowUpWindow(settings, _questions, _services.Windows, Speaking, _services.Clock, () => _microphone?.InSpeech == true || _transcribing!.Busy);
         Listening = new Listening(ui, settings, _microphone, _speaker, FollowUp, quiet, _questions, _thinking, _phrases, Speaking, _services.AfterSpeaking, _services.SendDelay);
         _speech = new SpeechModels(_whisper, ui, _history, Speaking);
-        _transcribing = new Transcribing(ui, _microphone, _speech, Listening, quiet, _questions, _understanding, Apps, _stop, Speaking);
+        _transcribing = new Transcribing(ui, _microphone, _speech, Listening, quiet, _questions, _understanding, Apps, _stop, Speaking, _services.Clock);
 
         Dashboard = new Dashboard(settings, Listening, FollowUp, _questions, _thinking, _models, _skillRuns, Brief, () => _websites.Making, lastRequest);
         Dashboard.Switched += ApplySettings;
@@ -255,13 +259,23 @@ internal sealed class CommandCenter : IDisposable
     private void DatabaseFault(Exception ex)
     {
         AppPaths.LogError("The database", ex);
-        if (ex is DatabaseLockedException)
-            _ui.BeginInvoke(() => Speaking.Show(DatabaseLockedText + " You can start a new one in Settings, under Privacy."));
+        var text = ex switch
+        {
+            DatabaseLockedException => DatabaseLockedText + " You can start a new one in Settings, under Privacy.",
+            NewerDatabaseException => NewerDatabaseText, // somebody went back a version
+            _ => null,
+        };
+        if (text is not null) _ui.BeginInvoke(() => Speaking.Show(text));
     }
 
+    private const string WithoutDatabase = " Until then I don't keep any history, and a new reminder only lasts until I'm closed. Everything else works.";
+
     public const string DatabaseLockedText =
-        "I can't open my encrypted history: its key is missing or belongs to another Windows account, or the file is damaged. " +
-        "The files are untouched and I'm not keeping any history. Everything else works.";
+        "I can't open my encrypted history and reminders: the key is missing or belongs to another Windows account, or the file is damaged. " +
+        "The files are untouched." + WithoutDatabase;
+
+    public const string NewerDatabaseText =
+        "A newer version of me changed how my history and reminders are kept, so I can't read them. They're untouched, and back once you update." + WithoutDatabase;
 
     public bool DatabaseLocked => _database.Locked;
 
@@ -296,6 +310,7 @@ internal sealed class CommandCenter : IDisposable
         Brief.Forget();
         _briefReader.DontOffer();
         Log.Clear();
+        Cards.Close();
         Listening.Forget();
         bool history = _database.Locked ? await _database.StartFreshAsync() && Privacy.DeleteSetAside() : await _history.ClearAsync();
         return files && history;
@@ -322,6 +337,11 @@ internal sealed class CommandCenter : IDisposable
 
     /// <summary>Something was said that isn't carried out yet.</summary>
     internal bool Handling => _transcribing.Busy || Listening.Sending || _thinking.Searching;
+
+    // ---------- buttons on the Memory page ----------
+
+    public void TidyNotes() => _stop.Unwaited(_tidy.RunAsync(Ruling.On(new(PolicyAction.ChangeMemory, _who.AtTheScreen))));
+    public void Forget(MemoryNote note) => _stop.Unwaited(Notebook.ForgetAsync([note]));
 
     // ---------- updates, see Builds ----------
 

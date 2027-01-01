@@ -12,8 +12,6 @@ public enum JobKind { Download, Update, FeatureBuild }
 /// </summary>
 public sealed class History
 {
-    public const int DefaultDays = 90;
-
     internal const string Tables1 =
         """
         CREATE TABLE event (id INTEGER PRIMARY KEY, at TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT, ms INTEGER);

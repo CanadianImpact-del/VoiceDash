@@ -13,8 +13,9 @@ internal sealed class TidyNotes(Notebook notebook, Models models, LastRequest la
         "required":["title","notes"],"additionalProperties":false}},"conflicts":{"type":"array","maxItems":10,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer"}}}},"required":["topics","conflicts"],"additionalProperties":false}
         """)!;
 
-    public async Task<bool> RunAsync()
+    public async Task<bool> RunAsync(Ruling ruling)
     {
+        if (ruling.Refused) { speaking.Reply(ruling.Result.Reason); return false; }
         bool useLocal = models.LocalReady(), claude = models.ClaudeReady && !notebook.KeepHere;
         if (!useLocal && !claude) { speaking.Reply(models.LocalAllowed ? "The local model is still loading. Try again in a moment." : notebook.KeepHere ? "Your notes stay on this PC, so tidying them needs the local model." : "Tidying notes needs Claude or the local model, and neither is set up."); return false; }
         var (folder, pressed) = (notebook.Folder, stop.Token);
@@ -34,7 +35,7 @@ internal sealed class TidyNotes(Notebook notebook, Models models, LastRequest la
         IReadOnlyList<WikiChange> changes;
         try
         {
-            using ISkillTalk talk = useLocal ? models.BeginLocal() : models.BeginClaude();
+            using ISkillTalk talk = useLocal ? models.BeginLocal() : models.BeginClaude(Ruling.On(new(PolicyAction.AskClaude, ruling.By)).Permit);
             lastRequest.Handled($"tidying your notes, with {talk.Model}", useLocal ? null : "some of your notes");
             var reply = await talk.NextAsync(WikiTidy.SystemPrompt, [new SkillLine(false, WikiTidy.Question(notes, sorted, topics))], (JsonObject)Schema.DeepClone(), job.Token);
             changes = await Task.Run(() => WikiTidy.Plan(folder, WikiTidy.Read(reply, notes, sorted, topics)));
@@ -43,12 +44,13 @@ internal sealed class TidyNotes(Notebook notebook, Models models, LastRequest la
         catch (OperationCanceledException) when (job.IsCancellationRequested) { return false; }
         catch (FormatException) { speaking.Reply("I couldn't sort them this time. Try again later."); return false; }
         catch (ClaudeCodeException ex) { speaking.Reply(ex.Message); return false; }
-        catch (Exception ex) when (ex is not MemoryException) { AppPaths.LogError("Tidying notes", ex); speaking.Reply("I couldn't sort them this time. Try again later."); return false; }
+        catch (Exception ex) when (ex is not (MemoryException or InputRefusedException)) { AppPaths.LogError("Tidying notes", ex); speaking.Reply("I couldn't sort them this time. Try again later."); return false; }
         finally { thinking.End(job); }
         if (changes.Count == 0) { speaking.Reply("Your notes are tidy already."); return true; }
-        if (await questions.ApproveAsync(PolicyAction.ChangeMemory, $"Tidy your notes like this? {(useLocal ? "The local model" : "Claude")} sorted them; the words are yours.\n\n{string.Join("\n\n", changes.Select(c => c.Diff))}", "Okay, I left them as they are.") is null) return false;
+        if (await questions.ApproveAsync(PolicyAction.ChangeMemory, $"Tidy your notes like this? {(useLocal ? "The local model" : "Claude")} sorted them; the words are yours.\n\n{string.Join("\n\n", changes.Select(c => c.Diff))}", "Okay, I left them as they are.") is not { } yes) return false;
+        var permit = ruling.With(yes);
         var problems = new List<string>();
-        await Task.Run(() => { foreach (var change in changes) try { folder.Apply(change); } catch (MemoryException ex) { problems.Add(ex.Message); } });
+        await Task.Run(() => { foreach (var change in changes) try { folder.Apply(permit.Again(), Policies.Current, change); } catch (MemoryException ex) { problems.Add(ex.Message); } });
         speaking.Reply(problems.Count == 0 ? "Done. The earlier versions are kept." : string.Join(" ", problems), pressed);
         _ = notebook.RefreshAsync();
         return problems.Count == 0;

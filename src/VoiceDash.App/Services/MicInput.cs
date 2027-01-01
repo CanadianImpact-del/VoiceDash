@@ -21,6 +21,7 @@ public sealed class MicInput : IDisposable
 
     /// <summary>The ID of the microphone Windows uses, or null when there's none, and how to get at it. Tests have their own.</summary>
     internal Func<string?> Wanted = WindowsControls.DefaultMicrophone;
+    internal Func<bool> Forbidden = WindowsControls.MicrophoneBlocked;
     internal Func<string, (IWaveIn Device, string Name)?> Find = FindInWindows;
 
     /// <summary>16 kHz, 16 bit, mono, and how many bytes of it count.</summary>
@@ -28,13 +29,18 @@ public sealed class MicInput : IDisposable
     /// <summary>Sound comes from this microphone from now on, or from none. Nothing may be waited for in here.</summary>
     public event Action<string?>? Changed;
 
+    /// <summary>Windows' privacy settings keep the microphone from programs like this one.</summary>
+    public bool Blocked { get; private set; }
+
     public void Start() => new Thread(() => { do Look(); while (!_over.Wait(1000)); }) { IsBackground = true, Name = "Microphone" }.Start();
 
     internal void Look()
     {
         try
         {
-            var wanted = Wanted(); // Windows may take a moment, and sound goes on meanwhile
+            // Windows may take a moment, and sound goes on meanwhile.
+            Blocked = Forbidden();
+            var wanted = Blocked ? null : Wanted();
             lock (_lock) { if (!_over.IsSet) Use(wanted); }
         }
         catch (Exception ex) // nobody else would catch it on this thread, and the next look may go better

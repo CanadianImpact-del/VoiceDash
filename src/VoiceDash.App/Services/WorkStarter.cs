@@ -27,10 +27,11 @@ public static class WorkStarter
     }
 
     /// <summary>A new folder with a copy of the file, and what Claude Code is asked to do.</summary>
-    internal static string Fill(string wish, string? file, string root)
+    internal static string Fill(Permit permit, string wish, string? file, string root)
     {
+        Policies.Check(permit, PolicyAction.StartWork);
         if (file is not null && new FileInfo(file).Length > Work.MostBytes) throw new IOException("The file is too big to copy.");
-        var folder = Website.NewFolder(root, Work.FolderName(wish));
+        var folder = Website.NewFolder(permit, root, Work.FolderName(wish));
         if (file is not null)
         {
             // Excel keeps a file open while it's in use, but lets others read it.

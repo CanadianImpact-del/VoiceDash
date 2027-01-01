@@ -52,7 +52,7 @@ public class FeatureTests
         var refused = new List<CommandKind>();
         foreach (var kind in all.Kinds)
             if (!await abilities.RunAsync(new VoiceCommand(kind), phrase)) refused.Add(kind);
-        Assert.Equal([CommandKind.None, CommandKind.Brief, CommandKind.Confirm, CommandKind.Deny, CommandKind.AskClaude, CommandKind.Time, CommandKind.Date, CommandKind.Weather,
+        Assert.Equal([CommandKind.None, CommandKind.Brief, CommandKind.Confirm, CommandKind.Deny, CommandKind.AskClaude, CommandKind.Time, CommandKind.Date, CommandKind.Weather, CommandKind.News,
             CommandKind.RecentDownloads, CommandKind.TokenUsage, CommandKind.Battery], all.Done);
         Assert.Equal(all.Kinds.Except(all.Done), refused);
         Assert.Equal(refused.Select(_ => "Say my name first for that."), lines.Select(line => line.Text));

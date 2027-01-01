@@ -146,9 +146,11 @@ public sealed partial class MemoryFolder(string root)
     // ---------- writing ----------
 
     /// <summary>Writes a new file in raw. It never touches one that's there.</summary>
+    /// <param name="rules">The ones in force by now.</param>
     /// <exception cref="MemoryException">With words for the user.</exception>
-    public MemoryNote Save(string text, NoteSource source, string from, DateTimeOffset now)
+    public MemoryNote Save(Permit permit, PolicyRules rules, string text, NoteSource source, string from, DateTimeOffset now)
     {
+        permit.Check(PolicyAction.ChangeMemory, rules);
         text = OneLine(text);
         from = OneLine(from).Replace("\"", "'");
         if (text.Length is 0 or > LongestNote) throw new MemoryException(text.Length == 0 ? "There's nothing to remember in that." : "That's too long for one note.");
@@ -171,7 +173,7 @@ public sealed partial class MemoryFolder(string root)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new MemoryException("I couldn't write to the memory folder, so that isn't saved.", ex); }
     }
 
-    /// <summary>A finished result. The newest version of a day wins.</summary>
+    /// <summary>A finished result of VoiceDash's own. The newest version of a day wins, and nothing of the owner's is in that folder.</summary>
     public string SaveOutput(string name, string text)
     {
         var file = Path.Combine("outputs", name + ".md");
@@ -208,9 +210,16 @@ public sealed partial class MemoryFolder(string root)
     }
 
     /// <summary>Makes a change that was shown, unless the file isn't what it was then. Keeps the version before.</summary>
-    /// <param name="keep">False when something is being forgotten: then no copy may stay either.</param>
-    public void Apply(WikiChange change, bool keep = true)
+    public void Apply(Permit permit, PolicyRules rules, WikiChange change)
     {
+        permit.Check(PolicyAction.ChangeMemory, rules);
+        Change(permit, change, keep: true);
+    }
+
+    /// <param name="keep">False when something is being forgotten: then no copy may stay either.</param>
+    private void Change(Permit permit, WikiChange change, bool keep)
+    {
+        permit.StillWanted();
         var path = Full(change.File);
         if ((File.Exists(path) ? Read(change.File) : null) != change.Before) throw new MemoryException($"{change.File} has changed in the meantime, so I left it alone.");
         try
@@ -244,11 +253,12 @@ public sealed partial class MemoryFolder(string root)
     }
 
     /// <summary>Deletes what was shown. Says what couldn't be.</summary>
-    public IReadOnlyList<string> Forget(ForgetPlan plan)
+    public IReadOnlyList<string> Forget(Permit permit, PolicyRules rules, ForgetPlan plan)
     {
+        permit.Check(PolicyAction.ChangeMemory, rules);
         var problems = new List<string>();
         foreach (var change in plan.Changes)
-            try { Apply(change, keep: false); } catch (MemoryException ex) { problems.Add(ex.Message); }
+            try { Change(permit, change, keep: false); } catch (MemoryException ex) { problems.Add(ex.Message); }
         foreach (var note in plan.Notes)
         {
             // It may have got another name since, but keeps its id.

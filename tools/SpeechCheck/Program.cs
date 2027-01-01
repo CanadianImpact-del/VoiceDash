@@ -1,7 +1,7 @@
 // Measures how well VoiceDash understands speech: how many words are right, how often it misses its wake word, and how
 // often it wakes up when nobody spoke to it. It speaks the phrases with Piper, adds noise and other people talking, and
-// runs them through the same recognition and the same rules as the app. It doesn't test the microphone or finding where a
-// phrase begins and ends.
+// runs them through the same recognition and the same rules as the app. Each clip is one phrase by itself, except in "one long
+// recording": there VoiceDash also has to find where each phrase begins and ends, as it does with a microphone.
 //
 //   dotnet run --project tools/SpeechCheck -c Release [-- --quick] [--accurate]
 //
@@ -11,6 +11,7 @@
 
 using System.Diagnostics;
 using System.Text;
+using NAudio.Wave;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
 
@@ -21,7 +22,7 @@ var home = Path.Combine(here?.FullName ?? throw new InvalidOperationException("R
 Environment.SetEnvironmentVariable("VOICEDASH_DATA", Path.Combine(home, "data")); // before anything of the app runs
 Directory.CreateDirectory(AppPaths.Folder);
 
-const string wake = "dwayne";
+const string wake = "dwayne", oneRecording = "one long recording";
 string[] commands =
 [
     "Dwayne, open Notepad.",
@@ -60,14 +61,25 @@ foreach (var voice in voices) await piper.UseAsync(voice, 0, () => Console.Write
 
 using var whisper = new WhisperTranscriber();
 await whisper.InitializeAsync(() => Console.WriteLine("Downloading the speech model…"), default);
+await whisper.WarmUpAsync(default);
 if (accurate) await whisper.LoadAccurateAsync(() => Console.WriteLine("Downloading the accurate speech model…"), default);
-Console.WriteLine($"{(whisper.AccurateReady ? "Accurate" : "Quick")} model, {(whisper.OnGpu ? "graphics card" : "processor")}.");
+Console.WriteLine($"{(whisper.AccurateReady ? "Accurate" : "Quick")} model{(whisper.Fast ? "" : ", on a PC that's too slow for the accurate one")}.");
+
+// Listens like the app, to sound from here instead of a microphone.
+var device = new MadeUpMicrophone();
+var input = new MicInput { Wanted = () => "made up", Forbidden = () => false, Find = _ => (device, "made up") };
+using var listener = new MicListener(input);
+await listener.StartAsync();
+input.Look();
+List<short[]>? heardNow = null;
+listener.PhraseEnded += wav => heardNow?.Add(Samples(wav, around: 0));
 
 var clips = new List<(string Kind, string Words, bool ForIt, short[] Sound)>();
 foreach (var voice in voices)
 {
     var all = Speak(voice, [.. commands, .. notForIt]);
     var chatter = Mix(all.TakeLast(otherTalk.Length)); // several people at once
+    var hiss = new Random(1); // every microphone has some
     for (int i = 0; i < all.Count; i++)
     {
         bool forIt = i < commands.Length;
@@ -76,6 +88,10 @@ foreach (var voice in voices)
         clips.Add(("noise, 15 dB", words, forIt, Add(all[i], Noise(all[i].Length, i), 15)));
         clips.Add(("noise, 5 dB", words, forIt, Add(all[i], Noise(all[i].Length, i), 5)));
         clips.Add(("people talking, 10 dB", words, forIt, Add(all[i], chatter, 10)));
+        heardNow = [];
+        foreach (var part in all[i].Concat(new short[8 * SpeechSegmenter.SampleRate]).Select(x => (short)Math.Clamp(x + hiss.Next(-30, 31), short.MinValue, short.MaxValue)).Chunk(SpeechSegmenter.FrameSamples))
+            device.Hear(part);
+        clips.Add((oneRecording, words, forIt, heardNow.FirstOrDefault() ?? []));
     }
 }
 var own = Path.Combine(home, "recordings");
@@ -93,7 +109,7 @@ var clock = Stopwatch.StartNew();
 var results = new List<(string Kind, bool ForIt, bool Similar, bool Woke, int Errors, int Words)>();
 foreach (var clip in clips)
 {
-    var heard = await whisper.TranscribeAsync(SpeechSegmenter.ToWav(clip.Sound), prompt, default) ?? "";
+    var heard = clip.Sound.Length == 0 ? "" : await whisper.TranscribeAsync(SpeechSegmenter.ToWav(clip.Sound), prompt, default) ?? "";
     var routed = Hearing.Route(heard, waiting, parser);
     bool woke = routed.Send is not null || routed.Window is not null;
     var (expected, got) = (Words(clip.Words), Words(heard));
@@ -103,7 +119,9 @@ foreach (var clip in clips)
 
 Console.WriteLine($"\n{clips.Count} clips, {clock.Elapsed.TotalSeconds / clips.Count:0.00} s each");
 Console.WriteLine($"{"",-24}{"words right",12}{"missed",12}{"false: similar words",24}{"false: other talk",20}");
-foreach (var group in results.GroupBy(r => r.Kind).Append(results.GroupBy(_ => "all").First()))
+// The line "all" has the same clips as before there was a long recording, so that it can still be compared.
+var each = results.GroupBy(r => r.Kind).ToList();
+foreach (var group in each.Where(g => g.Key != oneRecording).Append(results.Where(r => r.Kind != oneRecording).GroupBy(_ => "all").First()).Concat(each.Where(g => g.Key == oneRecording)))
 {
     string Share(Func<(string, bool ForIt, bool Similar, bool Woke, int, int), bool> which, bool woke) => $"{group.Count(r => which(r) && r.Woke == woke)} of {group.Count(r => which(r))}";
     Console.WriteLine($"{group.Key,-24}{1 - group.Sum(r => r.Errors) / (double)Math.Max(1, group.Sum(r => r.Words)),12:P1}" +
@@ -133,12 +151,12 @@ static List<short[]> Speak(NaturalVoice voice, string[] lines)
 }
 
 // 16 kHz mono with half a second of silence around it.
-static short[] Samples(byte[] wav)
+static short[] Samples(byte[] wav, int around = 8000)
 {
     var converted = WavAudio.ToWhisperFormat(wav, 0);
     var samples = new short[(converted.Length - 44) / 2];
     Buffer.BlockCopy(converted, 44, samples, 0, samples.Length * 2);
-    return [.. new short[8000], .. samples, .. new short[8000]];
+    return [.. new short[around], .. samples, .. new short[around]];
 }
 
 static short[] Noise(int length, int seed)
@@ -175,4 +193,23 @@ static int Distance(string[] a, string[] b)
             (corner, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, corner + (a[i - 1] == b[j - 1] ? 0 : 1)));
     }
     return row[^1];
+}
+
+/// <summary>Gives the app sound as Windows does, only faster.</summary>
+sealed class MadeUpMicrophone : IWaveIn
+{
+    public WaveFormat WaveFormat { get; set; } = new(SpeechSegmenter.SampleRate, 16, 1);
+    public event EventHandler<WaveInEventArgs>? DataAvailable;
+    public event EventHandler<StoppedEventArgs>? RecordingStopped;
+
+    public void Hear(short[] sound)
+    {
+        var bytes = new byte[sound.Length * 2];
+        Buffer.BlockCopy(sound, 0, bytes, 0, bytes.Length);
+        DataAvailable?.Invoke(this, new(bytes, bytes.Length));
+    }
+
+    public void StartRecording() { }
+    public void StopRecording() => RecordingStopped?.Invoke(this, new());
+    public void Dispose() { }
 }

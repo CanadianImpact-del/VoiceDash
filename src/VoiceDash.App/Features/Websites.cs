@@ -85,7 +85,7 @@ internal sealed class Websites(Models models, LastRequest lastRequest, StopSwitc
         try
         {
             Website page;
-            using (var claude = models.BeginClaude(longReply: true))
+            using (var claude = models.BeginClaude(permit.Also(PolicyAction.AskClaude), longReply: true))
             {
                 var lines = new List<SkillLine> { new(false, "The owner's wish: " + System.Text.Json.JsonSerializer.Serialize(wish)) };
                 for (int attempt = 0; ; attempt++)
@@ -96,15 +96,15 @@ internal sealed class Websites(Models models, LastRequest lastRequest, StopSwitc
                     catch (FormatException ex) when (attempt == 0) { lines.Add(new(false, ex.Message + " Try once more.")); }
                 }
             }
-            var file = await Task.Run(() => page.Save(OwnersFolders.Websites.Path));
+            var file = await Task.Run(() => page.Save(permit.Again(), Policies.Current, OwnersFolders.Websites.Path));
             ending.Token.ThrowIfCancellationRequested();
             var (opened, problem) = ToolOutcomes.OrRefusal(() => desktop.OpenPage(permit, file));
             speaking.Reply($"Your website “{page.Title}” is ready. It's {OwnersFolders.Websites.Place}, and only on this PC. " +
                 (opened ? "Parts in square brackets are for you to fill in." : problem));
         }
-        catch (OperationCanceledException) when (ending.IsCancellationRequested) { }
+        catch (Exception ex) when (ending.IsCancellationRequested && ex is OperationCanceledException or InputRefusedException) { }
         catch (FormatException) { speaking.Reply("The website didn't come out right. Try again, perhaps with something simpler."); }
-        catch (ClaudeCodeException ex) { speaking.Reply(ex.Message); }
+        catch (Exception ex) when (ex is ClaudeCodeException or InputRefusedException) { speaking.Reply(ex.Message); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.LogError("Saving a website", ex); speaking.Reply("I made the website, but I couldn't save it. The details are in errors.log."); }
         catch (Exception ex) { AppPaths.LogError("Making a website", ex); speaking.Reply("I couldn't make that website."); }
         finally

@@ -19,7 +19,7 @@ internal sealed class Readouts(AppSettings settings, Models models, ILocalServer
         [
             new("Claude", models.ClaudeReady ? "Connected" : "Offline", ClaudeText),
             new("Local model", LocalNote, local.State.ToString()),
-            new("Hearing", "Speech recognition", !whisper.Ready ? "Loading" : whisper.AccurateReady ? (whisper.OnGpu ? "Whisper · GPU" : "Whisper · CPU") : "Whisper · fast"),
+            new("Hearing", "Speech recognition", !whisper.Ready ? "Loading" : whisper.AccurateReady ? "Whisper · GPU" : "Whisper · fast"),
             new("Voice", "For spoken replies", VoiceText),
             new("Wake word", Rules.WakeWord ? "Listening" : "Hotkey only", Rules.WakeWord ? Wording.Capitalize(settings.WakeWord) : "Off"),
             new("Apps running", "Of those on the dashboard", $"{apps.Running} of {apps.All.Count}"),

@@ -27,10 +27,11 @@ internal sealed class SkillRuns(SkillTools tools, SkillList skills, Models model
         var run = Current = new SkillRun(skill, planned, phrase, ending);
         if (!planned) thinking.Begin(ending);
         Changed?.Invoke();
+        var by = new Asker(CommandSource.Skill, Policies.Current, FollowUp: false, planned, Untrusted: false, ending.Token);
         SkillResult result;
         try
         {
-            result = await SkillRunner.RunAsync(skill, words, clock.GetLocalNow(), [.. usable.Select(begin => (Func<ISkillTalk>)(() => With(run, begin())))],
+            result = await SkillRunner.RunAsync(skill, words, clock.GetLocalNow(), [.. usable.Select(begin => (Func<ISkillTalk>)(() => With(run, begin(by))))],
                 (action, ct) => tools.RunAsync(run, action, ct), new SkillLimits(), ending.Token);
         }
         finally

@@ -4,7 +4,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -21,7 +21,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Cancel
@@ -37,7 +37,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 clicks Approve
 waits 1
@@ -55,13 +55,12 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 types yes
     on screen: You: yes
     Last request: a command, without a model. Nothing left this PC.
     answers: I need a click for this one. Press Approve on the card in VoiceDash.
-    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Typed command; parser: Confirm
 types no
     on screen: You: no
@@ -109,13 +108,13 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 sleeps 31
 clicks Approve
     the card says: Timed out
     Last request: a command, without a model. Nothing left this PC.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: PressEnter by click: Timed out; parser: PressKey (stopped)
 
 # One at a time
@@ -124,13 +123,12 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 says Dwayne, press enter
     on screen, heard: You: Dwayne, press enter
     answers: I'm still waiting for your click on the last question.
     Last request: a command, without a model. Nothing left this PC.
-    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command; parser: PressKey (stopped)
 waits 1
 clicks Approve
@@ -147,13 +145,12 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 types what time is it
     on screen: You: what time is it
     answers: It's 2:30 PM.
     Last request: a command, without a model. Nothing left this PC.
-    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Typed command; parser: Time
 types open paint
     on screen: You: open paint
@@ -176,7 +173,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 presses Stop
     the card says: Stopped
@@ -193,7 +190,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -213,7 +210,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -231,7 +228,7 @@ says Dwayne, press enter and open paint
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter and open paint”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -250,7 +247,7 @@ says Dwayne, press enter and open paint
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter and open paint”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Cancel
@@ -364,7 +361,7 @@ says Dwayne, tell claude code to continue
     on screen: Send Claude Code this message: “continue”  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, tell claude code to continue”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -379,7 +376,7 @@ says Dwayne, choose option 2
     on screen: Choose option 2 in the Claude Code window.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, choose option 2”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 types no
     on screen: You: no
@@ -409,7 +406,7 @@ says Dwayne, approve the changes
     on screen: Press Enter in the Claude Code window, which accepts the choice it's showing now.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, approve the changes”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -424,7 +421,7 @@ says Dwayne, approve it
     on screen: Press Enter in the Claude Code window, which accepts the choice it's showing now.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, approve it”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Cancel
@@ -515,7 +512,7 @@ says Dwayne, update yourself
     on screen: Update VoiceDash: test and build the source code on this PC, then restart with it.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, update yourself”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -722,7 +719,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 claude offer_feature water the plants
     on screen: You: hey claude, do it
@@ -731,7 +728,6 @@ claude offer_feature water the plants
     aloud: Sure.
     on screen: Claude: Sure.
     Last request: Claude. Left this PC: your question, to Claude.
-    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Typed command; Claude offer_feature AskPhysically failed; Claude: answered (LocalOff)
 waits 1
 clicks Approve
@@ -748,13 +744,13 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 29
 waits 1
     the card says: Timed out
     Last request: a command, without a model. Nothing left this PC.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk)
     history: PressEnter by click: Timed out; parser: PressKey (stopped)
 clicks Approve
 
@@ -789,7 +785,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -799,7 +795,6 @@ types yes
     on screen: You: yes
     Last request: a command, without a model. Nothing left this PC.
     answers: I need a click for this one. Press Approve on the card in VoiceDash.
-    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Typed command; parser: Confirm
 waits 40
 given windows hello = yes
@@ -816,7 +811,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 waits 1
 clicks Approve
@@ -836,7 +831,7 @@ says Dwayne, press enter
     on screen: Press Enter in Untitled - Notepad. Enter can run or send things in this app.  [Approve] [Cancel]
     comes to the front
     aloud: That needs a click. Press Approve in VoiceDash if you want it.
-    now: Heard, microphone on: Heard: “Dwayne, press enter”, 1 open
+    now: Listening, microphone on: Listening for “Dwayne” (Or press Ctrl + Alt + Space and talk), 1 open
     history: Voice command
 clicks Approve
 waits 1

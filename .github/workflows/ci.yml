@@ -56,6 +56,11 @@ jobs:
           --logger "console;verbosity=detailed"
           --results-directory TestResults
 
+      - name: Show the numbers on this run's page
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python scripts/results.py TestResults >> "$GITHUB_STEP_SUMMARY"
+
       - name: Name the failing tests
         if: failure()
         shell: pwsh

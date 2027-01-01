@@ -26,12 +26,24 @@
     </UserControl.Resources>
     <StackPanel Margin="0,10,0,0">
         <DockPanel Margin="4,0,0,6">
-            <Button x:Name="PanelsButton" DockPanel.Dock="Right" Content="Panels" FontSize="12" MinHeight="24" Padding="10,0" Click="Panels_Click" ToolTip="Choose which panels to show"/>
+            <Button x:Name="PanelsButton" DockPanel.Dock="Right" Content="Panels" FontSize="12" MinHeight="24" Padding="10,0" Click="Panels_Click" ToolTip="Choose which panels to show">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Style.Triggers><DataTrigger Binding="{Binding Cards.Shown, Mode=OneWay}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
             <TextBlock VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Off">
                 <Run Text="{Binding Dashboard.RunningNow, Mode=OneWay}" Foreground="{StaticResource TextBrush}"/><Run Text="   "/><Run Text="{Binding Dashboard.LastHandled, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}"/>
             </TextBlock>
         </DockPanel>
         <UniformGrid x:Name="Row" Columns="2" Margin="0,0,-10,-10">
+            <!-- What was found gets their room, as long as it's there. -->
+            <UniformGrid.Style>
+                <Style TargetType="UniformGrid">
+                    <Style.Triggers><DataTrigger Binding="{Binding Cards.Shown, Mode=OneWay}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                </Style>
+            </UniformGrid.Style>
             <Border Style="{StaticResource Panel}" Visibility="{Binding Dashboard.ShowBriefPanel, Converter={StaticResource Shown}}">
                 <DockPanel Height="106">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">

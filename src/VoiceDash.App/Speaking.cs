@@ -6,7 +6,7 @@ namespace VoiceDash.App;
 /// <summary>What VoiceDash tells its owner: a line in the conversation and, unless that's turned off, the same out loud in the chosen voice.</summary>
 internal sealed class Speaking(LogLines lines, ISpeaker speaker, AppSettings settings)
 {
-    /// <summary>Something was answered, out loud or not.</summary>
+    /// <summary>Something was answered or asked, out loud or not.</summary>
     public event Action? Replied;
     /// <summary>What's said next isn't an answer, so nobody is expected to say anything after it.</summary>
     public event Action? Unasked;
@@ -26,6 +26,13 @@ internal sealed class Speaking(LogLines lines, ISpeaker speaker, AppSettings set
     {
         Show(line);
         if (speak) Say(line.Text);
+        Replied?.Invoke();
+    }
+
+    /// <summary>The words that go with a card that's on screen already.</summary>
+    public void Ask(string aloud)
+    {
+        Say(aloud);
         Replied?.Invoke();
     }
 

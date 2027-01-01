@@ -29,12 +29,14 @@ The line above the dashboard's panels says what left the PC for the last request
 | GitHub | A request for the design helper's files, once | You plan a website |
 | Anthropic (Claude) | A skill's steps, what you said, what you answer, and what its tools find: commit subjects, file names, calendar entries, GitHub titles, the weather | You run a skill that Claude carries out. With `model: local` nothing goes to Claude |
 | Anthropic (Claude) | Up to four of your own notes that fit your question, at most 1,200 characters, shown on screen each time. Up to 20 notes when you ask it to tidy them without the local model | You ask Claude something your notes help with. Never when "Keep memory on this PC" is on, or for a question without the wake word right after an answer |
-| The website itself | A normal request for that page, without your sign-in | You ask about the page |
+| The website itself | A normal request for that page, without your sign-in | You ask about the page, or open a result or a story on the dashboard |
 | Open-Meteo | A city name | You ask about the weather, or a skill or the morning brief does |
-| CBC | A normal request for its public list of headlines, without anything about you | The morning brief is made, and "Include the top news headlines" is on |
+| CBC | A normal request for its public list of headlines, without anything about you. When you asked for them, also for their pictures | You ask what's in the news, or the morning brief is made and "Include the top news headlines" is on |
 | Your calendar's provider | A request for your private calendar link | A skill or the morning brief uses your calendar, at most every 10 minutes |
 | GitHub, through your own `gh` | Requests for runs, pull requests and reviews | A skill or the morning brief uses GitHub |
-| The site you name, DuckDuckGo, or the Microsoft Store | Your search words, or what you copied | You ask for a search, or say "search this"; it opens in your browser, or in the Store |
+| You.com | Your search words, or what you copied | You ask for a search or for news about something, or a model searches for you. The results come up on the dashboard. You.com may use the words to improve its service |
+| Openverse | Your search words, and a request for each picture that's shown | You ask for pictures. They come from Openverse's own copies, so the sites they're from don't hear of it |
+| The site you name, DuckDuckGo, or the Microsoft Store | Your search words, or what you copied | You name a site, a browser or a search engine, showing results on the dashboard is off in Settings, or the search service has no answer. It opens in your browser, or in the Store |
 | Hugging Face, GitHub, PyPI | A download request | A speech model, voice or program is needed for the first time |
 | GitHub | A request for the list of releases, and the download | You ask an installed copy to update or go back. It never checks by itself |
 
@@ -42,8 +44,11 @@ Each of these sees your internet address, as any website does. What Anthropic do
 reach it: with your own Claude account through Claude Code, or with an API key. Its own privacy terms apply.
 
 **What's taken out first.** Things that look like passwords, keys and card numbers are removed from pages and answers, and a
-question that holds one isn't sent. It works by patterns, so an unusual secret can be missed: don't ask about pages that
-show one. You can list sites whose pages are never read, and pages on your own network are refused unless you allow them.
+question, or a search for the dashboard, that holds one isn't sent. It works by patterns, so an unusual secret can be missed: don't
+ask about pages that show one. You can list sites whose pages are never read, and pages on your own network are refused unless you allow them.
+
+**What a search finds**, the news and the pages you open on the dashboard are only shown. No model gets to see them, and they're only
+kept in memory until you close them or search again.
 
 **The local model** and the copy of Wikipedia, if you set them up, run on your PC and send nothing.
 
@@ -56,7 +61,7 @@ In `%AppData%\VoiceDash`:
 | `history.db` | Encrypted. What kind of thing VoiceDash did, when, how long it took and whether you approved it. Not your words, what it typed, or what a page said | 90 days, or what you set in Settings |
 | `history.db`, timers and reminders | Encrypted. Their names, texts and times | Until they go off or you cancel them |
 | `history.key` | The key of `history.db`, itself encrypted for your Windows account | As long as `history.db` |
-| `voice.log` | When it heard something and how it was handled. Your words only if you turn that on | Starts again at 1 MB |
+| `voice.log` | When VoiceDash started and ended, when the microphone worked and when not, and when it heard something: how long that was, and whether it was for VoiceDash, a command without its name, or neither. Not which microphone. Your words only if you turn that on | Starts again at 1 MB |
 | `errors.log` | Errors, with secrets, page addresses and quoted words removed | Until you delete it |
 | `feature-requests.md`, `claude-code-request.md` | Features you asked it to build, in the words of the request | Until you delete them |
 | `settings.json`, `apps.json`, `token-usage.json` | Your settings, apps, and how much Claude was used | Until you delete them |

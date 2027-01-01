@@ -120,7 +120,7 @@ internal sealed class Questions
         _closeFor = ruling;
         _closeCard = new LogEntry(Who.VoiceDash, $"Close {app.Name}? Say “yes” or “no”, or click below.", _speaking.OutLoud) { ConfirmFor = app, AwaitingAnswer = true };
         _speaking.Show(_closeCard);
-        _speaking.Say($"Close {app.Name}? Say yes or no.");
+        _speaking.Ask($"Close {app.Name}? Say yes or no.");
         _closeTimer.Stop();
         _closeTimer.Start();
         _closeAsked = (_history.Current, Now);
@@ -179,7 +179,7 @@ internal sealed class Questions
         var card = _card = new LogEntry(Who.VoiceDash, what, _speaking.OutLoud) { Ticket = ticket, AwaitingClick = true };
         _speaking.Show(card);
         ClickNeeded?.Invoke();
-        _speaking.Say("That needs a click. Press Approve in VoiceDash if you want it.");
+        _speaking.Ask("That needs a click. Press Approve in VoiceDash if you want it.");
 
         while (await Task.WhenAny(answer.Task, Task.Delay(longest, _clock)) != answer.Task)
             if (!_checkingHello) { CancelClick("Timed out"); break; }

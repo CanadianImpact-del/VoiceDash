@@ -112,7 +112,7 @@ internal sealed class Builds(Models models, ClaudeTalk claude, LastRequest lastR
             speaking.Reply($"Downloading VoiceDash {found.Version}. I'll restart when it's ready.");
             await updates.DownloadAsync(permit, found);
             ok = !pressed.IsCancellationRequested;
-            if (ok) updates.InstallAfterExit(permit, found);
+            if (ok) updates.InstallAfterExit(permit.Again(), found);
         }
         catch (Exception) when (pressed.IsCancellationRequested) { }
         catch (InputRefusedException refused) { speaking.Reply(refused.Message); }

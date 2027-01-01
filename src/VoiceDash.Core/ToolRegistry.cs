@@ -80,7 +80,7 @@ public static class ToolRegistry
             new("app name", "The app's name, as on the dashboard or in the Start menu.")) { Spoken = CommandKind.Launch, TagAliases = ["launch"] },
         new("close_app", "close", PolicyAction.CloseApp, ToolRisk.Destructive, "Closes a dashboard app. VoiceDash asks the user to confirm out loud, so don't ask yourself.",
             new("app name", "The app's name, as on the dashboard.")) { Spoken = CommandKind.Close },
-        new("search", "search", PolicyAction.OpenWebsite, ToolRisk.Act, "Searches the web in a new tab.",
+        new("search", "search", PolicyAction.OpenWebsite, ToolRisk.Act, "Searches the web. The results come up on the dashboard for the user, or in the browser; you don't get to see them.",
             new("words", "The words to search for.")) { Spoken = CommandKind.Search, TakesBrowser = true },
         new("open_website", "website", PolicyAction.OpenWebsite, ToolRisk.Act, "Opens a website in a new tab.",
             new("site name or address", "The site's name or address, like youtube or bbc.co.uk.")) { Spoken = CommandKind.OpenWebsite, TakesBrowser = true, TagAliases = ["go to"] },

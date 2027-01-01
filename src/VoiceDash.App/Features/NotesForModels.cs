@@ -49,7 +49,7 @@ internal sealed class NotesForModels(Notebook notebook, ILocalServer local, Loca
     private sealed record Excerpt(string Day, string Source, string Text);
 
     /// <summary>A skill can't save anything. It can ask whether to keep what the owner answered, and only a click does it.</summary>
-    public async Task<SkillToolResult> OfferAsync(IReadOnlyList<(string Question, string Answer)> answers, string about, CancellationToken ct)
+    public async Task<SkillToolResult> OfferAsync(Ruling ruling, IReadOnlyList<(string Question, string Answer)> answers, string about, CancellationToken ct)
     {
         if (answers.Count == 0) return new("The owner hasn't told you anything to keep.", Ok: false);
         about = string.Join(' ', TextNormalizer.Normalize(about).Split(' ').Take(8));
@@ -58,10 +58,11 @@ internal sealed class NotesForModels(Notebook notebook, ILocalServer local, Loca
         var text = string.Join("\n\n", notes);
         if (Privacy.Filter.Clean(text).Found) { speaking.Reply(Notebook.SecretInNote); return new("It had a secret in it, so it wasn't saved.", Ok: false); }
         var waiting = System.Diagnostics.Stopwatch.StartNew();
-        bool yes = await questions.ApproveAsync(PolicyAction.ChangeMemory, $"Remember this?\n\n{text}", noReply: null).WaitAsync(ct) is not null;
+        var answer = await questions.ApproveAsync(PolicyAction.ChangeMemory, $"Remember this?\n\n{text}", noReply: null).WaitAsync(ct);
         thinking.Show();
-        if (!yes) return new("The owner said no.", Ok: false, Waited: waiting.Elapsed);
-        try { foreach (var note in notes) notebook.LastSaved = await Task.Run(() => notebook.Folder.Save(note, NoteSource.Owner, "", clock.GetLocalNow()), ct); }
+        if (answer is not { } yes) return new("The owner said no.", Ok: false, Waited: waiting.Elapsed);
+        var permit = ruling.With(yes);
+        try { foreach (var note in notes) notebook.LastSaved = await Task.Run(() => notebook.Folder.Save(permit.Again(), Policies.Current, note, NoteSource.Owner, "", clock.GetLocalNow()), ct); }
         catch (MemoryException ex) { return new(ex.Message, Ok: false, Waited: waiting.Elapsed); }
         _ = notebook.RefreshAsync();
         return new("Saved.", Waited: waiting.Elapsed);

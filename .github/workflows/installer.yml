@@ -1,0 +1,128 @@
+name: Installer
+
+# Builds the installer and uses it on a fresh Windows, as somebody would who downloaded it. Every release goes through this, and its
+# draft gets the files that were tried here. Otherwise it's a rehearsal with a version that nobody gets: in a pull request that changes
+# how VoiceDash is built, installed or updated, or by hand.
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+    secrets:
+      AZURE_TENANT_ID: { required: false }
+      AZURE_CLIENT_ID: { required: false }
+      AZURE_CLIENT_SECRET: { required: false }
+      SIGNING_METADATA: { required: false }
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .config/dotnet-tools.json
+      - .github/workflows/installer.yml
+      - .github/workflows/release.yml
+      - scripts/build-release.ps1
+      - scripts/release-notes.ps1
+      - scripts/try-installer.ps1
+      - src/VoiceDash.App/VoiceDash.App.csproj
+      - src/VoiceDash.App/Program.cs
+      - src/VoiceDash.App/Features/Builds.cs
+      - src/VoiceDash.App/Services/Updates.cs
+
+permissions: {}
+
+concurrency:
+  group: installer-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Builds code, so it can't write to the repository. In a release another job can, but that one only handles the finished files.
+  build:
+    name: Build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version || '99.0.0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # Signs a release with Azure Artifact Signing once these secrets exist; until then it's unsigned and its notes say so.
+      # A rehearsal never gets them: it may build changes that nobody has looked at yet.
+      - name: Build
+        shell: powershell
+        env:
+          RELEASE: ${{ inputs.version != '' }}
+          AZURE_TENANT_ID: ${{ inputs.version && secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ inputs.version && secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ inputs.version && secrets.AZURE_CLIENT_SECRET }}
+          SIGNING_METADATA: ${{ inputs.version && secrets.SIGNING_METADATA }} # {"Endpoint": "...", "CodeSigningAccountName": "...", "CertificateProfileName": "..."}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signing = @($env:AZURE_TENANT_ID, $env:AZURE_CLIENT_ID, $env:AZURE_CLIENT_SECRET, $env:SIGNING_METADATA | Where-Object { $_ })
+          if ($signing.Count -notin 0, 4) { throw 'Only some of the signing secrets are set.' }
+          $signed = $signing.Count -eq 4
+          $heading = if ($env:RELEASE -eq 'true') { $env:VERSION } else { 'Unreleased' }
+          ./scripts/release-notes.ps1 -Version $env:VERSION -Heading $heading -Output "$env:RUNNER_TEMP\notes.md" -Signed:$signed
+          $more = @{}
+          if ($signed) {
+              $more.AzureSigningFile = "$env:RUNNER_TEMP\signing.json"
+              [System.IO.File]::WriteAllText($more.AzureSigningFile, $env:SIGNING_METADATA)
+          }
+          ./scripts/build-release.ps1 -Version $env:VERSION -Output release -ReleaseNotes "$env:RUNNER_TEMP\notes.md" @more
+          Copy-Item "$env:RUNNER_TEMP\notes.md" release
+
+      - name: The version before, to go back to and to update from
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $published = gh api "repos/$env:GH_REPO/releases" --jq '.[] | select(.draft or .prerelease | not) | .tag_name'
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub did not say what the published releases are.' }
+          $last = $published | Select-Object -First 1
+          if ($last) { gh release download $last --dir before }
+          else { ./scripts/build-release.ps1 -Version 0.0.1 -Output before -SkipSbom }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: ${{ inputs.version && 7 || 1 }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: before
+          path: before
+          if-no-files-found: error
+          retention-days: 1
+
+  # On another machine than the one it was built on, so that nothing is there by chance.
+  try:
+    name: Install, use, go back, update and uninstall
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+
+      - name: Install, use, go back, update and uninstall
+        shell: powershell
+        run: ./scripts/try-installer.ps1 -Release files\release -Before files\before -ThrowAway

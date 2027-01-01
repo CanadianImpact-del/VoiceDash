@@ -44,6 +44,18 @@ public class StorageTests
         new DatabaseKey(AppPaths.HistoryKey).Save(new byte[32]);
     });
 
+    /// <summary>Nothing is lost by going back a version, but reminders that are due don't come.</summary>
+    [Fact]
+    public void A_history_from_a_newer_version_is_explained() => Rig.Run(async rig =>
+    {
+        await rig.Until(() => rig.Texts.Contains(CommandCenter.NewerDatabaseText), "saying so");
+        Assert.False(rig.Center.DatabaseLocked); // an update brings it back, so there's nothing to start over
+    }, _ =>
+    {
+        using var newer = new Database(AppPaths.History, new DatabaseKey(AppPaths.HistoryKey), [.. DatabaseTables.All, "CREATE TABLE later (id INTEGER)"], _ => { });
+        Assert.True(newer.ReadAsync(_ => true, false).GetAwaiter().GetResult());
+    });
+
     [Fact]
     public void Tokens_of_conversations_that_arent_saved_are_kept_apart()
     {

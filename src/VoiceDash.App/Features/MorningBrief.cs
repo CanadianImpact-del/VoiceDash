@@ -55,17 +55,17 @@ internal sealed class MorningBrief(AppSettings settings, Facts facts, Notebook n
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
-            async Task<Fact<T>> From<T>(PolicyAction source, Func<Task<Fact<T>>> ask) where T : class
+            async Task<Fact<T>> From<T>(PolicyAction source, Func<Permit, Task<Fact<T>>> ask) where T : class
             {
-                if (ActionPolicy.Decide(new PolicyRequest(source, who.ByItself)) is { Decision: not PolicyDecision.Allow } no) return Fact<T>.Off(no.Reason);
-                try { return await ask(); }
+                try { return await ask(Ruling.On(new(source, who.ByItself)).Permit); }
+                catch (InputRefusedException refused) { return Fact<T>.Off(refused.Message); }
                 catch (Exception ex) { if (ex is not OperationCanceledException) AppPaths.LogError($"Brief: {source}", ex); return new(FactStatus.CouldNotCheck, null); }
             }
-            var calendar = From(PolicyAction.ReadCalendar, () => facts.CalendarAsync(0, limit.Token));
-            var weather = From(PolicyAction.ReadWeather, () => facts.WeatherAsync("", limit.Token));
-            var news = From(PolicyAction.ReadNews, () => facts.NewsAsync(limit.Token));
-            var hub = From(PolicyAction.ReadGitHub, () => settings.ProjectFolders.Count == 0 ? Task.FromResult(Fact<GitHubStatus>.Off("No project folders are chosen in Settings.")) : facts.GitHubAsync("", limit.Token));
-            var git = From(PolicyAction.ReadGit, () => facts.GitAsync("last working day", limit.Token));
+            var calendar = From(PolicyAction.ReadCalendar, permit => facts.CalendarAsync(permit, 0, limit.Token));
+            var weather = From(PolicyAction.ReadWeather, permit => facts.WeatherAsync(permit, "", limit.Token));
+            var news = From(PolicyAction.ReadNews, permit => settings.BriefNews ? facts.NewsAsync(permit, limit.Token) : Task.FromResult(Fact<IReadOnlyList<Headline>>.Off("The news is turned off in Settings.")));
+            var hub = From(PolicyAction.ReadGitHub, permit => settings.ProjectFolders.Count == 0 ? Task.FromResult(Fact<GitHubStatus>.Off("No project folders are chosen in Settings.")) : facts.GitHubAsync(permit, "", limit.Token));
+            var git = From(PolicyAction.ReadGit, permit => facts.GitAsync(permit, "last working day", limit.Token));
             var folder = notebook.Folder;
             var notes = WhoAsks.May(PolicyAction.ReadMemory, who.ByItself) ? await Task.Run(() => Brief.FromMemory(folder.Notes().Where(n => !Privacy.Filter.Clean(n.Text).Found), Day)) : [];
             var brief = Brief.Build(new(Day, Now, await calendar, await weather, await hub, await git, [.. reminders(Day), .. notes], await news));

@@ -4,7 +4,8 @@ using VoiceDash.Core;
 
 namespace VoiceDash.App;
 
-public enum MicState { NotAccepted, Listening, PushToTalk, AskingClaude, FollowUp, Heard, Thinking, Speaking, Muted, Unavailable }
+/// <summary>Starting: it may take a while until the first sound comes. Unavailable: there is none, Windows blocks it, or listening couldn't start.</summary>
+public enum MicState { NotAccepted, Starting, Listening, PushToTalk, AskingClaude, FollowUp, Heard, Thinking, Speaking, Muted, Unavailable }
 
 /// <summary>
 /// What the microphone is up to: on or off, whom it listens for, and what the screen and the tray icon show of that. Nobody else can
@@ -65,7 +66,7 @@ internal sealed class Listening : Observable
 
     public MicState State { get; private set => Set(ref field, value); }
     /// <summary>Nothing said is heard now, for whatever reason.</summary>
-    public bool Off => State is MicState.Muted or MicState.Unavailable or MicState.NotAccepted;
+    public bool Off => State is MicState.Starting or MicState.Muted or MicState.Unavailable or MicState.NotAccepted;
 
     /// <summary>Is sound from the microphone being used right now? For the sign on screen and the tray icon.</summary>
     public bool MicLive { get; private set => Set(ref field, value); }
@@ -94,8 +95,21 @@ internal sealed class Listening : Observable
     private bool SomeoneTalks => _microphone?.InSpeech == true;
 
     /// <summary>What the screen says when nothing else is going on. Whatever ends goes back to this, so it's never a guess.</summary>
-    private MicState Resting => !NoticeAccepted && _microphone is not null ? MicState.NotAccepted
-        : Muted ? MicState.Muted : _speaker.IsSpeaking ? MicState.Speaking : _name is null ? MicState.Unavailable : MicState.Listening;
+    private MicState Resting => _speaker.IsSpeaking && Able is not (MicState.NotAccepted or MicState.Muted) ? MicState.Speaking : Able;
+
+    /// <summary>Whether it can hear, whatever else is going on.</summary>
+    private MicState Able => !NoticeAccepted && _microphone is not null ? MicState.NotAccepted
+        : Muted ? MicState.Muted : _name switch { null => MicState.Unavailable, "" => MicState.Starting, _ => MicState.Listening };
+
+    private MicState? _written;
+
+    /// <summary>For voice.log: since when it can hear, and since when it can't.</summary>
+    private void WriteDown()
+    {
+        if (Able == _written) return;
+        _written = Able;
+        VoiceLog.Write($"microphone {Able}{(Able == MicState.Unavailable && _microphone?.Blocked == true ? ", blocked by Windows" : "")}");
+    }
 
     /// <summary>
     /// Drops all sound while muted, while VoiceDash talks, and, with the wake word off, while it isn't expecting anything.
@@ -106,6 +120,7 @@ internal sealed class Listening : Observable
         bool on = Wanted && !_speaker.IsSpeaking;
         if (_microphone is not null && _microphone.Paused == on) _microphone.Paused = !on;
         MicLive = on && Works;
+        WriteDown();
     }
 
     public void ApplySettings() => UpdateMic();
@@ -124,6 +139,7 @@ internal sealed class Listening : Observable
         _settings.NoticeAccepted = Privacy.NoticeVersion;
         _settings.Save();
         if (State == MicState.NotAccepted) State = Resting;
+        WriteDown();
         Accepted?.Invoke();
     }
 
@@ -142,15 +158,22 @@ internal sealed class Listening : Observable
     {
         var before = _name;
         Use(name);
-        if (name is null)
+        if (name is null && _microphone!.Blocked) _quiet.Blocked();
+        else if (name is null)
             _speaking.Show((before is "" ? "I can't find a microphone. " : "The microphone stopped working. ") +
                 "Check that it's plugged in. I'll notice when it works, and you can type meanwhile.");
-        else if (before is not "" && before != name) _speaking.Show($"The microphone is “{name}” now.");
+        else if (before is not "" && before != name)
+        {
+            if (before is not null) VoiceLog.Write("microphone changed"); // it was never without
+            _speaking.Show($"The microphone is “{name}” now.");
+        }
         if (name is not null) _quiet.Check();
     }
 
     /// <summary>It couldn't be started.</summary>
     public void DidntStart() => Use(null);
+    /// <summary>That's tried again.</summary>
+    public void StartsAgain() => Use("");
 
     private void Use(string? name)
     {
@@ -158,7 +181,7 @@ internal sealed class Listening : Observable
         if (name is null) StopExpecting();
         else ClearDraft(); // the rest of what was being said isn't coming
         UpdateMic();
-        if (State is MicState.Listening or MicState.Unavailable) State = Resting;
+        if (State is MicState.Starting or MicState.Listening or MicState.Unavailable) State = Resting;
     }
 
     /// <summary>Nothing can be heard from now on, so nothing waits for words any more.</summary>
@@ -190,7 +213,7 @@ internal sealed class Listening : Observable
     {
         if (!MayListen()) return;
         if (_speaker.IsSpeaking) _speaker.StopAll(); // pressing the hotkey interrupts the voice
-        if (_name is null) { _speaking.Reply("I can't listen at the moment, but you can type."); return; }
+        if (!Works) { _speaking.Reply(_name is null ? "I can't listen at the moment, but you can type." : "I'm still getting ready to listen. You can type meanwhile."); return; }
         if (Muted) ToggleMute();
         _followUp.Close();
         _pushToTalk = true;

@@ -46,8 +46,18 @@ public enum CommandKind
     Date,
     /// <summary>Target is the place, or null for the user's home city.</summary>
     Weather,
-    /// <summary>Target is the search words, or null for "search this" (use the clipboard).</summary>
+    /// <summary>
+    /// Target is the search words, or null for "search this" (use the clipboard). Text is "pictures" when those are wanted. Detail is "browser"
+    /// when it's for the browser although none was named, as with "google cats"; everything else is shown on the dashboard.
+    /// </summary>
     Search,
+    /// <summary>Target is what it should be about, or null for the headlines.</summary>
+    News,
+    /// <summary>
+    /// The cards on the dashboard. Target is "open" (Detail is the number, or "last"), "next", "previous", "all", "close", "close one",
+    /// or "browser" (Detail is the number, or null for the one that's open).
+    /// </summary>
+    Card,
     /// <summary>Target is the browser asked for, or null for the default browser.</summary>
     NewTab,
     /// <summary>Close the current tab of the browser the user was last in.</summary>

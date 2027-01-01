@@ -15,42 +15,42 @@ internal sealed class MemoryNotes(Notebook notebook, TidyNotes tidy, IAnswering 
         {
             switch (command.Target)
             {
-                case "save": return await RememberAsync(command.Text!, NoteSource.Owner, "");
-                case "page": return await RememberPageAsync();
+                case "save": return await RememberAsync(ruling, command.Text!, NoteSource.Owner, "");
+                case "page": return await RememberPageAsync(ruling);
                 case "recall" or "search": await RecallAsync(command.Text!, phrase.Text, orAsk: command.Target == "recall"); return true;
                 case "forget": return await ForgetAsync(command.Text!);
-                case "tidy": return await tidy.RunAsync();
-                default: return await UndoAsync();
+                case "tidy": return await tidy.RunAsync(ruling);
+                default: return await UndoAsync(ruling);
             }
         }
         catch (MemoryException ex) { if (ex.InnerException is { } why) AppPaths.LogError("Memory", why); speaking.Reply(ex.Message); return false; }
     }
 
-    private async Task<bool> RememberAsync(string what, NoteSource source, string from)
+    private async Task<bool> RememberAsync(Ruling ruling, string what, NoteSource source, string from)
     {
         if (Privacy.Filter.Clean(what).Found) { speaking.Reply(Notebook.SecretInNote); return false; }
         var (folder, pressed) = (notebook.Folder, stop.Token);
         if (await stop.UnlessPressed(Task.Run(() => folder.Notes().Any(n => n.Source == source && TextNormalizer.Normalize(n.Text) == TextNormalizer.Normalize(what))))) { speaking.Reply("I have that already."); return true; }
-        var saved = notebook.LastSaved = await Task.Run(() => folder.Save(what, source, from, clock.GetLocalNow()));
+        var saved = notebook.LastSaved = await Task.Run(() => folder.Save(ruling.Permit, Policies.Current, what, source, from, clock.GetLocalNow()));
         speaking.Reply($"I'll remember: “{saved.Text}”. If that's not right, say “{understanding.Name}undo that”.", pressed);
         _ = notebook.RefreshAsync();
         return true;
     }
 
     /// <summary>The page's title and address. They're the site's words, not the owner's.</summary>
-    private async Task<bool> RememberPageAsync()
+    private async Task<bool> RememberPageAsync(Ruling ruling)
     {
         if (await stop.UnlessPressed(Task.Run(() => desktop.CurrentPage(null))) is not { Address: { Scheme: "http" or "https" } address } page) { speaking.Reply("I don't see a website in your browser."); return false; }
         if (PageRules.IsBlocked(address, Policies.Current.BlockedSites)) { speaking.Reply("That site is on your list of blocked sites, so I left it alone."); return false; }
-        return await RememberAsync(page.Title, NoteSource.WebPage, address.GetLeftPart(UriPartial.Path));
+        return await RememberAsync(ruling, page.Title, NoteSource.WebPage, address.GetLeftPart(UriPartial.Path));
     }
 
-    private async Task<bool> UndoAsync()
+    private async Task<bool> UndoAsync(Ruling ruling)
     {
         if (notebook.LastSaved is not { } note) { speaking.Reply("There's nothing I can undo."); return false; }
         notebook.LastSaved = null;
         var (folder, pressed) = (notebook.Folder, stop.Token);
-        var problems = await Task.Run(() => folder.Forget(folder.PlanForget([note])));
+        var problems = await Task.Run(() => folder.Forget(ruling.Permit, Policies.Current, folder.PlanForget([note])));
         await notebook.Memory.SyncAsync();
         speaking.Reply(problems.Count == 0 ? "Okay, I've dropped that note." : string.Join(" ", problems), pressed);
         _ = notebook.RefreshAsync();

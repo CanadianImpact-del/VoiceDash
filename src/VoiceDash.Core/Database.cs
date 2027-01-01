@@ -19,6 +19,9 @@ public interface IDatabaseKey
 /// <summary>The database is there, but can't be opened with the key there is. Nothing was changed.</summary>
 public sealed class DatabaseLockedException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>A newer VoiceDash changed the tables, and only such a one can read them. Nothing was changed.</summary>
+public sealed class NewerDatabaseException() : Exception("The database was made by a newer version of VoiceDash.");
+
 /// <summary>
 /// VoiceDash's database, encrypted as a whole. All work happens in the background, one thing after the other, and a fault
 /// never reaches the caller. When it can't be opened, nothing is stored and the files stay as they are, until the owner
@@ -172,7 +175,7 @@ public sealed class Database : IDisposable
     private int Version(SqliteConnection db, string schema)
     {
         var version = Convert.ToInt32(Scalar(db, $"PRAGMA {schema}.user_version"), CultureInfo.InvariantCulture);
-        return version <= _tables.Count ? version : throw new InvalidOperationException("The database was made by a newer version of VoiceDash.");
+        return version <= _tables.Count ? version : throw new NewerDatabaseException();
     }
 
     // ---------- from before it was encrypted ----------

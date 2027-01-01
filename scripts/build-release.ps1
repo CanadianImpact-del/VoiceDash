@@ -45,7 +45,9 @@ try {
     }
     $pack = @('pack', '--packId', $PackageId, '--packTitle', $(if ($PackageId -eq 'VoiceDashApp') { 'VoiceDash' } else { $PackageId }), '--packAuthors', 'VoiceDash', '--packVersion', $Version,
         '--packDir', "$work\app", '--mainExe', 'VoiceDash.exe', '--runtime', 'win-x64', '--outputDir', $Output,
-        '--delta', 'None', '--noPortable', '--shortcuts', 'StartMenuRoot')
+        '--delta', 'None', '--noPortable', '--shortcuts', 'StartMenuRoot',
+        # Recognizing speech, Piper and llama.cpp need Microsoft's C++ runtime, which a new Windows doesn't have. Older ones than this crash.
+        '--framework', 'vcredist144-x64')
     if ($ReleaseNotes) { $pack += '--releaseNotes', $ReleaseNotes }
     if ($AzureSigningFile) { $pack += '--azureTrustedSignFile', $AzureSigningFile }
     Invoke-Step 'Installer' { dotnet vpk --yes --skip-updates --legacyConsole @pack }

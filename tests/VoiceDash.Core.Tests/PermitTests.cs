@@ -1,6 +1,6 @@
 namespace VoiceDash.Core.Tests;
 
-/// <summary>There's a permit exactly when the rules allow something, and it's worth nothing for anything else, or after Stop.</summary>
+/// <summary>There's a permit exactly when the rules allow something. It's good once, and worth nothing for anything else, later, or after Stop.</summary>
 public class PermitTests
 {
     private static readonly PolicyRules OnlySome = PolicyRules.From(new UserChoices { Profile = PolicyProfile.Restricted, ApprovedApps = [@"C:\paint.exe"], ApprovedSites = ["ok.test"] });
@@ -68,22 +68,22 @@ public class PermitTests
     public void The_rules_are_asked_again_with_what_is_known_by_then()
     {
         var page = Given(PolicyAction.OpenWebsite);
-        page.Check(PolicyAction.OpenWebsite, Asking.Developer, site: new("https://evil.test/"));
-        page.Check(PolicyAction.OpenWebsite, OnlySome, site: new("https://ok.test/"));
+        page.Again().Check(PolicyAction.OpenWebsite, Asking.Developer, site: new("https://evil.test/"));
+        page.Again().Check(PolicyAction.OpenWebsite, OnlySome, site: new("https://ok.test/"));
         Assert.Contains("approved sites", Refused(() => page.Check(PolicyAction.OpenWebsite, OnlySome, site: new("https://evil.test/"))));
 
         var app = Given(PolicyAction.Launch);
-        app.Check(PolicyAction.Launch, OnlySome, app: @"C:\paint.exe");
+        app.Again().Check(PolicyAction.Launch, OnlySome, app: @"C:\paint.exe");
         Assert.Contains("approved apps", Refused(() => app.Check(PolicyAction.Launch, OnlySome, app: @"C:\evil.exe")));
 
         var typing = Given(PolicyAction.TypeText);
-        typing.Check(PolicyAction.TypeText, Asking.Developer, Chrome, "tomatoes");
+        typing.Again().Check(PolicyAction.TypeText, Asking.Developer, Chrome, "tomatoes");
         Assert.Contains("terminals", Refused(() => typing.Check(PolicyAction.TypeText, Asking.Developer, Terminal, "tomatoes")));
         Assert.Contains("run code", Refused(() => typing.Check(PolicyAction.TypeText, Asking.Developer, Chrome, "javascript:alert(1)")));
         Assert.Contains("turned off", Refused(() => typing.Check(PolicyAction.TypeText, Asking.Restricted)));
 
         var tab = Ruling.On(new(PolicyAction.PressKey, Asking.By(CommandSource.Voice), Chrome, new FieldInfo(FieldKind.Unreadable), Key: "tab")).Permit;
-        tab.Check(PolicyAction.PressKey, Asking.Developer);
+        tab.Again().Check(PolicyAction.PressKey, Asking.Developer);
         Assert.Contains("delete something", Refused(() => tab.Check(PolicyAction.PressKey, Asking.Developer, key: "delete"))); // that would have needed a click
     }
 
@@ -103,6 +103,38 @@ public class PermitTests
 
         var job = Ruling.On(new(PolicyAction.StartWork, Asking.By(CommandSource.Claude)), Asking.Clicked(PolicyAction.StartWork)).Permit;
         job.Also(PolicyAction.MakeWebsite).Check(PolicyAction.MakeWebsite, Asking.Developer); // the click was for all of it
+    }
+
+    /// <summary>However it got there a second time: a retry, or a click that came twice.</summary>
+    [Fact]
+    public void It_is_good_once()
+    {
+        var permit = Given(PolicyAction.OpenWebsite);
+        Assert.Contains("approved sites", Refused(() => permit.Check(PolicyAction.OpenWebsite, OnlySome, site: new("https://evil.test/")))); // nothing was done, so it still is
+        int done = 0;
+        Parallel.For(0, 50, _ =>
+        {
+            try { permit.Check(PolicyAction.OpenWebsite, Asking.Developer); Interlocked.Increment(ref done); }
+            catch (InputRefusedException refused) { Assert.Contains("once", refused.Message); }
+        });
+        Assert.Equal(1, done);
+        permit.Again().Check(PolicyAction.OpenWebsite, Asking.Developer);
+    }
+
+    [Fact]
+    public void It_is_no_good_any_more_when_it_took_too_long()
+    {
+        var late = new Permit(Asking.For(PolicyAction.OpenWebsite, Asking.By(CommandSource.Voice)), PolicyDecision.Allow, until: DateTime.UtcNow.AddSeconds(-1));
+        foreach (Action use in new Action[] { late.StillWanted, () => late.Check(PolicyAction.OpenWebsite, Asking.Developer), () => late.Also(PolicyAction.Launch), () => late.Again(), () => new InputGate().Send(late, () => { }) })
+            Assert.Contains("took too long", Refused(use));
+
+        // A part of something never lasts longer than the whole.
+        var soon = new Permit(Asking.For(PolicyAction.Launch, Asking.By(CommandSource.Voice)), PolicyDecision.Allow, until: DateTime.UtcNow.AddMilliseconds(200));
+        var (part, more) = (soon.Also(PolicyAction.AskClaude), soon.Again());
+        Thread.Sleep(300);
+        Assert.Contains("took too long", Refused(part.StillWanted));
+        Assert.Contains("took too long", Refused(more.StillWanted));
+        Assert.All(Enum.GetValues<PolicyAction>(), a => Assert.InRange(ActionPolicy.LastsFor(a), TimeSpan.FromMinutes(1), TimeSpan.FromHours(10)));
     }
 
     [Fact]

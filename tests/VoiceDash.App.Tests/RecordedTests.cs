@@ -70,6 +70,7 @@ public class RecordedTests
         rig.SendDelay = rig.AfterSpeaking = TimeSpan.Zero; // these waits only cost time here
         rig.Pages = ListeningAndPrivacyTests.Pages(asked => asked.Contains(" /empty ") ? "<p>Hello" : asked.Contains(" /shop ") ? "<form action='/find'><input type='search' name='q'></form>"
             : $"<title>Garden</title><p>{ListeningAndPrivacyTests.LongText}</p>");
+        rig.Search = (_, _) => Task.FromResult(CardsTests.Pages(2));
         foreach (var given in before) Given(rig, given[6..]);
     }
 
@@ -152,11 +153,12 @@ public class RecordedTests
             case "a call": rig.Windows.MicUsedByOtherApp = bool.Parse(value); break;
             case "windows hello" when value == "asks": rig.HelloOpen = new(); break; // and waits for the owner
             case "windows hello": rig.HelloProblem = value == "yes" ? null : value; rig.HelloOpen?.TrySetResult(); break;
+            case "the search finds": rig.Search = (_, _) => value == "nothing, it's offline" ? throw new HttpRequestException(value) : Task.FromResult(CardsTests.Pages(Number(value))); break;
             case "weather": rig.Weather = _ => value == "offline" ? throw new HttpRequestException(value) : Task.FromResult(value == "nobody knows" ? null : value); break;
 
             case "microphone": rig.Mic.Plug(value == "none" ? null : value); break;
             case "microphone level": rig.Windows.Mic = value == "muted" ? (80, true) : (Number(value), false); break;
-            case "words show while they're said": rig.Transcriber.OnGpu = bool.Parse(value); break;
+            case "words show while they're said": rig.Transcriber.Fast = bool.Parse(value); break;
             case "the voice" when value == "is being downloaded": rig.Speaker.Loading = new(); break;
             case "the voice" when value == "is there": rig.Speaker.Loading?.TrySetResult(); break;
             case "the voice": rig.Speaker.Lifelike = value == "speaks at once"; break;

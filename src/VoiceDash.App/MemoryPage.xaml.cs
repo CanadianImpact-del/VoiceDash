@@ -22,11 +22,11 @@ public partial class MemoryPage : UserControl
 
     private void Search_Click(object sender, RoutedEventArgs e) => _ = Center?.Notebook.RefreshAsync(About.Text);
     private void About_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) Search_Click(sender, e); }
-    private void Tidy_Click(object sender, RoutedEventArgs e) => _ = Center?.Tidy.RunAsync();
+    private void Tidy_Click(object sender, RoutedEventArgs e) => Center?.TidyNotes();
 
     private void Forget_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is MemoryRow row) _ = Center?.Notebook.ForgetAsync([row.Note]);
+        if ((sender as FrameworkElement)?.DataContext is MemoryRow row) Center?.Forget(row.Note);
     }
 
     private void Folder_Click(object sender, RoutedEventArgs e) { if (Center is { } center) center.Opener.Folder(center.Notebook.Root); }

@@ -15,7 +15,7 @@ public static class WebsitePlanner
         Policies.Check(permit, PolicyAction.PlanWebsite);
         if (ClaudeCodeAssistant.Find() is not { } claude) return (false, "Claude Code isn't installed on this PC.");
         bool helper = await GetHelperAsync(LocalFiles.EnsureAsync, stop);
-        var folder = await Task.Run(() => Fill(wish, about, websites, helper));
+        var folder = await Task.Run(() => Fill(permit.Again(), wish, about, websites, helper));
         stop.ThrowIfCancellationRequested();
         bool terminal = FeatureBuilder.Open(permit, claude, folder, "Read REQUEST.md and do what it asks.");
         return (true, "Opening Claude Code to plan it with you. " +
@@ -43,9 +43,10 @@ public static class WebsitePlanner
     }
 
     /// <summary>A new folder with the template, what Claude Code is asked to do, and the design helper for this project only.</summary>
-    internal static string Fill(string wish, string? about, string websites, bool helper)
+    internal static string Fill(Permit permit, string wish, string? about, string websites, bool helper)
     {
-        var folder = Website.NewFolder(websites, Website.FolderFor(about ?? "new website"));
+        Policies.Check(permit, PolicyAction.PlanWebsite);
+        var folder = Website.NewFolder(permit, websites, Website.FolderFor(about ?? "new website"));
         File.WriteAllText(Path.Combine(folder, "DESIGN.md"), WebsitePlan.Template, new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(folder, "REQUEST.md"), WebsitePlan.Request(wish, helper), new UTF8Encoding(false));
         if (helper)

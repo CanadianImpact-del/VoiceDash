@@ -11,20 +11,24 @@ internal sealed class SpeechModels(ITranscriber transcriber, Dispatcher ui, Hist
     private Task _accurate = Task.CompletedTask;
 
     private static bool LocalModelOn => Policies.Current.LocalModel;
-    private static byte[] Silence => SpeechSegmenter.ToWav(new short[24000]);
 
-    /// <summary>On the graphics card, and not on the processor alone.</summary>
-    public bool Fast => transcriber.OnGpu;
+    /// <summary>Is there time for guesses while somebody talks?</summary>
+    public bool Fast => transcriber.Fast;
 
     /// <summary>Loads the quick one, and downloads it the first time.</summary>
     public async Task LoadAsync()
     {
+        if (transcriber.Ready) return; // it's tried again because something after this went wrong
         if (await Task.Run(() => transcriber.InitializeAsync(Tell("Downloading the speech model (about 150 MB, one time). Voice commands start when it's ready; typing works now."), CancellationToken.None)))
             Downloaded("Speech model ready.");
     }
 
-    /// <summary>The first words take longer otherwise.</summary>
-    public void WarmUp() => _ = Task.Run(() => transcriber.PreviewAsync(Silence, "", CancellationToken.None));
+    /// <summary>The first words take longer otherwise. It also finds out how fast this PC is, which the rest depends on.</summary>
+    public async Task WarmUpAsync()
+    {
+        try { await Task.Run(() => transcriber.WarmUpAsync(CancellationToken.None)); }
+        catch (Exception ex) { AppPaths.LogError("Trying out the speech model", ex); } // native code
+    }
 
     /// <summary>The local model and the accurate speech model don't both fit on a small graphics card, so only one is loaded.</summary>
     public async Task LoadAccurateAsync()
@@ -54,8 +58,7 @@ internal sealed class SpeechModels(ITranscriber transcriber, Dispatcher ui, Hist
             bool downloaded = await Task.Run(() => transcriber.LoadAccurateAsync(
                 Tell("Downloading the more accurate speech model (about 515 MB, one time). Voice works meanwhile with the quicker one."), CancellationToken.None));
             if (LocalModelOn) { await Task.Run(transcriber.UnloadAccurateAsync); return; } // turned on while this was loading
-            if (transcriber.AccurateReady) await Task.Run(() => transcriber.TranscribeAsync(Silence, "", CancellationToken.None)); // warm up
-            if (downloaded) Downloaded("The more accurate speech model is ready.");
+            if (downloaded) Downloaded(transcriber.AccurateReady ? "The more accurate speech model is ready." : "The more accurate speech model is too slow on this PC, so I'm using the quicker one.");
         }
         catch (Exception ex)
         {

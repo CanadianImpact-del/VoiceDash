@@ -32,6 +32,7 @@ public partial class SettingsWindow : Window
         VolumeSlider.Value = settings.Volume;
         BriefOn.IsChecked = settings.BriefOn;
         BriefNews.IsChecked = settings.BriefNews;
+        ResultsHere.IsChecked = settings.ResultsHere;
         BriefWhen.Text = settings.BriefSchedule;
         ProjectFolders.Text = string.Join(Environment.NewLine, settings.ProjectFolders);
         UpdateCalendarStatus();
@@ -317,6 +318,7 @@ public partial class SettingsWindow : Window
         _settings.ProjectFolders = folders;
         _settings.BriefOn = BriefOn.IsChecked == true;
         _settings.BriefNews = BriefNews.IsChecked == true;
+        _settings.ResultsHere = ResultsHere.IsChecked == true;
         _settings.BriefSchedule = briefWhen.ToString();
         _settings.Pronunciations = [.. Lines(Pronunciations)];
         if (ClaudeEnabled.IsEnabled) _settings.ClaudeEnabled = ClaudeEnabled.IsChecked == true;

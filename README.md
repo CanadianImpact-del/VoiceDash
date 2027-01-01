@@ -7,8 +7,9 @@ Speech is turned into words on your own PC. See [PRIVACY.md](PRIVACY.md) for wha
 
 ## Getting it
 
-There's no published release yet, so build it from source. You need Windows 10 (1809) or 11, and the
-[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+There's no published release yet, so build it from source. You need Windows 10 (1809) or 11, the
+[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Microsoft's
+[Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most PCs have already.
 
 ```powershell
 git clone https://github.com/CanadianImpact-del/VoiceDash
@@ -20,6 +21,7 @@ dotnet build src/VoiceDash.App -c Release
 (The folder is still called `net8.0-windows`, because updating and starting with Windows point there.)
 
 The first start shows what VoiceDash hears and sends before it listens, then downloads a speech model (150 MB) and a voice.
+On a PC with a fast graphics card it gets a more accurate one as well (515 MB).
 
 Once there are releases, the installer is on the [Releases](https://github.com/CanadianImpact-del/VoiceDash/releases) page.
 Builds are unsigned for now, so Windows warns about them; the release notes say how to check the download. "Dwayne, update
@@ -30,7 +32,9 @@ yourself" then installs the newest one, and "go back to the previous version" un
 Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt + Space. Typing the same things works too.
 
 - **Apps:** "open Spotify", "close Notepad", "bring Edge to the front", "make it fullscreen", "open my downloads"
-- **Browser:** "go to YouTube", "search for pancake recipes", "new tab", "next tab", "scroll down", "find pirates on this page"
+- **Searching:** "search for pancake recipes", "show me pictures of cars". What's found comes up on numbered cards on the dashboard, without a browser and without Claude: "show the second one", "next picture", "open it in the browser", "close the results". A page you open is there to read, without everything around it; one that can't be shown that way opens in the browser. Pages are found by You.com. Pictures are found with [Openverse](https://openverse.org), which has those whose makers let others use them; VoiceDash is made using Openverse but is not endorsed or certified by it. "Google cats" and "search for cats in Edge" open the browser, and so does any search when the service has no answer
+- **News:** "what's in the news" shows CBC's top stories and reads out the first three. "Open the first one" and "scroll down" to read. "Any news about the ferry" searches for it
+- **Browser:** "go to YouTube", "new tab", "next tab", "scroll down", "find pirates on this page"
 - **Clicking on web pages:** "click Sign in", "press the Subscribe button", "click the first video", "open the third link"
 - **Typing:** "type hello", "press tab", "press enter"
 - **Music and video:** "play my latest playlist", "pause the video", "next"
@@ -50,7 +54,7 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
   built from source.
 
 The dashboard also shows today's brief, timers and reminders, skills and memory in four small panels. Hide any of them with ✕;
-"Panels" brings them back.
+"Panels" brings them back. They make room while there's something a search found.
 
 For a more natural voice, open Settings and compare them: they all run on your PC, and the names are hidden until you choose.
 
@@ -64,7 +68,7 @@ Doing things (opening, typing, closing...) always needs the word.
 - VoiceDash doesn't type into terminals, password boxes or programs running as administrator.
 - A question about a web page can't make VoiceDash do anything, whatever the page says.
 - Things that look like passwords, keys and card numbers are taken out before anything goes to Claude.
-- Every download is checked against a known hash.
+- Every program, voice and model it downloads is checked against a known hash.
 - The **Restricted** profile allows approved apps and sites only. Organizations can enforce it: [docs/policy.md](docs/policy.md).
 
 [docs/threat-model.md](docs/threat-model.md) says what this doesn't protect against. To report a security problem, see
@@ -85,7 +89,7 @@ VoiceDash can try a small model on your own PC before Claude, for phrases that a
 
 The local model can also answer from a copy of Wikipedia on your PC. Download [kiwix-tools](https://download.kiwix.org/release/kiwix-tools/) and a `.zim` file from [Kiwix](https://download.kiwix.org/zim/wikipedia/) (`wikipedia_en_all_mini` has the introduction of every article, about 13 GB), then set both paths in Settings › Local model.
 
-The model names the article to read, `kiwix-serve` finds it along with the best search matches, and the model answers only from those. If the answer isn't there, Claude gets the question. News, prices and "who is ... now" always go to Claude, because the copy is as old as its download.
+The model names the article to read, `kiwix-serve` finds it along with the best search matches, and the model answers only from those. If the answer isn't there, Claude gets the question. Questions about what happened lately, prices and "who is ... now" always go to Claude, because the copy is as old as its download.
 
 ### Is a big local model any good at coding?
 
@@ -106,8 +110,8 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 - `tools/ModelCheck`: puts 50 spoken requests to the real local model and counts what it gets wrong. Nothing is carried out.
 - `tools/VoiceCheck`: measures how soon and how fast each voice speaks on your PC, and which words are hard to understand.
 - `policy`: templates for Group Policy and Intune.
-- `scripts`: new branches, coverage, package checks, building the installer, and trying a local model on coding.
-- `.github/workflows`: CI, CodeQL, the monthly speech check, releases, making a test branch, and a check that the tests guard the safety rules, which is
+- `scripts`: new branches, coverage, the numbers of a test run, package checks, building and trying the installer, the microphone test, and trying a local model on coding.
+- `.github/workflows`: CI, CodeQL, the monthly speech check, releases, trying each installer on a fresh Windows, making a test branch, and a check that the tests guard the safety rules, which is
   only started by hand.
 
 ## Working on it
@@ -145,5 +149,7 @@ After changing a package, `dotnet restore` updates the `packages.lock.json` file
 from the same folder first, because its files are locked. To try a build without touching your own data, set `VOICEDASH_DATA` to
 the full path of an empty folder before starting it. VoiceDash doesn't start when it isn't a full path.
 
-Releases: [docs/release-checklist.md](docs/release-checklist.md). What changed: [CHANGELOG.md](CHANGELOG.md). What VoiceDash uses
+The numbers and known mistakes that changes are compared with: [docs/baseline.md](docs/baseline.md). How well it hears you, with a
+test that tells you what to say: [docs/microphone-test.md](docs/microphone-test.md). Releases:
+[docs/release-checklist.md](docs/release-checklist.md). What changed: [CHANGELOG.md](CHANGELOG.md). What VoiceDash uses
 from others, and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). VoiceDash itself has no license yet.

@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="VoiceDash.App.Tests" />
+    <InternalsVisibleTo Include="SpeechCheck" />
     <EmbeddedResource Include="piper-requirements.txt" LogicalName="piper-requirements.txt" />
   </ItemGroup>
 

@@ -1,0 +1,217 @@
+<UserControl x:Class="VoiceDash.App.CardsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:VoiceDash.App">
+    <UserControl.Resources>
+        <!-- The whole card is a button. -->
+        <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Background="{StaticResource Panel2Brush}" CornerRadius="10"/>
+                            <ContentPresenter Margin="1"/>
+                            <Border x:Name="Edge" BorderBrush="{StaticResource HudLineBrush}" BorderThickness="1" CornerRadius="10"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource MutedTextBrush}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource TextBrush}"/>
+                                <Setter TargetName="Edge" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Small" TargetType="TextBlock" BasedOn="{StaticResource HudLabel}">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <!-- The number to call it by. -->
+        <DataTemplate x:Key="Number">
+            <Border Background="#D9060907" BorderBrush="{StaticResource Line2Brush}" BorderThickness="1" CornerRadius="13" Width="26" Height="26">
+                <TextBlock Text="{Binding Number, Mode=OneWay}" FontFamily="{StaticResource UiStrong}" FontSize="13" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PictureCard">
+            <Button Style="{StaticResource CardButton}" Click="Card_Click" AutomationProperties.Name="{Binding Title, Mode=OneWay}" ToolTip="{Binding Title, Mode=OneWay}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="12,8,12,9">
+                        <TextBlock Text="{Binding Title, Mode=OneWay}" Style="{StaticResource HudTitle}"/>
+                        <TextBlock Text="{Binding Text, Mode=OneWay}" Style="{StaticResource Small}" Margin="0,1,0,0"/>
+                    </StackPanel>
+                    <Grid>
+                        <Border CornerRadius="9,9,0,0" Background="{StaticResource HoverBrush}"/>
+                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                    <Setter Property="Text" Value="The picture can't be shown"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding Waiting, Mode=OneWay}" Value="True"><Setter Property="Text" Value="Loading…"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Border CornerRadius="9,9,0,0" Background="{Binding Cover, Mode=OneWay}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <ContentControl Content="{Binding Mode=OneWay}" ContentTemplate="{StaticResource Number}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Focusable="False"/>
+                    </Grid>
+                </DockPanel>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PageCard">
+            <Button Style="{StaticResource CardButton}" Click="Card_Click" AutomationProperties.Name="{Binding Title, Mode=OneWay}" ToolTip="{Binding Title, Mode=OneWay}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition>
+                            <RowDefinition.Style>
+                                <Style TargetType="RowDefinition">
+                                    <Setter Property="Height" Value="0"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding HasPicture, Mode=OneWay}" Value="True"><Setter Property="Height" Value="4*"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </RowDefinition.Style>
+                        </RowDefinition>
+                        <RowDefinition Height="5*"/>
+                    </Grid.RowDefinitions>
+                    <Border CornerRadius="9,9,0,0" Background="{StaticResource HoverBrush}"/>
+                    <Border CornerRadius="9,9,0,0" Background="{Binding Cover, Mode=OneWay}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <DockPanel Grid.Row="1" Margin="12,11,12,11">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <ContentControl Content="{Binding Mode=OneWay}" ContentTemplate="{StaticResource Number}" Focusable="False" Margin="0,0,9,0"/>
+                            <TextBlock Text="{Binding From, Mode=OneWay}" Style="{StaticResource Small}" Foreground="{StaticResource PaleGreenBrush}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding Title, Mode=OneWay}" Style="{StaticResource HudTitle}" TextWrapping="Wrap" MaxHeight="58"/>
+                        <TextBlock Text="{Binding Text, Mode=OneWay}" Style="{StaticResource HudLabel}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" Visibility="{Binding Summary, RelativeSource={RelativeSource AncestorType=local:CardsPanel}}"/>
+                    </DockPanel>
+                </Grid>
+            </Button>
+        </DataTemplate>
+
+        <!-- A paragraph, a heading or one line of a list -->
+        <DataTemplate x:Key="Part">
+            <DockPanel x:Name="Line" Margin="0,0,0,13">
+                <TextBlock x:Name="Mark" DockPanel.Dock="Left" Text="{Binding Marker, Mode=OneTime}" MinWidth="28" FontSize="16" LineHeight="25" Foreground="{StaticResource MutedTextBrush}" Visibility="Collapsed"/>
+                <TextBlock x:Name="Words" Text="{Binding Text, Mode=OneTime}" FontSize="16" LineHeight="25" TextWrapping="Wrap"/>
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind, Mode=OneTime}" Value="Heading">
+                    <Setter TargetName="Words" Property="FontFamily" Value="{StaticResource UiStrong}"/>
+                    <Setter TargetName="Words" Property="FontSize" Value="19"/>
+                    <Setter TargetName="Line" Property="Margin" Value="0,12,0,8"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind, Mode=OneTime}" Value="Item">
+                    <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Line" Property="Margin" Value="0,0,0,8"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel Margin="0,14,0,0">
+        <!-- What it is, and who found it -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Close" Style="{StaticResource QuietButton}" Click="Close_Click" ToolTip="Back to the normal dashboard" AutomationProperties.Name="Close the cards"/>
+            <Button x:Name="BackButton" DockPanel.Dock="Left" Content="‹  All of them" MinHeight="32" FontSize="13" Padding="12,0" Margin="0,0,14,0" Click="Back_Click">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Style.Triggers><DataTrigger Binding="{Binding Cards.Open, Mode=OneWay}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Cards.Title, Mode=OneWay}" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock Text="{Binding Cards.Source, Mode=OneWay}" Style="{StaticResource Small}"/>
+            </StackPanel>
+        </DockPanel>
+
+        <Grid>
+            <TextBlock Text="Looking…" Style="{StaticResource HudLabel}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Visibility="{Binding Cards.Looking, Mode=OneWay, Converter={StaticResource BoolToVis}}"/>
+
+            <!-- All of them -->
+            <ScrollViewer x:Name="Scroll" Margin="-5" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Setter Property="Visibility" Value="Hidden"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding Cards.Open, Mode=OneWay}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <ItemsControl ItemsSource="{Binding Cards.Items, Mode=OneWay}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel ItemWidth="{Binding CardWidth, RelativeSource={RelativeSource AncestorType=local:CardsPanel}}" ItemHeight="{Binding CardHeight, RelativeSource={RelativeSource AncestorType=local:CardsPanel}}"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.Style>
+                        <Style TargetType="ItemsControl">
+                            <Setter Property="ItemTemplate" Value="{StaticResource PageCard}"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Cards.Pictures, Mode=OneWay}" Value="True"><Setter Property="ItemTemplate" Value="{StaticResource PictureCard}"/></DataTrigger></Style.Triggers>
+                        </Style>
+                    </ItemsControl.Style>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- One of them, large or to read -->
+            <DockPanel>
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Style.Triggers><DataTrigger Binding="{Binding Cards.Open, Mode=OneWay}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                        <Button Content="‹" Width="44" Padding="0" Click="Before_Click" AutomationProperties.Name="Previous" ToolTip="Previous"/>
+                        <Button Content="›" Width="44" Padding="0" Margin="8,0,0,0" Click="After_Click" AutomationProperties.Name="Next" ToolTip="Next"/>
+                        <Button Content="Open in browser" Margin="8,0,0,0" Click="Browser_Click"/>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center" DataContext="{Binding Cards.Open, Mode=OneWay}">
+                        <TextBlock Style="{StaticResource HudTitle}" FontSize="16"><Run Text="{Binding Number, Mode=OneWay}" Foreground="{StaticResource MutedTextBrush}"/><Run Text="  "/><Run Text="{Binding Title, Mode=OneWay}"/></TextBlock>
+                        <TextBlock Style="{StaticResource Small}" Margin="0,1,0,0" Visibility="{Binding DataContext.Cards.Pictures, Mode=OneWay, RelativeSource={RelativeSource AncestorType=local:CardsPanel}, Converter={StaticResource BoolToVis}}">
+                            <Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Site, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+                <ScrollViewer x:Name="Article" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="The article">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Cards.Pictures, Mode=OneWay}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <StackPanel MaxWidth="720" Margin="4,6,20,24">
+                        <TextBlock Text="{Binding Cards.Open.Title, Mode=OneWay}" FontFamily="{StaticResource UiStrong}" FontSize="23" LineHeight="31" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Cards.Open.From, Mode=OneWay}" Style="{StaticResource Small}" FontSize="14" Foreground="{StaticResource PaleGreenBrush}" Margin="0,7,0,16"/>
+                        <Image x:Name="ArticlePicture" Source="{Binding Cards.Open.Picture, Mode=OneWay}" Stretch="Uniform" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality">
+                            <Image.Style>
+                                <Style TargetType="Image">
+                                    <Setter Property="Margin" Value="0,0,0,18"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding Cards.Open.Picture, Mode=OneWay}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Image.Style>
+                        </Image>
+                        <TextBlock Text="Loading…" Style="{StaticResource HudLabel}" FontSize="16" Visibility="{Binding Cards.Fetching, Mode=OneWay, Converter={StaticResource BoolToVis}}"/>
+                        <ItemsControl ItemsSource="{Binding Cards.Article, Mode=OneWay}" ItemTemplate="{StaticResource Part}" Focusable="False"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <Grid Visibility="{Binding Cards.Pictures, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                                <Setter Property="Text" Value="The picture can't be shown"/>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Cards.Large, Mode=OneWay}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Cards.Open.Waiting, Mode=OneWay}" Value="True"><Setter Property="Text" Value="Loading…"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Image Source="{Binding Cards.Large, Mode=OneWay}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

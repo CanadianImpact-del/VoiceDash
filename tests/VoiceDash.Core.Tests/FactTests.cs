@@ -107,7 +107,7 @@ public class CalendarSourceTests
     public async Task Tells_nothing_there_from_couldnt_check_and_never_repeats_the_link()
     {
         int asked = 0;
-        var works = new CalendarSource((_, _) => { asked++; return Task.FromResult(Text); });
+        var works = new CalendarSource((_, _, _) => { asked++; return Task.FromResult(Text); });
         var today = await Ask(works);
         Assert.Equal(FactStatus.Found, today.Status);
         Assert.Contains("\"title\":\"Dentist\",\"time\":\"9:00 AM\"", today.ToJson());
@@ -124,8 +124,8 @@ public class CalendarSourceTests
         }
         Assert.Equal("https", CalendarSource.Clean("webcal://calendar.example/a.ics")!.Scheme);
 
-        var offline = await Ask(new CalendarSource((a, _) => throw new HttpRequestException($"No such host: {a}")));
-        var signIn = await Ask(new CalendarSource((_, _) => Task.FromResult("<html>abc123</html>")));
+        var offline = await Ask(new CalendarSource((_, a, _) => throw new HttpRequestException($"No such host: {a}")));
+        var signIn = await Ask(new CalendarSource((_, _, _) => Task.FromResult("<html>abc123</html>")));
         Assert.All(new[] { offline, signIn }, f => { Assert.Equal(FactStatus.CouldNotCheck, f.Status); Assert.DoesNotContain("abc123", f.ToJson()); Assert.DoesNotContain("example", f.ToJson()); });
     }
 }
@@ -152,9 +152,11 @@ public sealed class GitSourceTests : IDisposable
 {
     private sealed class Real : ICommandRunner
     {
-        public async Task<CommandOutput?> RunAsync(string program, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct)
+        public Task<CommandOutput?> GitHubAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct) => throw new NotSupportedException();
+
+        public async Task<CommandOutput?> GitAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct)
         {
-            var psi = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
+            var psi = new ProcessStartInfo("git.exe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
             foreach (var a in arguments) psi.ArgumentList.Add(a);
             foreach (var (n, v) in environment) if (v is null) psi.Environment.Remove(n); else psi.Environment[n] = v;
             using var p = Process.Start(psi)!;
@@ -177,7 +179,7 @@ public sealed class GitSourceTests : IDisposable
 
     private async Task Git(params string[] arguments)
     {
-        var r = await new Real().RunAsync("git", ["-C", Repo, "-c", "core.autocrlf=false", .. arguments], new Dictionary<string, string?>(), TimeSpan.FromSeconds(20), default);
+        var r = await new Real().GitAsync(Asking.Allowed(PolicyAction.ReadGit), ["-C", Repo, "-c", "core.autocrlf=false", .. arguments], new Dictionary<string, string?>(), TimeSpan.FromSeconds(20), default);
         Assert.True(r!.ExitCode == 0, r.Errors);
     }
 
@@ -241,13 +243,16 @@ public sealed class GitSourceTests : IDisposable
         ("https://github.com/--help/app", null),
         ("https://gitlab.com/me/app", null)
     ], async (origin, expected) =>
-        Assert.Equal(expected, await new GitSource(new FakeRunner(_ => new(0, origin + "\n", ""))).GitHubNameAsync(@"C:\x", default)));
+        Assert.Equal(expected, await new GitSource(new FakeRunner(_ => new(0, origin + "\n", ""))).GitHubNameAsync(Asking.Allowed(PolicyAction.ReadGit), @"C:\x", default)));
 }
 
 internal sealed class FakeRunner(Func<string, CommandOutput?> answer) : ICommandRunner
 {
     public List<string> Ran { get; } = [];
-    public Task<CommandOutput?> RunAsync(string program, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct)
+    public Task<CommandOutput?> GitAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct) => Run("git.exe", arguments);
+    public Task<CommandOutput?> GitHubAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct) => Run("gh.exe", arguments);
+
+    private Task<CommandOutput?> Run(string program, IReadOnlyList<string> arguments)
     {
         var line = program + " " + string.Join(' ', arguments);
         lock (Ran) Ran.Add(line);
@@ -302,12 +307,6 @@ public class GitHubSourceTests
 
 public class SourcePolicyTests
 {
-    private sealed class Listed(params string[] commands) : IPolicySource
-    {
-        public object? Value(string name) => name == "Profile" ? "Restricted" : null;
-        public IReadOnlyList<object?>? List(string name) => name == "ApprovedCommands" ? commands : null;
-    }
-
     [Fact]
     public void Restricted_has_each_source_only_when_its_listed()
     {

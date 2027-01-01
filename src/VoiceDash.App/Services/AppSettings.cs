@@ -43,6 +43,8 @@ public sealed class AppSettings
     public bool StartMinimized { get; set; } = true;
     /// <summary>Open covering the whole screen, taskbar included. F11 or Esc switches back.</summary>
     public bool FullScreen { get; set; } = true;
+    /// <summary>Show what a search finds on the dashboard, instead of opening the browser. The words go to You.com then, or to Openverse for pictures.</summary>
+    public bool ResultsHere { get; set; } = true;
     /// <summary>Where "what's the weather" means. Empty until the user sets it.</summary>
     public string HomeCity { get; set; } = "";
 
@@ -66,7 +68,7 @@ public sealed class AppSettings
     public bool LogHeardWords { get; set; }
     /// <summary>The logs from before VoiceDash stopped writing words down have been cleaned.</summary>
     public bool OldLogsCleaned { get; set; }
-    public int HistoryDays { get; set; } = Core.History.DefaultDays;
+    public int HistoryDays { get; set; } = Core.UserChoices.DefaultHistoryDays;
     /// <summary>Sites whose pages never go to Claude.</summary>
     public List<string> BlockedSites { get; set; } = [];
     /// <summary>Let page questions read pages on this PC and the local network.</summary>

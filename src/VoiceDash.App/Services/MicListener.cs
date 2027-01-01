@@ -35,6 +35,7 @@ public sealed class MicListener(MicInput input) : IMicrophone
     internal Func<short[], float>? Judge;
 
     public bool InSpeech { get { lock (_lock) return _segmenter.InSpeech; } }
+    public bool Blocked => input.Blocked;
 
     /// <summary>While paused (muted, or VoiceDash is talking) audio is dropped and any phrase in progress is forgotten.</summary>
     public bool Paused
@@ -111,7 +112,7 @@ public sealed class MicListener(MicInput input) : IMicrophone
         byte[]? phrase = null;
         lock (_lock)
         {
-            if (_paused) return;
+            if (_paused || _disposed) return;
             for (int i = 0; i + 1 < count; i += 2) _pending.Add((short)(buffer[i] | buffer[i + 1] << 8));
             while (_pending.Count >= SpeechSegmenter.FrameSamples)
             {
@@ -161,6 +162,6 @@ public sealed class MicListener(MicInput input) : IMicrophone
     {
         _disposed = true;
         input.Dispose();
-        _vad?.Dispose();
+        lock (_lock) _vad?.Dispose(); // not while it judges a frame: that crashes VoiceDash
     }
 }

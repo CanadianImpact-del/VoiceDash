@@ -51,17 +51,20 @@ public sealed partial record Website(string Title, string Html)
     }
 
     /// <summary>Makes a folder that wasn't there yet, with a number after the name when it's taken.</summary>
-    public static string NewFolder(string folder, string name)
+    public static string NewFolder(Permit permit, string folder, string name)
     {
+        permit.StillWanted();
         var place = Path.Combine(folder, name);
         for (int i = 2; Path.Exists(place); i++) place = Path.Combine(folder, $"{name}-{i}");
         return Directory.CreateDirectory(place).FullName;
     }
 
     /// <summary>Saves it in a new folder and gives the file. A website that's there already is never replaced.</summary>
-    public string Save(string folder)
+    /// <param name="rules">The ones in force by now.</param>
+    public string Save(Permit permit, PolicyRules rules, string folder)
     {
-        var place = NewFolder(folder, FolderName);
+        permit.Check(PolicyAction.MakeWebsite, rules);
+        var place = NewFolder(permit, folder, FolderName);
         var file = Path.Combine(place, "index.html");
         using var stream = new FileStream(file, FileMode.CreateNew);
         stream.Write(new UTF8Encoding(false).GetBytes(Html));

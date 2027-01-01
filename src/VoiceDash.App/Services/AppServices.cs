@@ -35,6 +35,8 @@ public interface IMicrophone : IDisposable
     event Action<int>? Level;
     /// <summary>The microphone that sound comes from, from now on. Null when there's none, until there is one again.</summary>
     event Action<string?>? Changed;
+    /// <summary>There's none because Windows' privacy settings keep it from VoiceDash.</summary>
+    bool Blocked { get; }
     bool InSpeech { get; }
     bool Paused { get; set; }
     byte[]? CurrentPhrase();
@@ -44,9 +46,11 @@ public interface IMicrophone : IDisposable
 public interface ITranscriber : IDisposable
 {
     bool Ready { get; }
-    bool OnGpu { get; }
+    /// <summary>There's time for more than the final words with the quick model. Known after <see cref="WarmUpAsync"/>.</summary>
+    bool Fast { get; }
     bool AccurateReady { get; }
     Task<bool> InitializeAsync(Action downloading, CancellationToken ct);
+    Task WarmUpAsync(CancellationToken ct);
     Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct);
     Task UnloadAccurateAsync();
     Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct);
@@ -59,11 +63,11 @@ public interface IClaude
     bool IsConfigured { get; }
     void Configure(string? apiKey);
     void Reset();
-    Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
+    Task AskAsync(Permit permit, string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false);
     /// <summary>A session of its own for a skill: no tools, nothing of other conversations, and nothing kept.</summary>
     /// <param name="longReply">A reply may be a whole file, and take minutes.</param>
-    ISkillTalk Begin(Action<long> onTokens, bool longReply = false);
+    ISkillTalk Begin(Permit permit, Action<long> onTokens, bool longReply = false);
 }
 
 public interface ILocalServer : ILocalModel, IDisposable
@@ -159,13 +163,8 @@ public sealed class AppServices
     public TimeSpan SendDelay { get; init; } = TimeSpan.FromMilliseconds(700);
     /// <summary>How long the microphone waits after the voice stops, so its tail isn't heard.</summary>
     public TimeSpan AfterSpeaking { get; init; } = TimeSpan.FromMilliseconds(400);
-    /// <summary>City, "tomorrow" and so on -> a report, or null when there's no such place.</summary>
-    public Func<string, string?, CancellationToken, Task<string?>> Weather { get; init; } = WeatherService.ReportAsync;
-    /// <summary>The news feed as it comes. Fetched the careful way calendars are: encrypted, without cookies, and only so much.</summary>
-    public Func<CancellationToken, Task<string>> News { get; init; } = ct => CalendarDownload.GetAsync(NewsFeed.Address, ct);
-    /// <summary>Runs git and gh.</summary>
+    public IOnline Online { get; init; } = new Online();
     public ICommandRunner Commands { get; init; } = new CommandRunner();
-    public Func<Uri, CancellationToken, Task<string>> Calendar { get; init; } = CalendarDownload.GetAsync;
     /// <summary>Windows Hello: null when it was the user, otherwise why not.</summary>
     public Func<IntPtr, string, Task<string?>> Hello { get; init; } = HelloPrompt.VerifyAsync;
 }

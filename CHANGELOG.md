@@ -16,6 +16,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
   volume down and muting work then. The notice at the first start explains it, so it's shown again.
 - Clicking links, buttons and videos on web pages: "click Sign in", "click the first video". Buttons that buy, send, delete,
   install or allow something need a click on Approve. Off in the Restricted profile.
+- Searches on the dashboard: "search for pancake recipes" and "show me pictures of cars" put what's found on numbered cards, without a browser and without Claude. "Show the second one", "next picture", "close the results". A page you open is there to read, or opens in the browser when it can't be shown that way. Say "in Edge" or "google ..." for the browser, which also opens when the search service has no answer. Settings can turn it off.
+- "What's in the news" shows CBC's top stories with their pictures and reads out the first three, and "any news about the ferry" searches for it. Claude isn't asked for that any more.
 - Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
 - Four panels on the dashboard, each of which can be hidden: today's brief, timers and reminders, skills, and memory. A line above them says what's running, which model handled the last request, and what left the PC for it.
 - Built-in skills: standup, project status, wrap-up, and learn my week, which asks about your week and suggests skills.
@@ -47,6 +49,10 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - VoiceDash runs on .NET 10. Building it from source needs the .NET 10 SDK.
 - Some things now need a click on Approve, because anyone near the microphone could say them: pressing Enter outside a
   browser, approving code, building features and updating.
+- What you allow is good for that one thing, once, and for a minute; longer only for what takes longer, such as an answer from
+  Claude. If VoiceDash was stuck for a while, it says so and leaves it, instead of doing it when you're already somewhere else.
+- In the Restricted profile, an organization's list of approved commands now also decides whether anyone may ask about the
+  weather, which sends the name of a city, and whether skills may use Claude.
 - VoiceDash doesn't type into terminals, password boxes or windows that run as administrator.
 - With the wake word off, nothing you say is turned into words until you press the hotkey or VoiceDash asks you something.
 - The words it hears are no longer written to `voice.log`, unless you turn that on. Old logs are cleaned once.
@@ -65,9 +71,14 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - "Close this tab in Edge" closes the tab. It used to ask Claude about the page.
 - In the Restricted profile, "go to Wikipedia in this tab" opens a new tab if Wikipedia is approved. It used to be refused,
   because VoiceDash may not type the address there.
+- `voice.log` now has dates, when VoiceDash started and ended, when the microphone worked and when not, and whether something it ignored
+  was a command without its name. It never says which microphone, and has your words only if you turn that on.
 
 ### Fixed
 
+- On a PC without a fast graphics card, a phrase could take half a minute and longer, because VoiceDash used its large speech model
+  all the same. It now tries how fast the PC is. Where it's too slow for that model, the quicker one takes one to two seconds.
+- Emergency stop right after you approved it also keeps a new skill, tidied notes and a forgotten note from being written.
 - Web pages and websites can't freeze the window any more, however large, slow or odd they are.
 - A note is found with or without its accents: "muller" finds "Müller".
 - The history no longer loses what a skill did by itself while nobody had said anything yet, and it knows which request started
@@ -105,4 +116,17 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - A natural voice isn't given up after one hiccup: it's started again first. Pocket TTS no longer gets marks without words, which made it stall.
 - VoiceDash starts on a PC without a sound device.
 - Closing VoiceDash waits for the last things to be written, also when the PC is busy.
+- Closing VoiceDash, or updating it, while it was turning speech into words could crash it. It now lets that finish first, for up to
+  five seconds.
 - No voice is downloaded while spoken replies are off.
+- Started without loudspeakers or a headset, VoiceDash speaks once there is one. It used to stay silent until you restarted it.
+- With Speak replies off, the screen no longer keeps saying "Heard: …" while a card waits for your click or your yes.
+- The screen says "Getting ready to listen" until VoiceDash can hear you. It used to say "Listening" from the first moment, even
+  while the speech model was being downloaded the first time, which can take minutes.
+- When listening can't start, such as without internet the first time, VoiceDash keeps trying. It used to need a restart.
+- When the privacy settings of Windows keep the microphone from VoiceDash, it says so and offers to open them, and it listens as
+  soon as it may. It used to say that there was no microphone.
+- The installer also installs Microsoft's Visual C++ runtime when Windows has none, or an old one. Without it VoiceDash started, but
+  couldn't hear or speak with a natural voice. A VoiceDash that was built from source says what's missing and where to get it.
+- After going back to a version that can't read what a newer one saved, VoiceDash says so: history and reminders are back after the next
+  update. It used to say nothing, and reminders just didn't come.

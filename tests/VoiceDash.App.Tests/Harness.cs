@@ -169,6 +169,7 @@ internal sealed class FakeMic : IMicrophone
     public event Action<string?>? Changed;
 #pragma warning restore CS0067
     public bool Started, Disposed;
+    public bool Blocked { get; set; } // by Windows
     public string? Saying; // so far, while someone talks
     public bool InSpeech => Saying is not null;
     public bool Paused { get; set; }
@@ -188,10 +189,12 @@ internal sealed class FakeTranscriber : ITranscriber
 {
     public List<string> Heard { get; } = [];
     public bool Ready { get; private set; }
-    public bool OnGpu { get; set; } // then it shows the words while they're being said
+    public bool Fast { get; set; } // then it shows the words while they're being said
     public bool AccurateReady => false;
     public Task Busy = Task.CompletedTask;
-    public Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { Ready = true; return Task.FromResult(false); }
+    public Func<Task> Loading = () => Task.CompletedTask; // and maybe a download before that
+    public async Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { await Loading(); Ready = true; return false; }
+    public Task WarmUpAsync(CancellationToken ct) => Task.CompletedTask;
     public Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct) => Task.FromResult(false);
     public Task UnloadAccurateAsync() => Task.CompletedTask;
     public async Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) { var words = Encoding.UTF8.GetString(wav); lock (Heard) Heard.Add(words); await Busy; return words; }
@@ -217,10 +220,15 @@ internal sealed class FakeClaude : IClaude
     /// <summary>What it says while it carries out a skill.</summary>
     public Queue<string> SkillReplies { get; } = new();
     public List<string> SkillHeard { get; } = [];
-    public ISkillTalk Begin(Action<long> onTokens, bool longReply = false) => new ScriptedTalk(SkillReplies, SkillHeard);
-    public async Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
+    public ISkillTalk Begin(Permit permit, Action<long> onTokens, bool longReply = false)
+    {
+        Policies.Check(permit, PolicyAction.AskClaude);
+        return new ScriptedTalk(SkillReplies, SkillHeard);
+    }
+    public async Task AskAsync(Permit permit, string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false)
     {
+        Policies.Check(permit, PolicyAction.AskClaude);
         Asked.Add((question, oneOff));
         await Task.Run(() => { }); // a line of its answer comes from another thread
         if (Fault is not null) throw Fault;
@@ -356,7 +364,9 @@ internal sealed class FakeFeatures : IFeatures
         Policies.Check(permit, PolicyAction.PlanWebsite);
         await Downloading();
         stop.ThrowIfCancellationRequested();
-        return Do(permit, PolicyAction.PlanWebsite, $"plan {about}: {wish}", "Claude Code is opening.");
+        permit.StillWanted();
+        Did.Add($"plan {about}: {wish}");
+        return (true, "Claude Code is opening.");
     }
     public (bool Ok, string Message) StartWork(Permit permit, string folder) => Do(permit, PolicyAction.StartWork, "work " + folder, "Claude Code is opening.");
 }
@@ -431,6 +441,7 @@ internal sealed class Rig : IDisposable
     public Notes<string> LookedUp { get; } = [];
     public Func<Uri, Task<string>> Calendar = _ => throw new HttpRequestException("offline");
     public Func<Task<string>> News = () => Task.FromResult("<rss><channel></channel></rss>");
+    public Func<string, bool, Task<string>> Search = (_, _) => throw new HttpRequestException("offline"); // the words, and whether it's for pictures
     public FakeCommands Commands { get; } = new();
     public TimeSpan AfterSpeaking = TimeSpan.FromMilliseconds(20), SendDelay = TimeSpan.FromMilliseconds(20);
     public Func<string> Copied = () => "";
@@ -500,10 +511,8 @@ internal sealed class Rig : IDisposable
         Copied = () => Copied(),
         SendDelay = SendDelay,
         AfterSpeaking = AfterSpeaking,
-        Weather = (city, when, _) => { LookedUp.Add($"the weather in {city}{(when is null ? "" : ", " + when)}"); return Weather(city); },
-        News = _ => News(),
+        Online = new FakeOnline((city, when) => { LookedUp.Add($"the weather in {city}{(when is null ? "" : ", " + when)}"); return Weather(city); }, () => News(), link => Calendar(link), (words, pictures) => Search(words, pictures)),
         Commands = Commands,
-        Calendar = (link, _) => Calendar(link),
         Hello = async (_, what) => { HelloAsked++; HelloComes(what); if (HelloOpen is { } open) await open.Task; return HelloProblem; },
     });
 
@@ -687,8 +696,28 @@ internal sealed class Rig : IDisposable
 public sealed class FakeCommands : ICommandRunner
 {
     public Func<string, CommandOutput?> Answer = _ => null;
-    public Task<CommandOutput?> RunAsync(string program, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct) =>
-        program == "git.exe" && RealGit ? new CommandRunner().RunAsync(program, arguments, environment, timeout, ct) : Task.FromResult(Answer(program + " " + string.Join(' ', arguments)));
     /// <summary>Uses the git on this PC, for a repository the test made.</summary>
     public bool RealGit;
+
+    public Task<CommandOutput?> GitAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct)
+    {
+        if (RealGit) return new CommandRunner().GitAsync(permit, arguments, environment, timeout, ct);
+        Policies.Check(permit, permit.For == PolicyAction.ReadGitHub ? PolicyAction.ReadGitHub : PolicyAction.ReadGit);
+        return Task.FromResult(Answer("git.exe " + string.Join(' ', arguments)));
+    }
+
+    public Task<CommandOutput?> GitHubAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct)
+    {
+        Policies.Check(permit, PolicyAction.ReadGitHub);
+        return Task.FromResult(Answer("gh.exe " + string.Join(' ', arguments)));
+    }
+}
+
+/// <summary>The weather, the news and calendars, as a test wants them.</summary>
+internal sealed class FakeOnline(Func<string, string?, Task<string?>> weather, Func<Task<string>> news, Func<Uri, Task<string>> calendar, Func<string, bool, Task<string>> search) : IOnline
+{
+    public Task<string?> WeatherAsync(Permit permit, string city, string? when, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadWeather); return weather(city, when); }
+    public Task<string> NewsAsync(Permit permit, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadNews); return news(); }
+    public Task<string> CalendarAsync(Permit permit, Uri link, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadCalendar); return calendar(link); }
+    public Task<string> SearchAsync(Permit permit, string words, SearchKind kind, CancellationToken ct) { Policies.Check(permit, PolicyAction.SearchWeb); return search(words, kind == SearchKind.Pictures); }
 }

@@ -112,6 +112,7 @@ public static class SkillRunner
                 }
             }
             catch (Exception) when (ct.IsCancellationRequested) { return End(SkillOutcome.Stopped, "Okay, I stopped."); }
+            catch (InputRefusedException refused) { return End(SkillOutcome.Failed, refused.Message); } // the rules don't let it ask this model
             catch (Exception ex) when (ex is not SkillException) { Failed?.Invoke(ex); }
             catch (SkillException ex) { return End(SkillOutcome.Failed, ex.Message); }
             finally { talk?.Dispose(); }

@@ -94,7 +94,7 @@ public sealed class BrowserPage : IPageTarget
             if (Desktop.Foreground() != hwnd) throw new InputRefusedException("Another window came to the front, so I stopped.");
             // Some pages answer a click only after a question of their own is closed. By then it has been clicked.
             var clicking = Task.Run(() => Press(permit, (AutomationElement)item.Handle!, item.Name));
-            clicked = !clicking.Wait(ClickTimeout) || clicking.Result;
+            clicked = Task.WaitAny([clicking], ClickTimeout) < 0 || clicking.GetAwaiter().GetResult();
         });
         return clicked;
     }
@@ -103,7 +103,8 @@ public sealed class BrowserPage : IPageTarget
     {
         try
         {
-            if (e.Current.Name.Trim() != name || permit.By.Stop.IsCancellationRequested) return false; // it became something else, or Stop was pressed meanwhile
+            if (e.Current.Name.Trim() != name) return false; // it became something else
+            permit.StillWanted(); // finding it can take a while
             if (e.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke)) ((InvokePattern)invoke).Invoke();
             else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out var toggle)) ((TogglePattern)toggle).Toggle();
             else if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var select)) ((SelectionItemPattern)select).Select();

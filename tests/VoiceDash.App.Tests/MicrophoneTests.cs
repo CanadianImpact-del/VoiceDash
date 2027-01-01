@@ -35,6 +35,7 @@ internal sealed class FakeDevice : IWaveIn
 public sealed class MicInputTests : IDisposable
 {
     private string? _windows = "desk"; // the microphone that Windows uses
+    private bool _blocked;
     private Action<FakeDevice> _made = _ => { };
     private readonly List<FakeDevice> _devices = [];
     private readonly List<string?> _told = [];
@@ -46,6 +47,7 @@ public sealed class MicInputTests : IDisposable
         _input = new MicInput
         {
             Wanted = () => _windows,
+            Forbidden = () => _blocked,
             Find = id => { var device = new FakeDevice(); _made(device); _devices.Add(device); return (device, id); },
         };
         _input.Changed += _told.Add;
@@ -160,6 +162,22 @@ public sealed class MicInputTests : IDisposable
     }
 
     [Fact]
+    public void One_that_Windows_blocks_is_left_alone_until_its_allowed()
+    {
+        _blocked = true;
+        Look(20);
+        Assert.Equal((0, true), (_devices.Count, _input.Blocked));
+        _blocked = false;
+        Look();
+        Newest.Hear();
+        _blocked = true; // while it's in use
+        Look();
+        Newest.Hear();
+        Assert.Equal([null, "desk", null], _told);
+        Assert.Equal(1, _sounds);
+    }
+
+    [Fact]
     public void Nothing_comes_after_the_end()
     {
         Look();
@@ -187,12 +205,14 @@ public sealed class MicInputTests : IDisposable
 
 public class MicListenerTests
 {
-    /// <summary>The rest of it never comes, and with another microphone something else is said.</summary>
-    [Fact]
-    public async Task Half_a_phrase_is_forgotten_when_the_microphone_goes()
+    /// <summary>The rest of it never comes, and with another microphone something else is said. Emergency stop and mute pause it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Half_a_phrase_is_forgotten_when_the_microphone_goes_or_is_paused(bool paused)
     {
         var (windows, device) = ("headset", new FakeDevice());
-        var input = new MicInput { Wanted = () => windows, Find = id => (device = new FakeDevice(), id) };
+        var input = new MicInput { Wanted = () => windows, Forbidden = () => false, Find = id => (device = new FakeDevice(), id) };
         var listener = new MicListener(input) { Judge = frame => frame[0] == 0 ? 0 : 1 };
         var (phrases, told) = (new List<byte[]>(), new List<string?>());
         listener.PhraseEnded += phrases.Add;
@@ -205,8 +225,10 @@ public class MicListenerTests
         Assert.True(listener.InSpeech);
         Assert.NotNull(listener.CurrentPhrase());
 
-        windows = "webcam";
+        if (paused) listener.Paused = true;
+        else windows = "webcam";
         input.Look();
+        listener.Paused = false; // on again at once
         Hear(1, loud: 1); // someone is still talking
         Assert.False(listener.InSpeech);
         Hear(60, loud: 0);
@@ -216,7 +238,7 @@ public class MicListenerTests
         Hear(60, loud: 0);
         Assert.DoesNotContain((byte)1, Assert.Single(phrases)[44..]); // after the header of the WAV
         Assert.Equal(20 * SpeechSegmenter.FrameSamples * 2, phrases[0][44..].Count(b => b == 2));
-        Assert.Equal(["headset", "webcam"], told);
+        Assert.Equal(paused ? ["headset"] : ["headset", "webcam"], told);
 
         listener.Dispose();
         Assert.Equal(1, device.Disposed);
@@ -282,6 +304,90 @@ public class LostMicrophoneTests
         await rig.Idle();
         Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
     }, rig => rig.Mic.Plugged = null);
+
+    [Fact]
+    public void Blocked_by_Windows_it_says_so_and_opens_the_right_settings() => Rig.Run(async rig =>
+    {
+        var card = rig.Center.Log[^1];
+        Assert.StartsWith("Windows doesn't let VoiceDash use the microphone.", card.Text);
+        Assert.Equal((MicState.Unavailable, false), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
+        Assert.True(card.AwaitingAnswer);
+        rig.Mic.Plug("Desk microphone");
+        await rig.Idle();
+        Assert.False(card.AwaitingAnswer); // there's nothing to change any more
+        Assert.Equal((MicState.Listening, true), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
+
+        rig.Mic.Plug(null);
+        await rig.Idle();
+        var (opened, real) = (new List<string>(), Processes.Starter);
+        Processes.Starter = p => { opened.Add(p.FileName); return null; };
+        try { rig.Center.AnswerConfirmation(yes: true); }
+        finally { Processes.Starter = real; }
+        Assert.Equal(["ms-settings:privacy-microphone"], opened);
+
+        // What can be looked up later: when, and nothing about which microphone it is.
+        var log = File.ReadAllLines(VoiceLog.FilePath);
+        Assert.Equal(["microphone Starting", "microphone Unavailable, blocked by Windows", "microphone Listening", "microphone Unavailable, blocked by Windows"], log.Select(line => line[24..]));
+        Assert.All(log, line => Assert.True(DateTime.TryParse(line[..23], out _)));
+    }, rig => (rig.Mic.Blocked, rig.Mic.Plugged) = (true, null));
+
+    [Fact]
+    public void It_says_that_it_listens_only_once_it_does()
+    {
+        var loaded = new TaskCompletionSource();
+        Rig.Run(async rig =>
+        {
+            Assert.Equal((MicState.Starting, false), (rig.Center.Listening.State, rig.Center.Listening.MicLive));
+            rig.Center.Listening.PushToTalk();
+            Assert.Equal("I'm still getting ready to listen. You can type meanwhile.", rig.Last);
+            await rig.Type("what time is it");
+            await Spoken(rig, MicState.Starting);
+            loaded.SetResult();
+            await rig.Until(() => rig.Center.Listening.State == MicState.Listening, "listening");
+            Assert.True(rig.Center.Listening.MicLive);
+        }, rig => (rig.Speaker.Lifelike, rig.Transcriber.Loading) = (true, () => loaded.Task));
+    }
+
+    /// <summary>A file that isn't the right one would be 150 MB again and again, and Windows doesn't get its missing part by waiting.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("That isn't the file.")]
+    [InlineData("Windows is missing something.")]
+    public void Without_internet_it_tries_again_by_itself_and_not_for_anything_else(string? why)
+    {
+        int tries = 0;
+        Rig.Run(async rig =>
+        {
+            Assert.Equal(MicState.Unavailable, rig.Center.Listening.State);
+            Assert.Contains(why is null ? "I'll keep trying" : why + " Restart VoiceDash to try again.", Assert.Single(rig.Texts));
+            await rig.Later(TimeSpan.FromMinutes(1));
+            await rig.Later(TimeSpan.FromMinutes(2));
+            Assert.Equal(why is null ? 3 : 1, tries);
+            Assert.Single(rig.Texts);
+            Assert.Equal(why is null ? MicState.Listening : MicState.Unavailable, rig.Center.Listening.State);
+        }, rig => rig.Transcriber.Loading = () => ++tries == 3 ? Task.CompletedTask
+            : throw (why is null ? new System.Net.Http.HttpRequestException("No such host is known.")
+                : why.Contains("Windows") ? new MissingInWindowsException(why) : new DownloadRejectedException(why)));
+    }
+
+    [Fact]
+    public void It_knows_whether_windows_has_the_cpp_runtime()
+    {
+        Assert.False(WhisperTranscriber.HasRuntime(Path.Combine(Path.GetTempPath(), "there isn't one.dll")));
+        Assert.False(WhisperTranscriber.HasRuntime(Path.Combine(Environment.SystemDirectory, "kernel32.dll"))); // 10.0
+        Assert.True(WhisperTranscriber.HasRuntime(Path.Combine(Environment.SystemDirectory, "msvcp140.dll"))); // as on every PC that hears
+    }
+
+    /// <summary>With the voice off, nothing says that the words are dealt with.</summary>
+    [Theory]
+    [InlineData("Dwayne, press enter")]
+    [InlineData("Dwayne, close notepad")]
+    public void Words_dont_stay_on_screen_while_a_card_waits(string phrase) => Rig.Run(async rig =>
+    {
+        await rig.Say(phrase);
+        Assert.True(rig.Center.Log[^1] is { AwaitingClick: true } or { AwaitingAnswer: true });
+        Assert.Equal(MicState.Listening, rig.Center.Listening.State);
+    }, rig => { rig.Settings.SpeakReplies = false; rig.Programs.Running.Add("Notepad"); });
 
     /// <summary>Each of these goes back to the resting state in a place of its own.</summary>
     /// <param name="end">What it says at the end.</param>

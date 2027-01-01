@@ -258,8 +258,10 @@ public sealed class SkillLibrary
     }
 
     /// <summary>Saves a new skill in a folder of its own. Never over one that's there.</summary>
-    public static void Save(string folder, Skill skill, byte[] file)
+    /// <param name="rules">The ones in force by now.</param>
+    public static void Save(Permit permit, PolicyRules rules, string folder, Skill skill, byte[] file)
     {
+        permit.Check(PolicyAction.MakeSkill, rules);
         if (!Skill.IsName(skill.Name)) throw new SkillException("That name can't be used.");
         var own = Path.Combine(folder, skill.Name);
         if (Directory.Exists(own)) throw new SkillException($"There is already a skill called {skill.SpokenName}.");

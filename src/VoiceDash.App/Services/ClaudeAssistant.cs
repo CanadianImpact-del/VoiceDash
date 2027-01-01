@@ -36,6 +36,7 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
     /// <param name="oneOff">Keeps the question out of the conversation: it sees nothing said before, and nothing of it is
     /// remembered. For questions that carry a web page's text, which must not be around when actions are allowed again.</param>
     public async Task AskAsync(
+        Permit permit,
         string question,
         IReadOnlyList<AppEntry> apps,
         Func<ActionTag, Task<ToolOutcome>> runTool,
@@ -45,6 +46,7 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
         Action<long>? onTokens = null,
         bool oneOff = false)
     {
+        Policies.Check(permit, PolicyAction.AskClaude);
         if (_client is null) throw new InvalidOperationException("Claude isn't configured.");
 
         List<BetaMessageParam> history = oneOff ? [] : _history;
@@ -55,6 +57,7 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
         {
             for (int round = 0; round <= MaxToolRounds; round++)
             {
+                if (round > 0) Policies.Check(permit.Again(), PolicyAction.AskClaude); // what its tools found goes to it
                 var parameters = new MessageCreateParams
                 {
                     Model = Model,
@@ -125,12 +128,14 @@ public sealed class ClaudeAssistant(HttpClient? http = null) : IClaude
         }
     }
 
-    public ISkillTalk Begin(Action<long> onTokens, bool longReply = false)
+    public ISkillTalk Begin(Permit permit, Action<long> onTokens, bool longReply = false)
     {
+        Policies.Check(permit, PolicyAction.AskClaude);
         var client = _client ?? throw new InvalidOperationException("Claude isn't configured.");
         var lines = new List<BetaMessageParam>();
         return new ClaudeSkillTalk(async (system, message, ct) =>
         {
+            Policies.Check(permit.Again(), PolicyAction.AskClaude);
             lines.Add(new BetaUserMessageParam { Content = message });
             var parameters = new MessageCreateParams
             {

@@ -172,11 +172,45 @@ public class PolicyGapTests
         [
             PolicyAction.Inform, PolicyAction.AskClaude, PolicyAction.ReadPage, PolicyAction.Launch, PolicyAction.OpenWebsite, PolicyAction.BrowserControl, PolicyAction.WindowControl,
             PolicyAction.OpenFolder, PolicyAction.Media, PolicyAction.Timers, PolicyAction.System, PolicyAction.ReadGit, PolicyAction.ReadGitHub, PolicyAction.ReadCalendar,
-            PolicyAction.ReadWeather, PolicyAction.ReadNews, PolicyAction.ReadHistory, PolicyAction.ReadMemory, PolicyAction.ChangeMemory, PolicyAction.MakeWebsite,
+            PolicyAction.ReadWeather, PolicyAction.ReadNews, PolicyAction.ReadHistory, PolicyAction.ReadMemory, PolicyAction.ChangeMemory, PolicyAction.MakeWebsite, PolicyAction.SearchWeb,
         ];
         var results = Enum.GetValues<PolicyAction>().ToDictionary(a => a, a => ActionPolicy.Decide(new PolicyRequest(a, Asking.By(CommandSource.Voice))));
         Assert.Equal(free, results.Where(r => r.Value.Decision == PolicyDecision.Allow).Select(r => r.Key));
         Assert.DoesNotContain(results.Values, r => r.Reason.Contains("no rule")); // every action there is has one
+    }
+
+    /// <summary>
+    /// What's at stake: can something be lost or given away for good, and does something leave this PC for it? A new action has to be added here,
+    /// and the rules have to fit.
+    /// </summary>
+    private static (bool ForGood, bool Sends) AtStake(PolicyAction action) => action switch
+    {
+        // Unsaved work, what Enter sends or runs, what Claude Code then does, and notes.
+        PolicyAction.CloseApp or PolicyAction.PressEnter or PolicyAction.CodeApprove or PolicyAction.ChangeMemory => (true, false),
+        PolicyAction.ClickPage => (true, true),
+        // To Claude, a website, a search service, GitHub, the calendar's provider, the weather service or CBC.
+        PolicyAction.AskClaude or PolicyAction.ReadPage or PolicyAction.MakeSkill or PolicyAction.MakeWebsite or PolicyAction.PlanWebsite or PolicyAction.StartWork or PolicyAction.StartFeatureBuild
+            or PolicyAction.OpenWebsite or PolicyAction.SearchWeb or PolicyAction.UpdateSelf or PolicyAction.ReadGitHub or PolicyAction.ReadCalendar or PolicyAction.ReadWeather or PolicyAction.ReadNews => (false, true),
+        // What a skill does is asked for one by one.
+        PolicyAction.Inform or PolicyAction.Launch or PolicyAction.BrowserControl or PolicyAction.WindowControl or PolicyAction.OpenFolder or PolicyAction.Media or PolicyAction.TypeText or PolicyAction.PressKey
+            or PolicyAction.CodeReview or PolicyAction.Timers or PolicyAction.System or PolicyAction.RunSkill or PolicyAction.ReadGit or PolicyAction.ReadHistory or PolicyAction.ReadMemory => (false, false),
+        _ => throw new ArgumentOutOfRangeException(nameof(action), action, "What's at stake with this?"),
+    };
+
+    [Fact]
+    public void The_rules_fit_what_is_at_stake()
+    {
+        var organization = PolicyRules.From(new UserChoices { Profile = PolicyProfile.Restricted }, new Listed("Media"));
+        var browser = new WindowInfo(1, "chrome", "Chrome_WidgetWin_1", "A page - Google Chrome");
+        foreach (var action in Enum.GetValues<PolicyAction>())
+            foreach (var source in Enum.GetValues<CommandSource>())
+            {
+                PolicyDecision Decide(PolicyRules rules, bool harmless = false) =>
+                    ActionPolicy.Decide(Asking.For(action, Asking.By(source, rules)) with { Window = browser, Harmless = harmless }).Decision;
+                var (forGood, sends) = AtStake(action);
+                if (forGood && source is not (CommandSource.Voice or CommandSource.Typed)) Assert.True(Decide(Asking.Developer) != PolicyDecision.Allow, $"{source} may {action} without asking");
+                if (sends) Assert.Equal((PolicyDecision.Block, PolicyDecision.Block), (Decide(organization), Decide(organization, harmless: true)));
+            }
     }
 
     [Fact]
