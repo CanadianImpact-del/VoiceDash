@@ -105,11 +105,13 @@ public sealed class UpdateScriptTests : IDisposable
         psi.Environment["PATH"] = Path.Combine(_root, "tools") + ";" + system;
         using var process = Process.Start(psi)!;
         process.StandardInput.Close();
-        process.OutputDataReceived += (_, e) => _said += e.Data + "\n";
-        process.BeginOutputReadLine();
+        // With a thread of its own: while many tests run, every shared one can be busy for seconds.
+        var output = process.StandardOutput;
+        var reader = new Thread(() => _said = output.ReadToEnd()) { IsBackground = true };
+        reader.Start();
         if (!process.WaitForExit(30_000)) { process.Kill(entireProcessTree: true); Assert.Fail("The update script didn't finish."); }
-        // Not until the output ends: the stand-in for VoiceDash has it too.
-        for (int i = 0; i < 100 && process.ExitCode != 0 && !_said.Contains("so ", StringComparison.Ordinal); i++) Thread.Sleep(20);
+        // The stand-in for VoiceDash has the output too, so this waits for that as well.
+        Assert.True(reader.Join(30_000), "The stand-in for VoiceDash didn't finish.");
         return process.ExitCode;
     }
 }
