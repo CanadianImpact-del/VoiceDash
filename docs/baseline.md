@@ -88,7 +88,7 @@ words are being recognized, while they're on screen, and before each step of som
 | 5 | With "Speak replies" off, the screen keeps saying "Heard: …" while a card waits for a click or a yes | Say "Dwayne, press enter" in Notepad | Low | Repaired |
 | 6 | `voice.log` has no dates and says nothing about the microphone coming and going, so problems can't be looked up later | Read it | Medium | Repaired |
 | 7 | Nothing shows how VoiceDash does with a real voice, room and microphone | [The microphone test](microphone-test.md), which nobody has done yet | High | A person with a microphone |
-| 8 | Asking Claude, the weather, news, calendar, web pages, Git and GitHub: the rules are asked first, but what does it would also run without their permit | `DoorTests`, the list `WithoutPermit` | Medium | Code |
+| 8 | Asking Claude, the weather, news, calendar, web pages, Git and GitHub: the rules are asked first, but what does it would also run without their permit | `DoorTests`, the list `WithoutPermit` | Medium | Repaired |
 | 9 | No release was ever made, and nothing is signed. Installing, updating and going back were only tried by hand; since then GitHub tries them for every change to the installer | [Release checklist](release-checklist.md) | High | The repository's owner |
 | 10 | When VoiceDash crashes, nothing makes sure that the program of a Piper voice ends too. Windows does that for its other helpers | `PiperVoice.cs` doesn't use `JobObject` | Low | Code |
 | 11 | Talk or television right before the wake word becomes part of the phrase, and then it isn't for VoiceDash | Say something, and the command without a pause | To be measured | A person with a microphone |

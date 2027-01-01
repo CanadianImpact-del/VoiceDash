@@ -47,6 +47,10 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - VoiceDash runs on .NET 10. Building it from source needs the .NET 10 SDK.
 - Some things now need a click on Approve, because anyone near the microphone could say them: pressing Enter outside a
   browser, approving code, building features and updating.
+- What you allow is good for that one thing, once, and for a minute; longer only for what takes longer, such as an answer from
+  Claude. If VoiceDash was stuck for a while, it says so and leaves it, instead of doing it when you're already somewhere else.
+- In the Restricted profile, an organization's list of approved commands now also decides whether anyone may ask about the
+  weather, which sends the name of a city, and whether skills may use Claude.
 - VoiceDash doesn't type into terminals, password boxes or windows that run as administrator.
 - With the wake word off, nothing you say is turned into words until you press the hotkey or VoiceDash asks you something.
 - The words it hears are no longer written to `voice.log`, unless you turn that on. Old logs are cleaned once.
@@ -72,6 +76,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 
 - On a PC without a fast graphics card, a phrase could take half a minute and longer, because VoiceDash used its large speech model
   all the same. It now tries how fast the PC is. Where it's too slow for that model, the quicker one takes one to two seconds.
+- Emergency stop right after you approved it also keeps a new skill, tidied notes and a forgotten note from being written.
 - Web pages and websites can't freeze the window any more, however large, slow or odd they are.
 - A note is found with or without its accents: "muller" finds "Müller".
 - The history no longer loses what a skill did by itself while nobody had said anything yet, and it knows which request started
