@@ -107,8 +107,8 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 - `tools/ModelCheck`: puts 50 spoken requests to the real local model and counts what it gets wrong. Nothing is carried out.
 - `tools/VoiceCheck`: measures how soon and how fast each voice speaks on your PC, and which words are hard to understand.
 - `policy`: templates for Group Policy and Intune.
-- `scripts`: new branches, coverage, the numbers of a test run, package checks, building the installer, and trying a local model on coding.
-- `.github/workflows`: CI, CodeQL, the monthly speech check, releases, making a test branch, and a check that the tests guard the safety rules, which is
+- `scripts`: new branches, coverage, the numbers of a test run, package checks, building and trying the installer, the microphone test, and trying a local model on coding.
+- `.github/workflows`: CI, CodeQL, the monthly speech check, releases, trying each installer on a fresh Windows, making a test branch, and a check that the tests guard the safety rules, which is
   only started by hand.
 
 ## Working on it

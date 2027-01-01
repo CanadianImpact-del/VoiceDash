@@ -90,28 +90,63 @@ CI measures the rest. These depend on the PC, so try the version before as well,
 
 ### Installing
 
-- [ ] The installer runs on a PC that never had .NET or VoiceDash. Windows shows its warning for unsigned programs.
-- [ ] "Update yourself" goes to this version from the one before, after a click. The settings are still there.
-- [ ] "Go back to the previous version" works too, and the settings are still there.
-- [ ] Uninstalling removes the program, its shortcut and its start with Windows, and leaves `%AppData%\VoiceDash`.
+The Installer workflow uses every installer on a fresh Windows before there's a draft, and the draft gets the same files. It takes the C++
+runtime off that machine first, installs, accepts the notice, has VoiceDash understand a spoken command, goes back a version, refuses a
+package with one changed byte, updates, goes back once more with the older installer, and uninstalls. What VoiceDash was asked to remember
+has to be there each time. The version before is the last published one, or a build of the same source until there is one.
+`scripts/try-installer.ps1` does the same on your PC. This is left for a person:
 
-An update can also be tried before publishing: put the packages of both versions and their `releases.win.json` in a folder,
-and start the installed copy with `VOICEDASH_DATA` (the full path of an empty folder) and `VOICEDASH_UPDATES` (that folder) set. Build with
+- [ ] Download it with a browser, on a PC that never had VoiceDash. Windows warns about unsigned programs; "More info" shows "Run anyway".
+- [ ] Without the C++ runtime it asks before it installs that, and then Windows asks, with Microsoft as the publisher.
+- [ ] Update a copy with your own settings, notes and history. Make a copy of `%AppData%\VoiceDash` first.
+- [ ] Uninstalling also removes its start with Windows.
+
+To try an update by hand, put the packages of both versions and a `releases.win.json` with both in a folder, and start the installed copy
+with `VOICEDASH_DATA` (the full path of an empty folder) and `VOICEDASH_UPDATES` (that folder) set. Build with
 `-PackageId VoiceDashInstallTest` to keep it apart from a real installation.
 
 ## The release
 
-1. On `main`: `git tag v1.0.0`, then `git push origin v1.0.0`. Only the repository's owner can start it.
-2. Actions › Release runs all checks and makes a **draft**. Nobody gets it yet.
+1. On `main`: `git tag v1.0.0`, then `git push origin v1.0.0`.
+2. Actions › Release runs all checks, builds the installer, tries it, and makes a **draft**. Nobody gets it yet.
 3. Download the installer from the draft and check it as its notes say. Install it once.
-4. Publish the draft. From then on installed copies can update to it.
+4. To let a few people try it first, publish it as a pre-release: it can be downloaded, but no installed copy updates to it.
+5. Publish it, or take the pre-release mark off. The files stay the ones that were tried. From then on installed copies can update to it.
 
-If something is wrong after publishing: unpublish or delete the release, so nobody else gets it. Then publish a fixed version
-with a higher number. People who have the bad one can say "go back to the previous version".
+### When something goes wrong
+
+| When | What to do |
+|---|---|
+| There's no draft | Nobody has it. Actions › Release says which step failed, and shows VoiceDash's own logs if it was the installer. Repair it with a pull request, delete the tag (`git push --delete origin v1.0.0`) and set it again |
+| In the draft or the pre-release | Delete it and its tag. If anybody has downloaded it, the repaired one gets a higher number |
+| After publishing | Mark it as a pre-release: from that moment nobody updates to it. Publish a repaired version with a higher number. Who has the bad one says "go back to the previous version", or runs the older installer from the Releases page if it doesn't start |
+
+Going back keeps settings, notes, history and reminders. Only after a version that adds to the tables in `DatabaseTables` can the older one
+not read the history and reminders. It says so, leaves them alone, and the next update brings them back. Say that in the release notes of
+such a version.
+
+### Who can do what
+
+- Tag: only the repository's owner, and only a commit on `main`, which needs a pull request with green checks. `release.yml` checks both.
+- Draft: only the job "Draft release" may write to the repository. It runs none of this repository's code and handles finished files.
+- Publish: a person with write access, by hand. No workflow does it.
+- Sign: only a release gets the signing secrets, and only the step that builds it. A rehearsal in a pull request doesn't.
 
 ## Signing
 
-Builds are unsigned, and the release notes say so. With an Azure Artifact Signing account, add these repository secrets and
-the next release is signed: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, and `SIGNING_METADATA` with
-`{"Endpoint": "...", "CodeSigningAccountName": "...", "CertificateProfileName": "..."}`. This step hasn't been tried, because
-there's no account yet. Take out the word "unsigned" here and in the README then.
+Builds are unsigned, and the release notes say so. What Microsoft said on 1 January 2027 about
+[the ways to sign](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options) and
+[who can use Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/quickstart):
+
+- Azure Artifact Signing costs about $9.99 a month. A private person has to live in the USA or Canada and show an ID.
+- The name on that ID and the city, province and country are in the certificate, so anyone can read them in every signed file.
+- Windows may still warn at first, until enough people have used files from the same publisher. A certificate from elsewhere costs $150 to
+  $300 a year and changes nothing about that.
+
+With an account, add these repository secrets and the next release is signed: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
+and `SIGNING_METADATA` with `{"Endpoint": "...", "CodeSigningAccountName": "...", "CertificateProfileName": "..."}`. This step hasn't been
+tried, because there's no account yet. Take out the word "unsigned" here and in the README then.
+
+- Make an app registration only for this, with the role "Artifact Signing Certificate Profile Signer" and nothing else.
+- Let its client secret expire after six months at most. To change it: make a new one in Azure, replace the GitHub secret, delete the old one.
+- If it may have leaked: delete it in Azure first, then revoke the certificate, then publish a new version.

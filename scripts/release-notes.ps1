@@ -1,12 +1,14 @@
 <#
 .SYNOPSIS
   Writes the release notes of one version: its part of CHANGELOG.md, and how to check the download.
+.PARAMETER Heading
+  The part of CHANGELOG.md, when it isn't called like the version: a rehearsal uses "Unreleased".
 #>
-param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Output, [switch]$Signed)
+param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Output, [string]$Heading = $Version, [switch]$Signed)
 $ErrorActionPreference = 'Stop'
 $text = [System.IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot) 'CHANGELOG.md')) -replace "`r", ''
-$found = [regex]::Match($text, "(?ms)^## $([regex]::Escape($Version))( - \S+)?\n(?<notes>.*?)(?=^## |\z)")
-if (-not $found.Success -or -not $found.Groups['notes'].Value.Trim()) { throw "CHANGELOG.md has nothing under a heading '## $Version'." }
+$found = [regex]::Match($text, "(?ms)^## $([regex]::Escape($Heading))( - \S+)?\n(?<notes>.*?)(?=^## |\z)")
+if (-not $found.Success -or -not $found.Groups['notes'].Value.Trim()) { throw "CHANGELOG.md has nothing under a heading '## $Heading'." }
 $signature = if ($Signed) { 'The installer is signed.' } else {
     '**This build is unsigned.** Windows shows a warning for it, because it can''t tell who made it. Check the file before you run it, as below.'
 }
