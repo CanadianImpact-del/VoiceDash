@@ -49,7 +49,12 @@ public class EverydayCommandTests
     [
         ("Dwayne, remind me at 4 to call Sam.", "at 4", "call Sam"),
         ("remind me to buy milk and eggs tomorrow at 5 pm", "tomorrow at 5 pm", "buy milk and eggs"),
-        ("remind me to water the plants", null, "water the plants")
+        ("remind me to water the plants", null, "water the plants"),
+        ("Dwayne, remind me a week from now about the dentist", "a week from now", "the dentist"),
+        ("remind me to buy a cake a week from now", "a week from now", "buy a cake"),
+        ("remind me about the dentist January 8th at 3 pm", "January 8th at 3 pm", "the dentist"),
+        ("remind me that I may be late", null, "I may be late"),
+        ("can you make reminders?", null, null)
     ], (text, when, what) =>
     {
         var c = One(text);

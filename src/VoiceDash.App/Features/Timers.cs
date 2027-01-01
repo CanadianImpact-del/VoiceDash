@@ -9,7 +9,7 @@ namespace VoiceDash.App.Features;
 internal sealed record ComingUp(string What, string When);
 
 /// <summary>Timers and reminders: setting them, asking about them, and saying so when their time has come.</summary>
-internal sealed class Timers(Database database, IWindowsControls windows, TimeProvider clock, Questions questions, Speaking speaking) : IFeature
+internal sealed class Timers(Database database, IWindowsControls windows, TimeProvider clock, Understanding understanding, Questions questions, Speaking speaking) : IFeature
 {
     private const string TooMany = "That's more timers and reminders than I can keep. Cancel some first.";
 
@@ -57,7 +57,7 @@ internal sealed class Timers(Database database, IWindowsControls windows, TimePr
             speaking.Announce("Timer", done, speak: true);
             return;
         }
-        var text = late ? $"You had a reminder for {due}: {alarm.Text}." : $"Here's your reminder: {alarm.Text}.";
+        var text = _alarms.MainOf(alarm) is { } main ? $"Early reminder: {alarm.Text}, {SpokenTime.Say(main.Due, Now, Zone)}." : late ? $"You had a reminder for {due}: {alarm.Text}." : $"Here's your reminder: {alarm.Text}.";
         // On the lock screen anyone could hear or read it.
         speaking.Announce("Reminder", text, speak: !windows.DoNotDisturb, forAnyone: locked ? "You have a reminder." : null);
     }
@@ -124,10 +124,11 @@ internal sealed class Timers(Database database, IWindowsControls windows, TimePr
         switch (c.Target)
         {
             case "list":
-                var all = _alarms.Of(AlarmKind.Reminder);
+                var all = _alarms.Find(AlarmKind.Reminder, null);
                 speaking.Reply(all.Count == 0 ? "You have no reminders." : (all.Count == 1 ? "You have one reminder: " : $"You have {all.Count} reminders: ") +
-                    string.Join("; ", all.Take(5).Select(a => $"{SpokenTime.Say(a.Due, Now, Zone)}, {a.Text}")) + (all.Count > 5 ? "; and more on screen." : "."));
-                foreach (var more in all.Skip(5)) speaking.Show($"{SpokenTime.Say(more.Due, Now, Zone)}: {more.Text}");
+                    string.Join("; ", all.Take(5).Select(a => $"{SpokenTime.Say(a.Due, Now, Zone)}, {a.Text}{Early(a)}")) + (all.Count > 5 ? "; and more on screen." : "."));
+                foreach (var more in all.Skip(5)) speaking.Show($"{SpokenTime.Say(more.Due, Now, Zone)}: {more.Text}{Early(more)}");
+                string Early(Alarm a) => _alarms.EarlyOf(a) is { } early ? $", and early at {SpokenTime.Say(early.Due, Now, Zone)}" : "";
                 break;
             case "add": Remind(c.Detail, c.Text); break;
             default: Cancel(AlarmKind.Reminder, c.Target == "cancel all", c.Text); break;
@@ -164,7 +165,30 @@ internal sealed class Timers(Database database, IWindowsControls windows, TimePr
         Set(at.At);
 
         string? Time(string text) => new[] { text, Spare(text), "in " + Spare(text) }.FirstOrDefault(t => SpokenTime.Moment(t, Now, Zone) is not null);
-        void Set(DateTimeOffset due) => speaking.Reply(_alarms.Add(AlarmKind.Reminder, what, due, Now) is null ? TooMany : $"Okay, {SpokenTime.Say(due, Now, Zone)}: {what}.");
+        void Set(DateTimeOffset due)
+        {
+            if (_alarms.Add(AlarmKind.Reminder, what, due, Now) is not { } set) { speaking.Reply(TooMany); return; }
+            var done = $"Okay, {SpokenTime.Say(due, Now, Zone)}: {what}.";
+            if ((Local(due).Date - Local(Now).Date).Days < 2) speaking.Reply(done);
+            // It's kept already, so it comes whatever is answered.
+            else questions.Ask(done + " When should I remind you beforehand?", text => EarlyAnswer(set, text));
+        }
+    }
+
+    private DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Zone);
+
+    /// <summary>"The day before", "on Wednesday at 5", "yes" for the day before, or "no".</summary>
+    private Action? EarlyAnswer(Alarm main, string text)
+    {
+        if (understanding.YesNo(() => Early(main, SpokenTime.Before("a day", main.Due, Zone)!.Value), () => speaking.Reply("Okay."))(text) is { } said) return said;
+        return (SpokenTime.Before(text, main.Due, Zone) ?? SpokenTime.Moment(text, Now, Zone)?.At) is { } at ? () => Early(main, at) : null;
+    }
+
+    private void Early(Alarm main, DateTimeOffset at)
+    {
+        var due = SpokenTime.Say(main.Due, Now, Zone);
+        if (at <= Now || at >= main.Due) speaking.Reply($"That's {(at <= Now ? "already passed" : "not before it")}, so I'll only remind you at {due}.");
+        else speaking.Reply(_alarms.AddEarly(main, at) is null ? $"{TooMany} I'll still remind you at {due}." : $"Okay, also at {SpokenTime.Say(at, Now, Zone)}.");
     }
 
     // ---------- for the dashboard and the brief ----------
@@ -173,12 +197,14 @@ internal sealed class Timers(Database database, IWindowsControls windows, TimePr
     public IReadOnlyList<ComingUp> Upcoming =>
     [
         .. _alarms.Of(AlarmKind.Timer).Take(4).Select(a => new ComingUp(Wording.Capitalize(a.TimerName), Left(a.Due - Now))),
-        .. _alarms.Of(AlarmKind.Reminder).Take(4).Select(a => new ComingUp(a.Text, SpokenTime.Say(a.Due, Now, Zone))),
+        .. _alarms.Of(AlarmKind.Reminder).Take(4).Select(a => new ComingUp(Labelled(a), SpokenTime.Say(a.Due, Now, Zone))),
     ];
+
+    private string Labelled(Alarm a) => _alarms.MainOf(a) is null ? a.Text : $"{a.Text} (early reminder)";
 
     private static string Left(TimeSpan t) => t <= TimeSpan.Zero ? "0:00" : t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t:mm\\:ss}" : $"{(int)t.TotalMinutes}:{t:ss}";
 
     /// <summary>"Call Sam, at 3:00 PM".</summary>
-    public IEnumerable<string> RemindersOn(DateOnly day) => _alarms.Of(AlarmKind.Reminder).Select(a => (a.Text, Due: TimeZoneInfo.ConvertTime(a.Due, Zone)))
+    public IEnumerable<string> RemindersOn(DateOnly day) => _alarms.Of(AlarmKind.Reminder).Select(a => (Text: Labelled(a), Due: TimeZoneInfo.ConvertTime(a.Due, Zone)))
         .Where(a => DateOnly.FromDateTime(a.Due.DateTime) == day).Select(a => $"{a.Text}, at {a.Due.ToString("h:mm tt", CultureInfo.InvariantCulture)}");
 }

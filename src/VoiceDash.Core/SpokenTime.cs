@@ -112,7 +112,8 @@ public static partial class SpokenTime
         if (w.Length > 1 && w[0] == "for") w = w[1..]; // "a reminder for friday"
         if (w.Length == 0) return null;
         if (w[0] == "in")
-            return Duration(w[1..], out int all) is { } later && all == w.Length - 1 ? new When(now + later) : null;
+            return Duration(w[1..], out int all) is { } later && all == w.Length - 1 ? new When(Shift(now, later, zone)) : null;
+        if (Duration(w, out int length) is { } ahead && Is(w[length..], "from", "now") && w.Length == length + 2) return new When(Shift(now, ahead, zone));
 
         var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
         DateTime? day = null;
@@ -176,7 +177,14 @@ public static partial class SpokenTime
             (part, used) = (w[1] == "morning" ? Part.Morning : w[1] == "afternoon" ? Part.Afternoon : Part.Evening, 2);
             return true;
         }
+        // "a week from today", and "a week from now at 3 pm"
+        if (Duration(w, out int length) is { } later && IsDays(later) && (Is(w[length..], "from", "today") || Is(w[length..], "from", "now")))
+        {
+            (day, used) = (local.Date + later, length + 2);
+            return true;
+        }
         int at = w[0] is "on" or "next" or "this" ? 1 : 0;
+        if (w[0] is not ("next" or "this") && OfMonth(w[at..], local.Date, out day, out used)) { used += at; return true; }
         if (at < w.Length && Enum.TryParse<DayOfWeek>(w[at], ignoreCase: true, out var name) && !char.IsDigit(w[at][0]))
         {
             int ahead = ((int)name - (int)local.DayOfWeek + 7) % 7;
@@ -184,6 +192,74 @@ public static partial class SpokenTime
             return true;
         }
         return false;
+    }
+
+    private static readonly string[] Months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    private static readonly string[] Ordinals =
+        ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth",
+            "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth"];
+
+    /// <summary>"january 8", "jan 8th 2027", "march the twenty first". Without a year it's the next one there is.</summary>
+    private static bool OfMonth(ReadOnlySpan<string> w, DateTime today, out DateTime day, out int used)
+    {
+        (day, used) = (today, 0);
+        if (w.Length < 2) return false;
+        var name = w[0] == "sept" ? "sep" : w[0];
+        int month = Array.FindIndex(Months, m => m == name || name.Length == 3 && m.StartsWith(name, StringComparison.Ordinal)) + 1;
+        if (month == 0) return false;
+        int i = w[1] == "the" ? 2 : 1;
+        int date = DayNumber(w[i..], out int took);
+        if (took == 0 || date is < 1 or > 31) return false;
+        i += took;
+        int year = today.Year, last = year + 8; // February 29 can be eight years away
+        if (i < w.Length && w[i].Length == 4 && int.TryParse(w[i], NumberStyles.None, CultureInfo.InvariantCulture, out int said) && said is >= 2000 and < 2100) (year, last, i) = (said, said, i + 1);
+        bool given = year == last;
+        for (; year <= last; year++)
+            if (date <= DateTime.DaysInMonth(year, month) && new DateTime(year, month, date) is var found && (given || found >= today)) { (day, used) = (found, i); return true; }
+        return false;
+    }
+
+    /// <summary>"8", "8th", "eight", "eighth", "twenty first".</summary>
+    private static int DayNumber(ReadOnlySpan<string> w, out int used)
+    {
+        used = 0;
+        if (w.Length == 0) return 0;
+        if (w[0].Length > 2 && w[0][^2..] is "st" or "nd" or "rd" or "th" && int.TryParse(w[0][..^2], NumberStyles.None, CultureInfo.InvariantCulture, out int digits)) { used = 1; return digits; }
+        if (Array.IndexOf(Ordinals, w[0]) is >= 0 and var nth) { used = 1; return nth + 1; }
+        if (w[0] == "thirtieth") { used = 1; return 30; }
+        if (w.Length > 1 && w[0] is "twenty" or "thirty" && Array.IndexOf(Ordinals, w[1]) is >= 0 and < 9 and var one) { used = 2; return (w[0] == "twenty" ? 21 : 31) + one; }
+        return Number(w, out used);
+    }
+
+    private static bool IsDays(TimeSpan length) => length.Ticks % TimeSpan.TicksPerDay == 0;
+
+    /// <summary>Whole days keep the time on the wall, also when the clocks change in between.</summary>
+    private static DateTimeOffset Shift(DateTimeOffset from, TimeSpan by, TimeZoneInfo zone) =>
+        IsDays(by) ? ToInstant(TimeZoneInfo.ConvertTime(from, zone).DateTime + by, zone) : from + by;
+
+    /// <summary>A moment ahead of another: "the day before", "two hours earlier", "the night before", "the day before at 9 am". Null when it isn't said like that.</summary>
+    public static DateTimeOffset? Before(string text, DateTimeOffset due, TimeZoneInfo zone)
+    {
+        ReadOnlySpan<string> w = Words(text);
+        while (w.Length > 0 && w[0] is "remind" or "me" or "also" or "just" or "maybe" or "please" or "on") w = w[1..];
+        if (w.Length > 1 && w[0] == "the") w = w[1..];
+        if (w.Length < 1) return null;
+        var eve = TimeZoneInfo.ConvertTime(due, zone).Date.AddDays(-1);
+        if (Is(w, "night", "before") && w.Length == 2) return ToInstant(eve.AddHours(20), zone);
+        if (Is(w, "evening", "before") && w.Length == 2) return ToInstant(eve.AddHours(18), zone);
+        if (Unit(w[0]) is not null) w = (string[])["a", .. w];
+        if (Duration(w, out int used) is not { } length) return null;
+        w = w[used..];
+        if (w.Length == 0) return Shift(due, -length, zone);
+        if (w[0] is "before" or "earlier" or "early" or "beforehand" or "ahead") w = w[1..];
+        else if (Is(w, "in", "advance")) w = w[2..];
+        else return null;
+        if (w.Length == 0) return Shift(due, -length, zone);
+        // A time on that day, and nothing that leads to another one.
+        if (!IsDays(length)) return null;
+        if (Is(w, "in", "the")) w = w[2..]; // "in the evening"
+        var day = TimeZoneInfo.ConvertTime(due, zone).Date - length;
+        return Moment(string.Join(' ', w), ToInstant(day, zone), zone) is { } at && TimeZoneInfo.ConvertTime(at.At, zone).Date == day ? at.At : null;
     }
 
     private static bool PartOf(ReadOnlySpan<string> w, out Part part, out int used)
@@ -265,7 +341,7 @@ public static partial class SpokenTime
 
     // ---------- saying them ----------
 
-    /// <summary>"4:00 PM", "7:30 AM tomorrow", "9:00 AM on Friday", "9:00 AM on March 3".</summary>
+    /// <summary>"4:00 PM", "7:30 AM tomorrow", "9:00 AM on Friday", "9:00 AM on March 3", "9:00 AM on December 20, 2027" when that's far off.</summary>
     public static string Say(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone)
     {
         var (when, today) = (TimeZoneInfo.ConvertTime(at, zone), TimeZoneInfo.ConvertTime(now, zone));
@@ -277,6 +353,7 @@ public static partial class SpokenTime
             1 => time + " tomorrow",
             -1 => time + " yesterday",
             > 1 and < 7 => $"{time} on {when.ToString("dddd", CultureInfo.InvariantCulture)}",
+            > 183 when when.Year != today.Year => $"{time} on {when.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)}",
             _ => $"{time} on {when.ToString("MMMM d", CultureInfo.InvariantCulture)}",
         };
     }

@@ -17,6 +17,7 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - Clicking links, buttons and videos on web pages: "click Sign in", "click the first video". Buttons that buy, send, delete,
   install or allow something need a click on Approve. Off in the Restricted profile.
 - Timers and reminders, volume, any media player, screen brightness, battery level and locking the PC.
+- Early reminders: for anything two or more days away, VoiceDash asks when to remind you beforehand, and reminds you then and at the time itself. It also understands "a week from now" and "January 8".
 - Four panels on the dashboard, each of which can be hidden: today's brief, timers and reminders, skills, and memory. A line above them says what's running, which model handled the last request, and what left the PC for it.
 - Built-in skills: standup, project status, wrap-up, and learn my week, which asks about your week and suggests skills.
 - Morning brief, if you turn it on: ready at the time and on the days you choose, put together without a model, and read only when you say so. It has your calendar, reminders, the weather and CBC's top headlines, which Settings can turn off. "What's today's brief" reads it at any time. Skills with a `schedule` now run by themselves, and may then only look things up.

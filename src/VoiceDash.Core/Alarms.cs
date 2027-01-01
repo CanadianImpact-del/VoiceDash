@@ -22,6 +22,7 @@ public sealed record Alarm(long Id, AlarmKind Kind, string Text, DateTimeOffset 
 /// <summary>
 /// Timers and reminders. They're kept in the encrypted database, so they survive a restart; without the database they last
 /// until VoiceDash closes. Each is announced once, also when its time passed while VoiceDash or the PC was off.
+/// A reminder can have an early one: the same text, set at the same moment, and due sooner.
 /// </summary>
 public sealed class Alarms(Database db)
 {
@@ -72,7 +73,26 @@ public sealed class Alarms(Database db)
         return alarm;
     }
 
+    /// <summary>Another one for the same reminder, ahead of it. Null when there are too many already.</summary>
+    public Alarm? AddEarly(Alarm main, DateTimeOffset due) => Add(main.Kind, main.Text, due, main.Set);
+
+    /// <summary>The reminder this is the early one of, or null when it stands by itself.</summary>
+    public Alarm? MainOf(Alarm alarm) => MainOf(alarm, All);
+
+    private static Alarm? MainOf(Alarm alarm, IEnumerable<Alarm> all) => alarm.Kind != AlarmKind.Reminder ? null
+        : all.LastOrDefault(a => a.Kind == AlarmKind.Reminder && a.Text == alarm.Text && a.Set == alarm.Set && a.Due > alarm.Due);
+
+    /// <summary>The early one of a reminder, if it's still to come.</summary>
+    public Alarm? EarlyOf(Alarm main) => All.FirstOrDefault(a => MainOf(a)?.Id == main.Id);
+
+    /// <summary>Early ones go along with their reminder.</summary>
     public void Remove(IEnumerable<Alarm> alarms)
+    {
+        var gone = alarms.ToList();
+        Drop([.. gone, .. gone.Select(EarlyOf).OfType<Alarm>()]);
+    }
+
+    private void Drop(IEnumerable<Alarm> alarms)
     {
         var ids = alarms.Select(a => a.Id).ToHashSet();
         if (ids.Count == 0) return;
@@ -81,18 +101,18 @@ public sealed class Alarms(Database db)
         Changed?.Invoke();
     }
 
-    /// <summary>Takes out the ones whose time has come. They're gone from the database before anything is said, so never said twice.</summary>
+    /// <summary>Takes out the ones whose time has come. They're gone from the database before anything is said, so never said twice. An early one is left out when its reminder is due as well.</summary>
     public IReadOnlyList<Alarm> TakeDue(DateTimeOffset now)
     {
         var due = All.Where(a => a.Due <= now).ToList();
-        Remove(due);
-        return due;
+        Drop(due);
+        return [.. due.Where(a => MainOf(a, due) is null)];
     }
 
-    /// <summary>The ones meant by "the pasta timer" or "the reminder about Sam". Everything of the kind when nothing is named.</summary>
+    /// <summary>The ones meant by "the pasta timer" or "the reminder about Sam". Everything of the kind when nothing is named. Never an early one.</summary>
     public IReadOnlyList<Alarm> Find(AlarmKind kind, string? name)
     {
-        var all = Of(kind);
+        IReadOnlyList<Alarm> all = [.. Of(kind).Where(a => MainOf(a) is null)];
         var words = TextNormalizer.Normalize(name);
         if (words.Length == 0) return all;
         var exact = all.Where(a => TextNormalizer.Normalize(kind == AlarmKind.Timer ? a.TimerName : a.Text) is var n && (n == words || n == words + " timer")).ToList();
