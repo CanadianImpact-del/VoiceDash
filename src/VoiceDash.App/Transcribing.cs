@@ -130,14 +130,18 @@ internal sealed class Transcribing
         else _listening.Ignore(routed.Judged);
     }
 
-    /// <summary>Speech that wasn't for VoiceDash isn't written down anywhere.</summary>
+    /// <summary>
+    /// Speech that wasn't for VoiceDash isn't written down anywhere, only whether it was a command by itself: then the name may have been
+    /// missed. Most talk isn't one, and would be a question for Claude.
+    /// </summary>
     /// <param name="length">Of the phrase, in seconds, with a moment before and after it.</param>
     private void Log(Heard routed, string? raw, long time, double length)
     {
+        bool IsCommand(string said) => _understanding.Parser.Parse(said).Kind is not (CommandKind.None or CommandKind.AskClaude or CommandKind.Confirm or CommandKind.Deny);
         string Words(string said) => Policies.Current.LogHeardWords ? $"\"{_understanding.Parser.ForLog(said)}\"" : "for VoiceDash";
         var took = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{time,5} ms for {length:0.0} s");
         VoiceLog.Write(routed.Send is { } s ? $"heard   {took}  {Words(s)}{(routed.FollowUp ? " (without the name)" : "")}"
             : routed.Window is { } w ? $"heard   {took}  {Words(w.TrimEnd(',', ' '))} (listening)"
-            : $"ignored {took}  {(raw is null ? "no words" : "not addressed to me")}");
+            : $"ignored {took}  {(raw is null ? "no words" : IsCommand(raw) ? "a command, without my name" : "not addressed to me")}");
     }
 }

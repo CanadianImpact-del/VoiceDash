@@ -34,6 +34,7 @@ the parts again that matter for it.
 | A Bluetooth headset | No | Parts 1 and 10, done with one |
 | Sleep | No | Part 12 |
 | Your voice: normal, quiet, fast, slow, a long phrase | Speech check, with made-up voices | Parts 1 and 4 |
+| Finding where a phrase begins and ends | Speech check, "one long recording" | All parts. `Without the name` counts commands whose beginning was lost |
 | Across the room | No | Part 2 |
 | A fan, music or television while you talk | Speech check, with made-up noise and voices | Part 3 |
 | Talk and television that aren't for it, and words like "Wayne" | Speech check | Parts 5, 6 and 7 |
@@ -61,7 +62,8 @@ It's in the data folder, `%AppData%\VoiceDash`. Every line begins with the date 
 | `microphone Muted` | By you, or by Emergency stop |
 | `microphone Unavailable` | There's none, or listening couldn't start: then `errors.log` has the reason. `blocked by Windows`: the privacy settings |
 | `heard 312 ms for 2.3 s` | A phrase for VoiceDash. Recognizing it took 0.312 seconds. The phrase was 2.3 seconds long, with a moment before and after it |
-| `ignored 290 ms for 3.1 s` | Talk without the name (`not addressed to me`), or a noise (`no words`) |
+| `ignored 290 ms for 3.1 s` | Talk without the name (`not addressed to me`), a noise (`no words`), or something that is a command in itself (`a command, without my name`): then the name may have been missed |
+| `whisper runtime: Vulkan` | The graphics card recognizes speech. `Cpu`: the processor does, which takes longer |
 
 Never the name of a microphone, never sound, and words only if that's turned on in Settings.
 

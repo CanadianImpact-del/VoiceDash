@@ -55,7 +55,8 @@ the parts that handle other programs' windows, such as `Browser.cs`. The tests p
 | On a PC with an RTX 3050, end of December 2026 | |
 |---|---:|
 | From starting it until the window is there | 1.8 s |
-| From the end of a phrase until its words | 0.33 s |
+| From the end of a phrase until its words, with the quick speech model | 0.33 s |
+| The same with the accurate one, which is used when the local model is off (six phrases, 1 January) | 0.74 to 1.0 s |
 | From the last word said until something happens | 1.83 s |
 | Processor while nothing happens | 6 to 8% of one core |
 | Words right, with the quick model | 90.7% |
@@ -64,8 +65,8 @@ the parts that handle other programs' windows, such as `Browser.cs`. The tests p
 | Woken by other talk | 0 of 8 |
 
 The 1.83 seconds are 0.8 s of waiting to be sure that you have finished, 0.33 s of recognition, and 0.7 s in which the words are on
-screen before they count. The last four come from `tools/SpeechCheck --quick`, with made-up voices and noise. Nobody has measured a real
-room yet.
+screen before they count. The last four come from `tools/SpeechCheck --quick`, with made-up voices and noise, and each phrase by itself: how
+well VoiceDash finds the beginning of a phrase isn't in them (see mistake 12). Nobody has measured a real room yet.
 
 ## The microphone and Stop, as tested
 
@@ -91,6 +92,8 @@ words are being recognized, while they're on screen, and before each step of som
 | 9 | No release was ever made, so installing, updating and going back were only tried by hand, and nothing is signed | [Release checklist](release-checklist.md) | High | The repository's owner |
 | 10 | When VoiceDash crashes, nothing makes sure that the program of a Piper voice ends too. Windows does that for its other helpers | `PiperVoice.cs` doesn't use `JobObject` | Low | Code |
 | 11 | Talk or television right before the wake word becomes part of the phrase, and then it isn't for VoiceDash | Say something, and the command without a pause | To be measured | A person with a microphone |
+| 12 | The name can fall off the beginning, when it's said softly and a pause follows. What's left is ignored | `voice.log` says `a command, without my name`. Found on 1 January with made-up voices in one long recording: 3 of 240 phrases, all from the same voice. With 0.96 s from before the beginning instead of 0.32 s it would have been none | Medium | Code, after a real [microphone test](microphone-test.md) |
+| 13 | While others talk or a television is on, a phrase ends only when they pause too, or after 15 seconds | Say a command while a podcast is on. With made-up talk 10 dB softer, 20 of 60 phrases hadn't ended 1.5 s after the last word | Medium | Code, after a real microphone test |
 
 ## Getting the same again
 

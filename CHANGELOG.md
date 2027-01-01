@@ -65,8 +65,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - "Close this tab in Edge" closes the tab. It used to ask Claude about the page.
 - In the Restricted profile, "go to Wikipedia in this tab" opens a new tab if Wikipedia is approved. It used to be refused,
   because VoiceDash may not type the address there.
-- `voice.log` now has dates, when VoiceDash started and ended, and when the microphone worked and when not. It never says which
-  microphone, and has your words only if you turn that on.
+- `voice.log` now has dates, when VoiceDash started and ended, when the microphone worked and when not, and whether something it ignored
+  was a command without its name. It never says which microphone, and has your words only if you turn that on.
 
 ### Fixed
 

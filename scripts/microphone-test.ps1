@@ -99,7 +99,7 @@ function Start-Part([string]$Title, [string]$Text) {
     (Read-Host 'Enter to begin, or s and Enter to skip this') -notmatch '^\s*s'
 }
 
-# Shows the phrases, and ticks each one off that was heard. Ends after a while without anything new.
+# Shows the phrases, and ticks each one off that was heard. Ends a while after the last one, also when a television goes on talking.
 # A phrase may be followed by how to say it: 'what time is it | quietly'.
 function Test-Phrases([string]$Part, [string[]]$List, [int]$Patience = 20) {
     $open = New-Object Collections.ArrayList
@@ -112,14 +112,18 @@ function Test-Phrases([string]$Part, [string[]]$List, [int]$Patience = 20) {
     }
     Write-Host "Say each of them once, also when nothing happens, with a short break after each."
     Skip-Log
-    $result = [pscustomobject]@{ Part = $Part; Said = $List.Count; Heard = 0; Words = 0; Wrong = 0; Times = @(); Longest = 0.0; Misheard = @(); Missed = @() }
+    $result = [pscustomobject]@{ Part = $Part; Said = $List.Count; Heard = 0; Nameless = 0; Words = 0; Wrong = 0; Times = @(); Longest = 0.0; Misheard = @(); Missed = @() }
+    $end = (Get-Date).AddSeconds($Patience)
     while ($open.Count) {
-        if (-not ($line = Wait-Log '^(heard|ignored) ' $Patience)) { break }
+        if (-not ($line = Wait-Log '^(heard|ignored) ' ($end - (Get-Date)).TotalSeconds)) { break }
+        if ((Get-Date) -gt $end) { break }
+        if ($line.Text -match 'without my name$') { $result.Nameless++; Write-Host '    ... it heard a command, and missed the name' -ForegroundColor Red; continue }
         if ($line.Text -match 'not addressed to me$') { Write-Host '    ... it heard talk, and no name' -ForegroundColor DarkYellow; continue }
         if ($line.Text -notmatch '^heard +(?<ms>\d+) ms for (?<length>[\d.]+) s +(?:"(?<said>.*)"|for VoiceDash)(?<name> \(listening\))?' -or $Matches.name) { continue } # a noise, or only the name so far
         $ms, $length, $said = [int]$Matches.ms, [double]::Parse($Matches.length, [cultureinfo]::InvariantCulture), $Matches.said
         $phrase = $open | Sort-Object { if ($said) { (Measure-Wrong $_.Say $said) / @(Get-Words $_.Say).Count } else { 0 } } | Select-Object -First 1
         $open.Remove($phrase)
+        $end = (Get-Date).AddSeconds($Patience)
         $result.Heard++; $result.Times += $ms; $result.Longest = [Math]::Max($result.Longest, $length)
         if ($said) {
             $count = @(Get-Words $phrase.Say).Count; $wrong = [Math]::Min($count, (Measure-Wrong $phrase.Say $said))
@@ -166,13 +170,14 @@ function Save-Sheet {
     $page = @("# Microphone test, $($facts.Date)", '', '| | |', '|---|---|')
     foreach ($fact in $facts.Keys) { if ($fact -ne 'Date') { $page += "| $fact | $($facts[$fact]) |" } }
     if ($phrases.Count) {
-        $page += '', '## Phrases for VoiceDash', '', '| | Said | Heard | Words right | Recognized in: middle, longest | Longest phrase |', '|---|---:|---:|---:|---:|---:|'
+        $page += '', '## Phrases for VoiceDash', '', '| | Said | Heard | Without the name | Words right | Recognized in: middle, longest | Longest phrase |', '|---|---:|---:|---:|---:|---:|---:|'
         foreach ($p in $phrases) {
             $times = @($p.Times | Sort-Object)
-            $page += '| {0} | {1} | {2} | {3} | {4} | {5:0.0} s |' -f $p.Part, $p.Said, $p.Heard, $(if ($p.Words) { '{0:0}%' -f (100 * (1 - $p.Wrong / $p.Words)) } else { '-' }),
+            $page += '| {0} | {1} | {2} | {3} | {4} | {5} | {6:0.0} s |' -f $p.Part, $p.Said, $p.Heard, $p.Nameless, $(if ($p.Words) { '{0:0}%' -f (100 * (1 - $p.Wrong / $p.Words)) } else { '-' }),
                 $(if ($times.Count) { '{0:0.00} s, {1:0.00} s' -f ($times[[int][Math]::Floor($times.Count / 2)] / 1000), ($times[-1] / 1000) } else { '-' }), $p.Longest
         }
         $page += '', 'Recognizing starts 0.8 seconds after the last word: VoiceDash waits that long to be sure that you have finished.'
+        $page += '"Without the name": it understood a command and ignored it, because the name was cut off or misheard.', ''
         foreach ($p in $phrases) { foreach ($m in $p.Missed) { $page += "- Missed, $($p.Part.ToLower()): $m" }; foreach ($m in $p.Misheard) { $page += "- Misheard, $($p.Part.ToLower()): $m" } }
     }
     if ($others.Count) {

@@ -9,7 +9,8 @@ account or a virtual machine keeps your own VoiceDash out of it.
 2. The pull request is merged, and CI and CodeQL are green on `main`.
 3. The newest speech check (Actions › Speech check, or `dotnet run --project tools/SpeechCheck -c Release`) isn't worse
    than the last one. The first, `--quick` on 27 December 2026: 91.1% of the words right, 0 of 20 wake words missed, 7 of 12
-   false starts from words that sound like it ("Wayne", "Do win"), 0 of 8 from other talk.
+   false starts from words that sound like it ("Wayne", "Do win"), 0 of 8 from other talk. "One long recording" was added on 1 January
+   2027, with 0 of 5 wake words missed.
 4. `dotnet run --project tools/ModelCheck -c Release -- <llama-server.exe> <model.gguf> <kiwix-serve.exe> <wikipedia.zim>`
    passes, on a PC with the local model. So does Actions › Do the tests guard the safety rules,
    if `ActionPolicy.cs` has changed.
@@ -66,7 +67,7 @@ The tests use a stand-in for Claude. A few minutes with the real one show what t
 
 ### Graphics card
 
-- [ ] With an NVIDIA, AMD or Intel card: `voice.log` shows recognition well under a second.
+- [ ] With an NVIDIA, AMD or Intel card: `voice.log` says `whisper runtime: Vulkan`, and recognition takes about a second at most.
 - [ ] Without a usable graphics card: it still understands, more slowly.
 - [ ] With the local model on: both fit into memory, and it stops after the idle time.
 
@@ -75,7 +76,8 @@ The tests use a stand-in for Claude. A few minutes with the real one show what t
 CI measures the rest. These depend on the PC, so try the version before as well, in turns. In brackets: December 2026.
 
 - [ ] From starting it until the window is there: under 3 seconds (1.8).
-- [ ] From the end of a phrase until its words: under a second in `voice.log`, with a graphics card (0.33).
+- [ ] From the end of a phrase until its words: about a second at most in `voice.log`, with a graphics card (0.33 with the quick model,
+      0.74 to 1.0 with the accurate one).
 - [ ] After five minutes without a word: under 15% of one core (6 to 8). In Task Manager that's 15% divided by the number of cores.
 - [ ] Memory after a day: under 250 MB (140 at the start, 199 after 2,000 commands, 158 after 6,000).
 
