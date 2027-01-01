@@ -43,7 +43,7 @@ internal sealed class Jobs(Models models, LastRequest lastRequest, StopSwitch st
         var permit = ruling.With(yes);
         try
         {
-            var folder = await Task.Run(() => WorkStarter.Fill(wish, file, OwnersFolders.Work.Path));
+            var folder = await Task.Run(() => WorkStarter.Fill(permit.Again(), wish, file, OwnersFolders.Work.Path));
             if (pressed.IsCancellationRequested) return false;
             var (ok, message) = features.StartWork(permit, folder);
             if (ok)
@@ -113,10 +113,11 @@ internal sealed class Jobs(Models models, LastRequest lastRequest, StopSwitch st
             if (file.Extension.Equals(".html", StringComparison.OrdinalIgnoreCase))
             {
                 // The same rules as a website made here: it can't load or send anything.
+                var opening = permit.Also(PolicyAction.MakeWebsite);
                 var page = Website.Read(File.ReadAllText(file.FullName));
                 var safe = Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + " (opened).html");
                 File.WriteAllText(safe, page.Html);
-                (opened, problem) = desktop.OpenPage(permit.Also(PolicyAction.MakeWebsite), safe);
+                (opened, problem) = desktop.OpenPage(opening, safe);
             }
             else (opened, problem) = desktop.OpenFile(permit.Again(), file.FullName);
         }

@@ -166,6 +166,16 @@ public class PolicyRulesTests
         Assert.Equal(PolicyDecision.Allow, Decide(few, PolicyAction.Inform));
     }
 
+    /// <summary>It sends the name of a city. A private owner has no list to put it on, an organization does.</summary>
+    [Fact]
+    public void In_the_restricted_profile_the_organization_decides_about_the_owners_question_for_the_weather()
+    {
+        var user = Everything with { Profile = PolicyProfile.Restricted };
+        PolicyRules Listed(string command) => PolicyRules.From(user, new Fake { ["ApprovedCommands"] = new object[] { command } });
+        PolicyDecision Ask(PolicyRules rules) => ActionPolicy.Decide(ActionPolicy.RequestFor(new VoiceCommand(CommandKind.Weather, "Ottawa"), Asking.By(CommandSource.Voice, rules))).Decision;
+        Assert.Equal([PolicyDecision.Allow, PolicyDecision.Allow, PolicyDecision.Block], [Ask(PolicyRules.From(user)), Ask(Listed("ReadWeather")), Ask(Listed("Media"))]);
+    }
+
     [Fact]
     public void The_template_files_match_the_code()
     {

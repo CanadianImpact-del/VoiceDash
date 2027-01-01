@@ -224,7 +224,7 @@ public static partial class ActionPolicy
     };
 
     /// <summary>Finds something out, and changes nothing.</summary>
-    public static bool OnlyInforms(PolicyAction action) => action is PolicyAction.Inform || PolicyRules.Sources.Contains(action);
+    public static bool OnlyInforms(PolicyAction action) => action is PolicyAction.Inform or PolicyAction.AskClaude || PolicyRules.Sources.Contains(action);
 
     /// <summary>
     /// How long a permit is good for. What the owner asked for happens now or not at all: when something was stuck for a while, they may have
@@ -257,6 +257,7 @@ public static partial class ActionPolicy
         PolicyAction.UpdateSelf => Click("This rebuilds and restarts VoiceDash."),
         PolicyAction.CodeApprove => BuildWindow(r.Window) ?? Click("This lets Claude Code go ahead."),
         PolicyAction.CodeReview => BuildWindow(r.Window) ?? PolicyResult.Allowed,
+        PolicyAction.PressKey or PolicyAction.PressEnter when !ByOwner(r) => Block("Only you can have me press keys."),
         PolicyAction.TypeText or PolicyAction.PressKey or PolicyAction.PressEnter => Keyboard(r.Action, r.Window, r.Field, r.Text, r.Key),
         PolicyAction.Inform or PolicyAction.AskClaude or PolicyAction.ReadPage or PolicyAction.Launch or PolicyAction.OpenWebsite or PolicyAction.BrowserControl
             or PolicyAction.ClickPage or PolicyAction.WindowControl or PolicyAction.OpenFolder or PolicyAction.Media or PolicyAction.Timers or PolicyAction.System
@@ -275,6 +276,8 @@ public static partial class ActionPolicy
         PolicyAction.ReadPage => Block("Reading web pages is turned off on this PC."),
         PolicyAction.BrowserControl when r.Text is not null => Block("Typing is turned off on this PC, also in the find bar."),
         PolicyAction.Inform => null,
+        // The owner's own question. An organization that says which commands there are has to list it too.
+        PolicyAction.ReadWeather when r.Harmless && !r.By.Rules.Managed(PolicyRules.ApprovedCommandsList) => null,
         _ when !r.By.Rules.Commands.Contains(r.Action) => Block("That kind of command isn't approved on this PC."),
         PolicyAction.RunSkill when r.Skill is { BuiltIn: false } skill =>
             r.By.Rules.IsApprovedSkill(skill.Hash) ? PolicyResult.Allowed : Block("Only built-in skills and ones your organization approved run on this PC."),
@@ -346,7 +349,7 @@ public static partial class ActionPolicy
     // ---------- what each command and tool counts as ----------
 
     /// <summary>A command, with all that the rules want to know about it.</summary>
-    public static PolicyRequest RequestFor(VoiceCommand c, Asker by) => new(Of(c), by, Text: ToolRegistry.Find(c.Kind)?.Types == true ? c.Target : null, Harmless: HarmlessChange(c));
+    public static PolicyRequest RequestFor(VoiceCommand c, Asker by) => new(Of(c), by, Text: ToolRegistry.Find(c.Kind)?.Types == true ? c.Target : null, Harmless: HarmlessChange(c) || AsksWeather(c));
 
     /// <summary>The same for something a model asks for. Null for a tool without a rule, which must not run.</summary>
     public static PolicyRequest? RequestFor(ActionTag tool, Asker by) =>
@@ -362,6 +365,7 @@ public static partial class ActionPolicy
         // What no model can ask for.
         CommandKind.AskClaude => PolicyAction.AskClaude,
         CommandKind.AskPage => PolicyAction.ReadPage,
+        CommandKind.Weather => PolicyAction.ReadWeather,
         CommandKind.ListTabs => PolicyAction.BrowserControl,
         CommandKind.ClickPage => PolicyAction.ClickPage,
         CommandKind.TypeText => PolicyAction.TypeText,
@@ -370,7 +374,7 @@ public static partial class ActionPolicy
         CommandKind.UpdateSelf => PolicyAction.UpdateSelf,
         CommandKind.PlanWebsite => PolicyAction.PlanWebsite,
         CommandKind.None or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.NewConversation or CommandKind.Confirm
-            or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.Weather or CommandKind.RecentDownloads
+            or CommandKind.Deny or CommandKind.Time or CommandKind.Date or CommandKind.RecentDownloads
             or CommandKind.FeatureCheck or CommandKind.TokenUsage => PolicyAction.Inform,
         CommandKind.Brief => c.Target is "on" or "off" ? PolicyAction.Timers : PolicyAction.Inform,
         CommandKind.Earlier => c.Target switch { "again" => PolicyAction.AskClaude, "asked" or "said" or "pause" => PolicyAction.Inform, _ => PolicyAction.Timers },
@@ -389,8 +393,11 @@ public static partial class ActionPolicy
     /// May this be said right after an answer, without the wake word? Questions and what only says something, and pausing,
     /// turning the volume down and muting.
     /// </summary>
-    public static bool FineWithoutName(VoiceCommand c) => HarmlessChange(c) || Of(c) == PolicyAction.AskClaude
+    public static bool FineWithoutName(VoiceCommand c) => HarmlessChange(c) || AsksWeather(c) || Of(c) == PolicyAction.AskClaude
         || Of(c) == PolicyAction.Inform && c.Kind is not (CommandKind.NewConversation or CommandKind.ShowDashboard or CommandKind.HideDashboard or CommandKind.FeatureCheck);
+
+    /// <summary>"And tomorrow?" The name of a city goes out for it, but those are the owner's own words.</summary>
+    private static bool AsksWeather(VoiceCommand c) => c.Kind == CommandKind.Weather;
 
     public static bool HarmlessChange(VoiceCommand c) => c.Target is { } target && ToolRegistry.Find(c.Kind)?.Harmless.Contains(target) == true;
 }

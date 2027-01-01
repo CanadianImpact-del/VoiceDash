@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
+using VoiceDash.Core.Tests;
 
 namespace VoiceDash.App.Tests;
 
@@ -210,8 +211,9 @@ public class ModelTests
 
     private static async Task<string> Ask(IClaude claude, string question, Func<ActionTag, ToolOutcome>? tool = null, bool oneOff = false, CancellationToken ct = default)
     {
+        Policies.Refresh(new AppSettings());
         var said = new StringBuilder();
-        await claude.AskAsync(question, Apps, a => Task.FromResult(tool?.Invoke(a) ?? new ToolOutcome("ok")), t => said.Append(t), _ => { }, ct, oneOff: oneOff);
+        await claude.AskAsync(Asking.Allowed(PolicyAction.AskClaude), question, Apps, a => Task.FromResult(tool?.Invoke(a) ?? new ToolOutcome("ok")), t => said.Append(t), _ => { }, ct, oneOff: oneOff);
         return said.ToString();
     }
 

@@ -51,9 +51,10 @@ internal sealed class ClaudeTalk(Models models, UnheardByClaude unheard, NotesFo
         bool inConversation = allowActions && said is null; // a question about a page, or a reworded one, stands by itself
         _askedBack = null;
         var (followUp, pressed) = (who.FollowUp, stop.Token);
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.AskClaude, who.Owner)) is { Decision: PolicyDecision.Block } off)
+        var ruling = Ruling.On(new(PolicyAction.AskClaude, who.Owner));
+        if (ruling.Given is not { } permit)
         {
-            speaking.Reply(off.Reason);
+            speaking.Reply(ruling.Result.Reason);
             return "turned off";
         }
         if (!models.ClaudeConfigured)
@@ -81,7 +82,7 @@ internal sealed class ClaudeTalk(Models models, UnheardByClaude unheard, NotesFo
             if (!allowActions) lastRequest.Sent("the page", LastRequest.Claude);
             if (before.Length > 0) lastRequest.Sent("what came before it", LastRequest.Claude);
             if (notes.Count > 0) lastRequest.Sent("some of your notes", LastRequest.Claude);
-            await models.AskClaudeAsync(before + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
+            await models.AskClaudeAsync(permit, before + question + (notes.Count > 0 ? Memory.Excerpts(notes) : ""),
                 async action =>
                 {
                     job.Token.ThrowIfCancellationRequested(); // here, where Stop is pressed too, so it can't come in between
@@ -97,12 +98,12 @@ internal sealed class ClaudeTalk(Models models, UnheardByClaude unheard, NotesFo
             if (inConversation && notes.Count == 0) await kept.KeepAsync(question, entry.Text, "Claude", lasting: !acted);
             return "answered";
         }
-        catch (ClaudeCodeException ex) { Failed(entry, ex.Message); }
-        catch (OperationCanceledException) when (job.IsCancellationRequested)
+        catch (Exception ex) when (job.IsCancellationRequested && ex is OperationCanceledException or InputRefusedException or ClaudeCodeException)
         {
             entry.Text += entry.Text.Length > 0 ? " (stopped)" : "(stopped)";
             return "cancelled";
         }
+        catch (Exception ex) when (ex is ClaudeCodeException or InputRefusedException) { Failed(entry, ex.Message); }
         catch (AnthropicUnauthorizedException) { Failed(entry, "Claude didn't accept the API key. Check it in Settings."); }
         catch (AnthropicRateLimitException) { Failed(entry, "Claude is busy right now. Try again in a minute."); }
         catch (AnthropicBadRequestException ex) when (ex.Message.Contains("credit balance", StringComparison.OrdinalIgnoreCase))

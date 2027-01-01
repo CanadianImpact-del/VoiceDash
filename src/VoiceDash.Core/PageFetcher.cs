@@ -79,33 +79,43 @@ public sealed class PageFetcher : IDisposable
     /// <summary>Until a site begins to answer.</summary>
     public TimeSpan LongestWait { init => _http.Timeout = value; }
 
-    /// <param name="blocked">Sites that must not be read, also not after a redirect.</param>
-    public Task<FetchedPage> ReadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct) => Task.Run(async () =>
+    /// <summary>For a question about the page. Not from a blocked site, also not after a redirect.</summary>
+    /// <param name="now">The rules in force by now.</param>
+    public Task<FetchedPage> ReadAsync(Permit permit, Uri address, PolicyRules now, CancellationToken ct)
     {
-        var (final, body, type) = await DownloadAsync(address, blocked, ct);
-        var (title, text) = type.Contains("html", StringComparison.OrdinalIgnoreCase) || type.Contains("xml", StringComparison.OrdinalIgnoreCase)
-            ? PageText.Extract(body)
-            : ("", body.Length > PageText.MaxChars ? body[..PageText.MaxChars] : body);
-        return new FetchedPage(final, title, text);
-    }, ct);
+        permit.Check(PolicyAction.ReadPage, now, site: address);
+        return Task.Run(async () =>
+        {
+            var (final, body, type) = await DownloadAsync(permit, address, now, now.BlockedSites, ct);
+            var (title, text) = type.Contains("html", StringComparison.OrdinalIgnoreCase) || type.Contains("xml", StringComparison.OrdinalIgnoreCase)
+                ? PageText.Extract(body)
+                : ("", body.Length > PageText.MaxChars ? body[..PageText.MaxChars] : body);
+            return new FetchedPage(final, title, text);
+        }, ct);
+    }
 
-    /// <summary>The page's HTML as served (before any scripts run).</summary>
-    public Task<string> HtmlAsync(Uri address, CancellationToken ct) => Task.Run(async () => (await DownloadAsync(address, [], ct)).Body, ct);
+    /// <summary>The page's HTML as served (before any scripts run), to find its search box before another page of that site is opened.</summary>
+    public Task<string> HtmlAsync(Permit permit, Uri address, PolicyRules now, CancellationToken ct)
+    {
+        permit.Check(PolicyAction.OpenWebsite, now, site: address);
+        return Task.Run(async () => (await DownloadAsync(permit, address, now, [], ct)).Body, ct);
+    }
 
-    private async Task<(Uri Address, string Body, string Type)> DownloadAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken stop)
+    private async Task<(Uri Address, string Body, string Type)> DownloadAsync(Permit permit, Uri address, PolicyRules now, IReadOnlyCollection<string> blocked, CancellationToken stop)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(Longest);
-        try { return await FollowAsync(address, blocked, limit.Token); }
+        try { return await FollowAsync(permit, address, now, blocked, limit.Token); }
         // A stop closes the connection. The request may notice that before it hears of the stop.
         catch (Exception ex) when (limit.IsCancellationRequested && ex is not OperationCanceledException) { throw new OperationCanceledException(ex.Message, ex, limit.Token); }
         finally { limit.Cancel(); } // whatever is still going on for it, such as a site that only now lets itself be reached
     }
 
-    private async Task<(Uri Address, string Body, string Type)> FollowAsync(Uri address, IReadOnlyCollection<string> blocked, CancellationToken ct)
+    private async Task<(Uri Address, string Body, string Type)> FollowAsync(Permit permit, Uri address, PolicyRules now, IReadOnlyCollection<string> blocked, CancellationToken ct)
     {
         for (int i = 0; i <= MaxRedirects; i++)
         {
+            if (i > 0) permit.Again().Check(permit.For, now, site: address);
             if (address.Scheme is not ("http" or "https")) throw new PageRefusedException("That page sent me to an address I can't read.");
             if (PageRules.IsBlocked(address, blocked)) throw new PageRefusedException($"{PageRules.SiteName(address)} is on your list of sites I don't read.");
             using var request = new HttpRequestMessage(HttpMethod.Get, address);

@@ -38,10 +38,10 @@ internal sealed class Models(IClaude byKey, IClaude code, ILocalServer local, Lo
     /// <summary>A question in the owner's conversation.</summary>
     /// <param name="act">Carries out what Claude wants done.</param>
     /// <param name="oneOff">It's kept out of the conversation, and so is the answer.</param>
-    public Task AskClaudeAsync(string question, Func<ActionTag, Task<ToolOutcome>> act, Action<string> onText, Action<string> onSentence, bool oneOff, CancellationToken ct)
+    public Task AskClaudeAsync(Permit permit, string question, Func<ActionTag, Task<ToolOutcome>> act, Action<string> onText, Action<string> onSentence, bool oneOff, CancellationToken ct)
     {
         var phrase = ExecutionContext.Capture()!; // what it wants done is done for the phrase it answers, whichever thread it says so on
-        return Claude.AskAsync(question, apps.All, action => ui.InvokeAsync(() => ActAsync(action)).Task.Unwrap(), text => OnUi(() => onText(text)), sentence => OnUi(() => onSentence(sentence)),
+        return Claude.AskAsync(permit, question, apps.All, action => ui.InvokeAsync(() => ActAsync(action)).Task.Unwrap(), text => OnUi(() => onText(text)), sentence => OnUi(() => onSentence(sentence)),
             ct, used => tokens.Add(used, unsaved: ViaClaudeCode), oneOff);
 
         Task<ToolOutcome> ActAsync(ActionTag action)
@@ -54,7 +54,7 @@ internal sealed class Models(IClaude byKey, IClaude code, ILocalServer local, Lo
 
     /// <summary>A conversation of its own, apart from the owner's.</summary>
     /// <param name="longReply">A reply may be a whole file, and take minutes.</param>
-    public ISkillTalk BeginClaude(bool longReply = false) => Claude.Begin(used => OnUi(() => tokens.Add(used, unsaved: ViaClaudeCode)), longReply);
+    public ISkillTalk BeginClaude(Permit permit, bool longReply = false) => Claude.Begin(permit, used => OnUi(() => tokens.Add(used, unsaved: ViaClaudeCode)), longReply);
 
     /// <summary>The owner's conversation is over.</summary>
     public void EndConversation()
@@ -92,18 +92,18 @@ internal sealed class Models(IClaude byKey, IClaude code, ILocalServer local, Lo
 
     // ---------- for a skill ----------
 
-    /// <summary>The ones it can run with, best first.</summary>
+    /// <summary>The ones it can run with, best first. Each begins for whoever it's for, if the rules let them ask it.</summary>
     /// <param name="planned">It runs by itself. Then it loads no model, and on battery it only uses one on this PC that's loaded already.</param>
     /// <param name="missing">What to say when there are none.</param>
-    public IReadOnlyList<Func<ISkillTalk>> For(Skill skill, bool planned, out string missing)
+    public IReadOnlyList<Func<Asker, ISkillTalk>> For(Skill skill, bool planned, out string missing)
     {
         bool onBattery = planned && pc.Battery() is { PluggedIn: false }, claude = ClaudeReady && !onBattery;
         missing = onBattery ? "on battery I only use the local model, when it's loaded already."
             : LocalAllowed ? "The local model is still loading. Try again in a moment."
             : skill.Model == SkillModel.Local ? "That skill needs the local model, which is turned off in Settings." : "That skill needs Claude or the local model, and neither is set up.";
-        var models = new List<Func<ISkillTalk>>();
-        if (LocalReady(load: !planned) && (skill.Model == SkillModel.Local || skill.Model == SkillModel.Auto && (SkillRunner.IsSimple(skill) || !claude))) models.Add(BeginLocal);
-        if (claude && skill.Model != SkillModel.Local) models.Add(() => BeginClaude());
+        var models = new List<Func<Asker, ISkillTalk>>();
+        if (LocalReady(load: !planned) && (skill.Model == SkillModel.Local || skill.Model == SkillModel.Auto && (SkillRunner.IsSimple(skill) || !claude))) models.Add(_ => BeginLocal());
+        if (claude && skill.Model != SkillModel.Local) models.Add(by => BeginClaude(Ruling.On(new(PolicyAction.AskClaude, by)).Permit));
         return models;
     }
 }

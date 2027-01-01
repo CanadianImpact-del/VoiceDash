@@ -152,7 +152,7 @@ internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copi
         var target = SiteSearch.ForKnownSite(page, words);
         if (target is null)
         {
-            try { target = SiteSearch.FromPageForm(lastRequest.PageAsync(pages.HtmlAsync(page, permit.By.Stop)).GetAwaiter().GetResult(), page, words); }
+            try { target = SiteSearch.FromPageForm(lastRequest.PageAsync(pages.HtmlAsync(permit.Again(), page, Policies.Current, permit.By.Stop)).GetAwaiter().GetResult(), page, words); }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException) { }
         }
         permit.StillWanted();

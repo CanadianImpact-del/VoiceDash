@@ -103,11 +103,11 @@ public static class Period
     }
 }
 
-/// <summary>Runs a program without a window or a shell, and gives what it printed.</summary>
+/// <summary>Runs Git and GitHub's gh without a window or a shell, and gives what they printed. Null when it isn't on this PC.</summary>
 public interface ICommandRunner
 {
-    /// <summary>Null when the program isn't on this PC.</summary>
-    Task<CommandOutput?> RunAsync(string program, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct);
+    Task<CommandOutput?> GitAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct);
+    Task<CommandOutput?> GitHubAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct);
 }
 
 public sealed record CommandOutput(int ExitCode, string Output, string Errors, bool TimedOut = false);
@@ -137,16 +137,16 @@ public sealed class GitSource(ICommandRunner run)
         ["GIT_TRACE"] = null,
     };
 
-    private Task<CommandOutput?> Git(string folder, CancellationToken ct, params string[] arguments) =>
-        run.RunAsync("git.exe", [.. Safe, "-C", folder, .. arguments], Environment, Patience, ct);
+    private Task<CommandOutput?> Git(Permit permit, string folder, CancellationToken ct, params string[] arguments) =>
+        run.GitAsync(permit.Again(), [.. Safe, "-C", folder, .. arguments], Environment, Patience, ct);
 
     /// <param name="project">A part of a folder's name, or "" for all.</param>
-    public async Task<Fact<IReadOnlyList<RepoActivity>>> ActivityAsync(IReadOnlyList<string> folders, string project, DateTimeOffset since, CancellationToken ct)
+    public async Task<Fact<IReadOnlyList<RepoActivity>>> ActivityAsync(Permit permit, IReadOnlyList<string> folders, string project, DateTimeOffset since, CancellationToken ct)
     {
         if (folders.Count == 0) return Fact<IReadOnlyList<RepoActivity>>.Off("No project folders are chosen in Settings.");
         var chosen = Choose(folders, project);
         if (chosen.Count == 0) return Fact<IReadOnlyList<RepoActivity>>.NotChecked($"None of the projects chosen in Settings is called {project}.");
-        var results = await Task.WhenAll(chosen.Take(MostRepos).Select(f => OneAsync(f, since, ct)));
+        var results = await Task.WhenAll(chosen.Take(MostRepos).Select(f => OneAsync(permit, f, since, ct)));
         var problems = results.Where(r => r.Problem is not null).Select(r => r.Problem!).Distinct().ToList();
         var found = results.Where(r => r.Repo is not null).Select(r => r.Repo!).ToList();
         // With everything quiet the branch still is worth knowing for a named project.
@@ -164,11 +164,11 @@ public sealed class GitSource(ICommandRunner run)
         return exact.Count > 0 ? exact : [.. folders.Where(f => TextNormalizer.Compact(NameOf(f)).Contains(want, StringComparison.Ordinal))];
     }
 
-    private async Task<(RepoActivity? Repo, string? Problem)> OneAsync(string folder, DateTimeOffset since, CancellationToken ct)
+    private async Task<(RepoActivity? Repo, string? Problem)> OneAsync(Permit permit, string folder, DateTimeOffset since, CancellationToken ct)
     {
         var name = NameOf(folder);
         // A filter turns a file into what Git keeps, with a program the repository's own settings can name.
-        var named = await Git(folder, ct, "config", "-z", "--show-scope", "--name-only", "--get-regexp", @"^filter\.");
+        var named = await Git(permit, folder, ct, "config", "-z", "--show-scope", "--name-only", "--get-regexp", @"^filter\.");
         var set = named is { ExitCode: 0 } ? named.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries) : [];
         var off = new List<string>();
         for (int i = 0; i + 1 < set.Length; i += 2)
@@ -179,7 +179,7 @@ public sealed class GitSource(ICommandRunner run)
         }
         if (named is { TimedOut: true } or { ExitCode: > 1 }) return (null, $"Git couldn't read {name}.");
 
-        var status = await Git(folder, ct, [.. off, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal", "--ignore-submodules=all"]);
+        var status = await Git(permit, folder, ct, [.. off, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal", "--ignore-submodules=all"]);
         if (status is null) return (null, "Git isn't installed.");
         if (status.TimedOut) return (null, $"Git took too long in {name}.");
         if (status.ExitCode != 0) return (null, $"Git couldn't read {name}.");
@@ -202,10 +202,10 @@ public sealed class GitSource(ICommandRunner run)
             }
         }
 
-        var who = await Git(folder, ct, "config", "user.email");
+        var who = await Git(permit, folder, ct, "config", "user.email");
         var mail = who is { ExitCode: 0 } ? who.Output.Trim() : "";
         string[] mine = mail.Length > 0 ? ["--fixed-strings", $"--author=<{mail}>"] : [];
-        var log = await Git(folder, ct, ["log", "--branches", "--no-merges", "--no-ext-diff", "--no-textconv", "--no-show-signature", "--no-color", $"--max-count={MostCommits}",
+        var log = await Git(permit, folder, ct, ["log", "--branches", "--no-merges", "--no-ext-diff", "--no-textconv", "--no-show-signature", "--no-color", $"--max-count={MostCommits}",
             $"--since={since.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}", "-z", "--format=%h%x1f%cI%x1f%s", .. mine]);
         var commits = new List<Commit>();
         if (log is { ExitCode: 0 })
@@ -216,9 +216,9 @@ public sealed class GitSource(ICommandRunner run)
     }
 
     /// <summary>"owner/name" when the folder's origin is on GitHub.</summary>
-    public async Task<string?> GitHubNameAsync(string folder, CancellationToken ct)
+    public async Task<string?> GitHubNameAsync(Permit permit, string folder, CancellationToken ct)
     {
-        var origin = await Git(folder, ct, "config", "--get", "remote.origin.url");
+        var origin = await Git(permit, folder, ct, "config", "--get", "remote.origin.url");
         return origin is { ExitCode: 0 } && Regex.Match(origin.Output.Trim(), @"^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)(?<n>[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+?)(?:\.git)?/?$") is { Success: true } m
             ? m.Groups["n"].Value : null;
     }
@@ -239,12 +239,12 @@ public sealed class GitHubSource(ICommandRunner run, GitSource git)
     private static readonly Dictionary<string, string?> Environment = new()
     { ["GH_PROMPT_DISABLED"] = "1", ["GH_NO_UPDATE_NOTIFIER"] = "1", ["NO_COLOR"] = "1", ["GH_PAGER"] = "cat", ["GH_DEBUG"] = null, ["GH_HOST"] = null, ["GH_REPO"] = null };
 
-    private Task<CommandOutput?> Gh(CancellationToken ct, params string[] arguments) => run.RunAsync("gh.exe", arguments, Environment, Patience, ct);
+    private Task<CommandOutput?> Gh(Permit permit, CancellationToken ct, params string[] arguments) => run.GitHubAsync(permit.Again(), arguments, Environment, Patience, ct);
 
     /// <param name="sending">Called before GitHub gets to know which projects it's about.</param>
-    public async Task<Fact<GitHubStatus>> StatusAsync(IReadOnlyList<string> folders, string project, CancellationToken ct, Action? sending = null)
+    public async Task<Fact<GitHubStatus>> StatusAsync(Permit permit, IReadOnlyList<string> folders, string project, CancellationToken ct, Action? sending = null)
     {
-        var user = await Gh(ct, "api", "user", "--jq", ".login");
+        var user = await Gh(permit, ct, "api", "user", "--jq", ".login");
         if (user is null) return Fact<GitHubStatus>.NotChecked(Missing);
         if (user.TimedOut) return Fact<GitHubStatus>.NotChecked("GitHub didn't answer.");
         if (user.ExitCode != 0)
@@ -252,14 +252,14 @@ public sealed class GitHubSource(ICommandRunner run, GitSource git)
                 ? "gh isn't signed in to GitHub, so GitHub wasn't checked. Run gh auth login in a terminal." : "GitHub couldn't be reached.");
 
         var chosen = GitSource.Choose(folders, project).Take(GitSource.MostRepos);
-        var names = (await Task.WhenAll(chosen.Select(f => git.GitHubNameAsync(f, ct)))).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var names = (await Task.WhenAll(chosen.Select(f => git.GitHubNameAsync(permit, f, ct)))).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (names.Count > 0) sending?.Invoke();
         var problems = new List<string>();
         var runs = new List<WorkflowRun>();
         var pulls = new List<PullRequest>();
         var repos = await Task.WhenAll(names.Select(async n => (Name: n,
-            Runs: await Gh(ct, "run", "list", "--repo", n, "--limit", "30", "--json", "workflowName,headBranch,status,conclusion,createdAt,url"),
-            Pulls: await Gh(ct, "pr", "list", "--repo", n, "--state", "open", "--limit", "20", "--json", "number,title,url,author"))));
+            Runs: await Gh(permit, ct, "run", "list", "--repo", n, "--limit", "30", "--json", "workflowName,headBranch,status,conclusion,createdAt,url"),
+            Pulls: await Gh(permit, ct, "pr", "list", "--repo", n, "--state", "open", "--limit", "20", "--json", "number,title,url,author"))));
         foreach (var (name, r, p) in repos)
         {
             var project1 = name[(name.IndexOf('/') + 1)..];
@@ -271,7 +271,7 @@ public sealed class GitHubSource(ICommandRunner run, GitSource git)
         var failed = last.Where(r => r.Result is "failure" or "timed_out" or "startup_failure").ToList();
 
         var reviews = new List<PullRequest>();
-        if (project.Length == 0 && !Read(await Gh(ct, "search", "prs", "--review-requested=@me", "--state=open", "--limit", "20", "--json", "number,title,url,author,repository"),
+        if (project.Length == 0 && !Read(await Gh(permit, ct, "search", "prs", "--review-requested=@me", "--state=open", "--limit", "20", "--json", "number,title,url,author,repository"),
             o => reviews.Add(Pull(o, o.TryGetProperty("repository", out var repo) ? Text(repo, "name") : ""))))
             problems.Add("GitHub couldn't tell which reviews are waiting.");
 
@@ -304,7 +304,7 @@ public sealed class GitHubSource(ICommandRunner run, GitSource git)
 /// or result: faults say only what kind they are.
 /// </summary>
 /// <param name="get">Gets the text at an address. Its faults are never passed on.</param>
-public sealed class CalendarSource(Func<Uri, CancellationToken, Task<string>> get)
+public sealed class CalendarSource(Func<Permit, Uri, CancellationToken, Task<string>> get)
 {
     private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(10);
     private (Uri Link, DateTimeOffset At, string Text)? _last; // in memory only
@@ -317,7 +317,7 @@ public sealed class CalendarSource(Func<Uri, CancellationToken, Task<string>> ge
         return Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.Host.Contains('.') && uri.UserInfo.Length == 0 ? uri : null;
     }
 
-    public async Task<Fact<CalendarDay>> DayAsync(string? link, DateOnly day, DateTimeOffset now, TimeZoneInfo here, CancellationToken ct)
+    public async Task<Fact<CalendarDay>> DayAsync(Permit permit, string? link, DateOnly day, DateTimeOffset now, TimeZoneInfo here, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(link)) return Fact<CalendarDay>.Off("No calendar link is set up in Settings.");
         if (Clean(link) is not { } address) return Fact<CalendarDay>.NotChecked("The calendar link in Settings isn't one I can use.");
@@ -325,9 +325,9 @@ public sealed class CalendarSource(Func<Uri, CancellationToken, Task<string>> ge
         if (_last is { } last && last.Link == address && now - last.At < Fresh && now >= last.At) text = last.Text;
         else
         {
-            try { text = await get(address, ct); }
+            try { text = await get(permit, address, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception) { return Fact<CalendarDay>.NotChecked("Your calendar couldn't be reached."); }
+            catch (Exception ex) when (ex is not InputRefusedException) { return Fact<CalendarDay>.NotChecked("Your calendar couldn't be reached."); }
         }
         try
         {

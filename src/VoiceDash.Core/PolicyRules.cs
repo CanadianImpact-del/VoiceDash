@@ -12,6 +12,8 @@ public interface IPolicySource
 /// <summary>What the user chose in Settings, as far as a policy can overrule it.</summary>
 public sealed record UserChoices
 {
+    public const int DefaultHistoryDays = 90;
+
     public PolicyProfile Profile { get; init; } = PolicyProfile.Developer;
     public bool ClaudeEnabled { get; init; } = true;
     public bool ClaudeByApiKey { get; init; }
@@ -21,7 +23,7 @@ public sealed record UserChoices
     public bool LogHeardWords { get; init; }
     public bool ApproveWithHello { get; init; }
     public bool SaveConversations { get; init; }
-    public int HistoryDays { get; init; } = History.DefaultDays;
+    public int HistoryDays { get; init; } = DefaultHistoryDays;
     public IReadOnlyList<string> BlockedSites { get; init; } = [];
     public IReadOnlyList<string> ApprovedApps { get; init; } = [];
     public IReadOnlyList<string> ApprovedSites { get; init; } = [];
@@ -152,10 +154,10 @@ public sealed class PolicyRules
             if (source?.Value(HistoryDaysName) is { } value)
             {
                 managed.Add(HistoryDaysName);
-                days = value is int n and >= 1 and <= 3650 ? n : Math.Min(days, History.DefaultDays);
+                days = value is int n and >= 1 and <= 3650 ? n : Math.Min(days, UserChoices.DefaultHistoryDays);
             }
         }
-        catch (Exception) { managed.Add(HistoryDaysName); days = Math.Min(days, History.DefaultDays); }
+        catch (Exception) { managed.Add(HistoryDaysName); days = Math.Min(days, UserChoices.DefaultHistoryDays); }
 
         var blocked = Entries(BlockedSitesList, PageRules.CleanSite);
         var commands = Entries(ApprovedCommandsList, s => Enum.TryParse<PolicyAction>(s.Trim(), ignoreCase: true, out var a) && !int.TryParse(s, out _) && (RestrictedCommands.Contains(a) || OnlyWhenListed.Contains(a)) ? a.ToString() : null);

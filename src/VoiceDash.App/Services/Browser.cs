@@ -271,6 +271,7 @@ public static class Browser
         {
             int i = PageText.BestTab(tabs.Select(t => PageText.TabTitle(t.Current.Name)).ToList(), spoken);
             if (i < 0) return false;
+            permit.StillWanted(); // reading the tabs can take a while
             try
             {
                 if (tabs[i].TryGetCurrentPattern(SelectionItemPattern.Pattern, out var s)) { ((SelectionItemPattern)s).Select(); return true; }

@@ -108,9 +108,9 @@ public sealed class SkillTests : IDisposable
     public void Saving_never_writes_over_a_skill()
     {
         var skill = Parse(Good);
-        SkillLibrary.Save(_folder, skill, Encoding.UTF8.GetBytes(Good));
+        SkillLibrary.Save(Asking.Allowed(PolicyAction.MakeSkill), Asking.Developer, _folder, skill, Encoding.UTF8.GetBytes(Good));
         Assert.Equal(skill.Hash, Assert.Single(Load().Skills).Hash);
-        Assert.Throws<SkillException>(() => SkillLibrary.Save(_folder, skill, []));
+        Assert.Throws<SkillException>(() => SkillLibrary.Save(Asking.Allowed(PolicyAction.MakeSkill), Asking.Developer, _folder, skill, []));
     }
 
     [Fact]

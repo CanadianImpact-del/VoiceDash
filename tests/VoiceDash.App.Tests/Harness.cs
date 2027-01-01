@@ -220,10 +220,15 @@ internal sealed class FakeClaude : IClaude
     /// <summary>What it says while it carries out a skill.</summary>
     public Queue<string> SkillReplies { get; } = new();
     public List<string> SkillHeard { get; } = [];
-    public ISkillTalk Begin(Action<long> onTokens, bool longReply = false) => new ScriptedTalk(SkillReplies, SkillHeard);
-    public async Task AskAsync(string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
+    public ISkillTalk Begin(Permit permit, Action<long> onTokens, bool longReply = false)
+    {
+        Policies.Check(permit, PolicyAction.AskClaude);
+        return new ScriptedTalk(SkillReplies, SkillHeard);
+    }
+    public async Task AskAsync(Permit permit, string question, IReadOnlyList<AppEntry> apps, Func<ActionTag, Task<ToolOutcome>> runTool, Action<string> onText, Action<string> onSentence,
         CancellationToken ct, Action<long>? onTokens = null, bool oneOff = false)
     {
+        Policies.Check(permit, PolicyAction.AskClaude);
         Asked.Add((question, oneOff));
         await Task.Run(() => { }); // a line of its answer comes from another thread
         if (Fault is not null) throw Fault;
@@ -505,10 +510,8 @@ internal sealed class Rig : IDisposable
         Copied = () => Copied(),
         SendDelay = SendDelay,
         AfterSpeaking = AfterSpeaking,
-        Weather = (city, when, _) => { LookedUp.Add($"the weather in {city}{(when is null ? "" : ", " + when)}"); return Weather(city); },
-        News = _ => News(),
+        Online = new FakeOnline((city, when) => { LookedUp.Add($"the weather in {city}{(when is null ? "" : ", " + when)}"); return Weather(city); }, () => News(), link => Calendar(link)),
         Commands = Commands,
-        Calendar = (link, _) => Calendar(link),
         Hello = async (_, what) => { HelloAsked++; HelloComes(what); if (HelloOpen is { } open) await open.Task; return HelloProblem; },
     });
 
@@ -692,8 +695,27 @@ internal sealed class Rig : IDisposable
 public sealed class FakeCommands : ICommandRunner
 {
     public Func<string, CommandOutput?> Answer = _ => null;
-    public Task<CommandOutput?> RunAsync(string program, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct) =>
-        program == "git.exe" && RealGit ? new CommandRunner().RunAsync(program, arguments, environment, timeout, ct) : Task.FromResult(Answer(program + " " + string.Join(' ', arguments)));
     /// <summary>Uses the git on this PC, for a repository the test made.</summary>
     public bool RealGit;
+
+    public Task<CommandOutput?> GitAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct)
+    {
+        if (RealGit) return new CommandRunner().GitAsync(permit, arguments, environment, timeout, ct);
+        Policies.Check(permit, permit.For == PolicyAction.ReadGitHub ? PolicyAction.ReadGitHub : PolicyAction.ReadGit);
+        return Task.FromResult(Answer("git.exe " + string.Join(' ', arguments)));
+    }
+
+    public Task<CommandOutput?> GitHubAsync(Permit permit, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TimeSpan timeout, CancellationToken ct)
+    {
+        Policies.Check(permit, PolicyAction.ReadGitHub);
+        return Task.FromResult(Answer("gh.exe " + string.Join(' ', arguments)));
+    }
+}
+
+/// <summary>The weather, the news and calendars, as a test wants them.</summary>
+internal sealed class FakeOnline(Func<string, string?, Task<string?>> weather, Func<Task<string>> news, Func<Uri, Task<string>> calendar) : IOnline
+{
+    public Task<string?> WeatherAsync(Permit permit, string city, string? when, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadWeather); return weather(city, when); }
+    public Task<string> NewsAsync(Permit permit, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadNews); return news(); }
+    public Task<string> CalendarAsync(Permit permit, Uri link, CancellationToken ct) { Policies.Check(permit, PolicyAction.ReadCalendar); return calendar(link); }
 }

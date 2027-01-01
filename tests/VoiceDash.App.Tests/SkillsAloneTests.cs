@@ -31,12 +31,12 @@ public sealed class SkillsAloneTests : IDisposable
         var questions = new Questions(speaking, history, new InputGate(), _clock, () => Policies.Current, (_, _) => Task.FromResult<string?>(null));
         var router = new LocalRouter(local);
         var models = new Models(new FakeClaude(), _claude, local, router, new TokenCounter(), apps, new FakeWindows(), Dispatcher.CurrentDispatcher);
-        var facts = new Facts(settings, history, lastRequest, _clock, git, new GitHubSource(new FakeCommands(), git), (_, _) => throw new HttpRequestException("offline"),
-            (city, _, _) => Task.FromResult<string?>($"It's sunny in {city}."), _ => throw new HttpRequestException("offline"));
+        var facts = new Facts(settings, history, lastRequest, _clock, git, new GitHubSource(new FakeCommands(), git),
+            new FakeOnline((city, _) => Task.FromResult<string?>($"It's sunny in {city}."), () => throw new HttpRequestException("offline"), _ => throw new HttpRequestException("offline")));
         var notebook = new Notebook(_database, settings, who, understanding, stop, questions, speaking);
         var notes = new NotesForModels(notebook, local, router, who, thinking, questions, speaking, _clock);
         var skills = new SkillList(settings, apps, understanding, history);
-        var tools = new SkillTools(facts, notes, () => "Half full.", new SkillMaker(skills, models, lastRequest, who, thinking, questions, speaking), history, thinking, questions, speaking,
+        var tools = new SkillTools(facts, notes, () => "Half full.", new SkillMaker(skills, models, lastRequest, thinking, questions, speaking), history, thinking, questions, speaking,
             (action, _) => { _did.Add(action.Action); return Task.FromResult(new ToolOutcome("Done.")); });
         _runs = new SkillRuns(tools, skills, models, notebook, history, lastRequest, thinking, stop, speaking, _clock);
         _brief = new MorningBrief(settings, facts, notebook, _ => ["Call Sam, at 3:00 PM"], skills, history, lastRequest, who, _clock);

@@ -15,8 +15,8 @@ internal sealed class PageQuestions(ClaudeTalk claude, Models models, IDesktop d
     /// <returns>How it went, for the log.</returns>
     private async Task<string> SendAsync(string question, string? browser)
     {
-        var allowed = ActionPolicy.Decide(new PolicyRequest(PolicyAction.ReadPage, who.Owner));
-        if (allowed.Decision != PolicyDecision.Allow) { speaking.Reply(allowed.Reason); return "turned off"; }
+        var ruling = Ruling.On(new(PolicyAction.ReadPage, who.Owner));
+        if (ruling.Given is not { } permit) { speaking.Reply(ruling.Result.Reason); return "turned off"; }
         if (!models.ClaudeReady) return await claude.AskAsync(question); // explains what's missing
         var pressed = stop.Token;
         (Uri?, string, string)? page = null;
@@ -33,9 +33,9 @@ internal sealed class PageQuestions(ClaudeTalk claude, Models models, IDesktop d
 
         speaking.Show($"Reading {PageRules.SiteName(address)}…");
         FetchedPage read;
-        try { read = await lastRequest.PageAsync(pages.ReadAsync(address, Policies.Current.BlockedSites, pressed)); }
+        try { read = await lastRequest.PageAsync(pages.ReadAsync(permit, address, Policies.Current, pressed)); }
         catch (Exception) when (pressed.IsCancellationRequested) { return LastRequest.PageNotSent; }
-        catch (PageRefusedException ex) { speaking.Reply(ex.Message); return LastRequest.PageNotSent; }
+        catch (Exception ex) when (ex is PageRefusedException or InputRefusedException) { speaking.Reply(ex.Message); return LastRequest.PageNotSent; }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException)
         {
             AppPaths.LogError("Reading a page", ex);

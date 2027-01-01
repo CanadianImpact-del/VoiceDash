@@ -21,8 +21,9 @@ public static class WeatherService
     /// A spoken weather report, or null when the place isn't found. when: null for now and today, or "tomorrow",
     /// "week", "weekend" or a day name (see WeatherText).
     /// </summary>
-    public static async Task<string?> ReportAsync(string place, string? when, CancellationToken ct)
+    public static async Task<string?> ReportAsync(Permit permit, string place, string? when, CancellationToken ct)
     {
+        Policies.Check(permit, PolicyAction.ReadWeather);
         var geoUrl = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(place.Trim())}&count=1&language=en&format=json";
         using var geo = JsonDocument.Parse(await Http.GetStringAsync(geoUrl, ct));
         if (!geo.RootElement.TryGetProperty("results", out var results) || results.GetArrayLength() == 0) return null;
@@ -36,6 +37,7 @@ public static class WeatherService
                   "&current=temperature_2m,apparent_temperature,weather_code" +
                   "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
                   $"&timezone=auto&forecast_days={WeatherText.ForecastDays}";
+        permit.StillWanted();
         using var wx = JsonDocument.Parse(await Http.GetStringAsync(url, ct));
         var current = wx.RootElement.GetProperty("current");
         var daily = wx.RootElement.GetProperty("daily");

@@ -6,9 +6,9 @@ namespace VoiceDash.App.Features;
 /// <summary>What the owner says about skills: "run my standup", "what skills do you have", "make a skill for my tea", "turn off the tea skill".</summary>
 internal sealed class SkillCommands(SkillList skills, SkillStarter starter, SkillMaker maker, Speaking speaking) : IFeature
 {
-    public IReadOnlyList<Ability> Abilities => [new(CommandKind.Skill, (c, phrase, _) => RunAsync(c, phrase.Source))];
+    public IReadOnlyList<Ability> Abilities => [new(CommandKind.Skill, (c, phrase, ruling) => RunAsync(c, phrase.Source, ruling))];
 
-    private async Task<bool> RunAsync(VoiceCommand command, CommandSource source)
+    private async Task<bool> RunAsync(VoiceCommand command, CommandSource source, Ruling ruling)
     {
         var library = skills.Read();
         if (command.Target == "list")
@@ -18,7 +18,7 @@ internal sealed class SkillCommands(SkillList skills, SkillStarter starter, Skil
                 $"I have {on.Count} {(on.Count == 1 ? "skill" : "skills")}: {string.Join("; ", on.Select(s => $"{s.SpokenName}, say “{s.Triggers[0].Replace(Skill.Words, "something")}”"))}.");
             return true;
         }
-        if (command.Target == "make") return await maker.MakeAsync(command.Text!);
+        if (command.Target == "make") return await maker.MakeAsync(ruling, command.Text!);
 
         var (skill, words) = command.Target == "trigger" ? library.Find(command.Text!) is { } hit ? (hit.Skill, hit.Words) : (null, "") : (library.Named(command.Text!), "");
         if (skill is null)

@@ -16,8 +16,13 @@ internal sealed class Opener(WhoAsks who, IDesktop desktop, Speaking speaking)
     }
 
     /// <summary>One of VoiceDash's own folders, from its page.</summary>
-    public void Folder(string path) => Open(new(PolicyAction.OpenFolder, who.AtTheScreen),
-        permit => Processes.Start(permit, new ProcessStartInfo(Directory.CreateDirectory(path).FullName) { UseShellExecute = true }));
+    public void Folder(string path) => Open(new(PolicyAction.OpenFolder, who.AtTheScreen), permit => OpenFolder(permit, path));
+
+    private static void OpenFolder(Permit permit, string path)
+    {
+        Policies.Check(permit, PolicyAction.OpenFolder);
+        Processes.Start(permit, new ProcessStartInfo(Directory.CreateDirectory(path).FullName) { UseShellExecute = true });
+    }
 
     /// <summary>A build, pull request or headline in the brief. The addresses came from GitHub and CBC, so only pages there are opened.</summary>
     public void Link(string link)
@@ -29,6 +34,9 @@ internal sealed class Opener(WhoAsks who, IDesktop desktop, Speaking speaking)
     public void SoundSettings() => WindowsSettings("sound");
     public void MicrophoneSettings() => WindowsSettings("privacy-microphone");
 
-    private void WindowsSettings(string page) => Open(new(PolicyAction.Launch, who.Owner, App: "ms-settings:"),
-        permit => Processes.Start(permit, new ProcessStartInfo("ms-settings:" + page) { UseShellExecute = true }));
+    private void WindowsSettings(string page) => Open(new(PolicyAction.Launch, who.Owner, App: "ms-settings:"), permit =>
+    {
+        Policies.Check(permit, PolicyAction.Launch);
+        Processes.Start(permit, new ProcessStartInfo("ms-settings:" + page) { UseShellExecute = true });
+    });
 }

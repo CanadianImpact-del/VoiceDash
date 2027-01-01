@@ -64,21 +64,21 @@ internal sealed class SkillTools(Facts facts, NotesForModels notes, Func<string>
                 ruling = Ruling.On(request, yes);
                 thinking.Show();
             }
-            if (await FactAsync(run, action, ct) is { } fact) return fact;
+            if (await FactAsync(run, action, ruling, ct) is { } fact) return fact;
             var outcome = await act(action, ruling);
             return new(outcome.Result, !outcome.IsError, Waited: waited);
         }
     }
 
     /// <summary>The tools only skills have. Null for any other.</summary>
-    private async Task<SkillToolResult?> FactAsync(SkillRun run, ActionTag action, CancellationToken ct) => action.Action switch
+    private async Task<SkillToolResult?> FactAsync(SkillRun run, ActionTag action, Ruling ruling, CancellationToken ct) => action.Action switch
     {
         "ask_owner" => await AskOwnerAsync(run, action.Target, ct),
-        "offer_skill" => await maker.OfferAsync(action.Target, ct),
+        "offer_skill" => await maker.OfferAsync(ruling, action.Target, ct),
         "battery" => new(battery()), // for the skill to say, not out loud by itself
         "memory_search" => await notes.FindAsync(action.Target),
-        "offer_note" => await notes.OfferAsync(run.Answers, action.Target, ct),
-        var other => await facts.ForSkillAsync(other, action.Target, ct),
+        "offer_note" => await notes.OfferAsync(ruling, run.Answers, action.Target, ct),
+        var other => await facts.ForSkillAsync(ruling, other, action.Target, ct),
     };
 
     private async Task<SkillToolResult> AskOwnerAsync(SkillRun run, string question, CancellationToken ct)

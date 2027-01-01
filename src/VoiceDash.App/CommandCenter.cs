@@ -37,6 +37,7 @@ internal sealed class CommandCenter : IDisposable
     private readonly Websites _websites;
     private readonly Jobs _jobs;
     private readonly Builds _builds;
+    private readonly TidyNotes _tidy;
     private readonly EarlierAnswers _earlier;
     private readonly SkillRuns _skillRuns;
     private readonly BriefReader _briefReader;
@@ -55,7 +56,6 @@ internal sealed class CommandCenter : IDisposable
     public Timers Timers { get; }
     public IReadOnlyList<ComingUp> Upcoming => Timers.Upcoming;
     public Notebook Notebook { get; }
-    public TidyNotes Tidy { get; }
     public KeptAnswers Kept { get; }
     public SkillList Skills { get; }
     public SkillStarter Starter { get; }
@@ -111,16 +111,16 @@ internal sealed class CommandCenter : IDisposable
         _builds.Leave += () => ExitRequested?.Invoke();
         Task<(bool, string)> SearchAsync(Asker by, string words) => windows.RunAsync(() => web.Search(Ruling.On(new(PolicyAction.OpenWebsite, by)).Permit, words));
         Timers = new Timers(_database, _services.Windows, _services.Clock, _questions, Speaking);
-        Tidy = new TidyNotes(Notebook, _models, lastRequest, _thinking, _stop, _questions, Speaking);
+        _tidy = new TidyNotes(Notebook, _models, lastRequest, _thinking, _stop, _questions, Speaking);
         _earlier = new EarlierAnswers(Kept, answering, _who, _understanding, unheard, lastRequest, _stop, _questions, Speaking, _services.Clock);
         var show = new ShowAndHide(Speaking);
         show.Show += () => ShowRequested?.Invoke();
         show.Hide += () => HideRequested?.Invoke();
 
         var git = new GitSource(_services.Commands);
-        var facts = new Facts(settings, _history, lastRequest, _services.Clock, git, new GitHubSource(_services.Commands, git), _services.Calendar, _services.Weather, _services.News);
+        var facts = new Facts(settings, _history, lastRequest, _services.Clock, git, new GitHubSource(_services.Commands, git), _services.Online);
         Skills = new SkillList(settings, Apps, _understanding, _history);
-        var maker = new SkillMaker(Skills, _models, lastRequest, _who, _thinking, _questions, Speaking);
+        var maker = new SkillMaker(Skills, _models, lastRequest, _thinking, _questions, Speaking);
         var tools = new SkillTools(facts, notes, pc.Battery, maker, _history, _thinking, _questions, Speaking,
             (action, ruling) => _abilities!.CarryOutAsync(new ToolRequest(action, ModelSpeaks: true, Question: null), ruling));
         _skillRuns = new SkillRuns(tools, Skills, _models, Notebook, _history, lastRequest, _thinking, _stop, Speaking, _services.Clock);
@@ -133,8 +133,8 @@ internal sealed class CommandCenter : IDisposable
         [
             answering, pages, _earlier, web, apps, pc, typing, _websites, _jobs, _builds, Timers, _planner, show, new SkillCommands(Skills, Starter, maker, Speaking),
             new Folders(desktop, Speaking), new CodeWindow(features, desktop, windows, lastRequest, _questions, Speaking),
-            new QuickAnswers(settings, _services.Weather, SearchAsync, _tokens, lastRequest, _stop, Speaking, _services.Clock),
-            new MemoryNotes(Notebook, Tidy, answering, _understanding, desktop, _stop, Speaking, _services.Clock),
+            new QuickAnswers(settings, _services.Online, SearchAsync, _tokens, lastRequest, _stop, Speaking, _services.Clock),
+            new MemoryNotes(Notebook, _tidy, answering, _understanding, desktop, _stop, Speaking, _services.Clock),
         ]);
         answering.Chain =
         [
@@ -332,6 +332,11 @@ internal sealed class CommandCenter : IDisposable
 
     /// <summary>Something was said that isn't carried out yet.</summary>
     internal bool Handling => _transcribing.Busy || Listening.Sending || _thinking.Searching;
+
+    // ---------- buttons on the Memory page ----------
+
+    public void TidyNotes() => _stop.Unwaited(_tidy.RunAsync(Ruling.On(new(PolicyAction.ChangeMemory, _who.AtTheScreen))));
+    public void Forget(MemoryNote note) => _stop.Unwaited(Notebook.ForgetAsync([note]));
 
     // ---------- updates, see Builds ----------
 

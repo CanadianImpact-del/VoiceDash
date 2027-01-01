@@ -42,14 +42,16 @@ internal sealed class Notebook(Database database, AppSettings settings, WhoAsks 
     /// <summary>Shows everything that will go, and deletes it after a click.</summary>
     public async Task<bool> ForgetAsync(IReadOnlyList<MemoryNote> notes, IReadOnlyList<string>? alsoIn = null)
     {
-        if (ActionPolicy.Decide(new PolicyRequest(PolicyAction.ChangeMemory, who.AtTheScreen)) is { Decision: PolicyDecision.Block } blocked) { speaking.Reply(blocked.Reason); return false; }
+        var ruling = Ruling.On(new(PolicyAction.ChangeMemory, who.AtTheScreen));
+        if (ruling.Refused) { speaking.Reply(ruling.Result.Reason); return false; }
         var (folder, pressed) = (Folder, stop.Token);
         var plan = await stop.UnlessPressed(Task.Run(() => folder.PlanForget(notes, alsoIn)));
         var card = $"Forget this for good?\n\n{string.Join('\n', plan.Notes.Select(n => $"{n.At.ToLocalTime():d MMM yyyy}  {n.Said}"))}" +
             (plan.Changes.Count > 0 ? "\n\nAnd where it's mentioned:\n" + string.Join("\n", plan.Changes.Select(c => c.Diff)) : "") +
             (plan.AlsoIn.Count > 0 ? $"\n\nWhat you wrote yourself stays: {string.Join(", ", plan.AlsoIn)}" : "");
-        if (await questions.ApproveAsync(PolicyAction.ChangeMemory, card, "Okay, I kept it.") is null) return false;
-        var problems = await Task.Run(() => folder.Forget(plan));
+        if (await questions.ApproveAsync(PolicyAction.ChangeMemory, card, "Okay, I kept it.") is not { } yes) return false;
+        var permit = ruling.With(yes);
+        var problems = await Task.Run(() => folder.Forget(permit, Policies.Current, plan));
         if (LastSaved is { } last && plan.Notes.Any(n => n.Id == last.Id)) LastSaved = null;
         await Memory.SyncAsync();
         speaking.Reply(problems.Count == 0 ? "Forgotten." : string.Join(" ", problems) + " Try again in a moment.", pressed);
