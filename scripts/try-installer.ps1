@@ -33,6 +33,11 @@ $runtime = "$env:SystemRoot\System32\msvcp140.dll"
 function Get-Package([string]$From) { (Get-Content (Join-Path $From 'releases.win.json') -Raw | ConvertFrom-Json).Assets | Where-Object Type -eq 'Full' }
 function Get-Entry { Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id" -ErrorAction SilentlyContinue }
 function Get-Shortcut { Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Filter *.lnk | Where-Object { (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).TargetPath -like "$folder\*" } }
+function Get-Runtime {
+    $list = 'Microsoft\Windows\CurrentVersion\Uninstall\*'
+    Get-ItemProperty "HKLM:\SOFTWARE\$list", "HKLM:\SOFTWARE\WOW6432Node\$list" |
+        Where-Object { $_.DisplayName -match '^Microsoft Visual C\+\+ (?=.*x64).*(Redistributable|Minimum|Additional)' -and $_.DisplayVersion -like '14.*' }
+}
 function Get-Running { Get-Process VoiceDash -ErrorAction SilentlyContinue | Where-Object Path -like "$folder\*" }
 
 function Wait-For([string]$What, [int]$Seconds, [scriptblock]$Look) {
@@ -96,7 +101,7 @@ function Wait-Start([string]$Version) {
 }
 
 function Invoke-Setup([string]$File) {
-    $run = Start-Process $File '--silent' -Wait -PassThru
+    $run = Start-Process $File "--silent --log `"$work\setup.log`"" -Wait -PassThru
     if ($run.ExitCode -ne 0) { throw "$(Split-Path $File -Leaf) ended with $($run.ExitCode)." }
     if (-not (Test-Path "$folder\current\VoiceDash.exe")) { throw "There's no VoiceDash in $folder." }
 }
@@ -141,11 +146,15 @@ try {
 
     if ($ThrowAway) {
         Invoke-Step 'This PC has no C++ runtime, like a new one' {
-            $uninstall = 'Microsoft\Windows\CurrentVersion\Uninstall\*'
-            Get-ItemProperty "HKLM:\SOFTWARE\$uninstall", "HKLM:\SOFTWARE\WOW6432Node\$uninstall" |
-                Where-Object { $_.DisplayName -match '^Microsoft Visual C\+\+ .*Redistributable.*x64' -and $_.DisplayVersion -like '14.*' -and $_.QuietUninstallString } |
-                ForEach-Object { $null = cmd /c "$($_.QuietUninstallString) /norestart" }
-            if (Test-Path $runtime) { throw "$runtime is still there." }
+            # The package first, and then its parts, which stay when another program wants them too. Visual Studio on GitHub's PCs does.
+            foreach ($entry in Get-Runtime | Sort-Object { [bool]$_.WindowsInstaller }) {
+                if ($entry.QuietUninstallString) { $null = cmd /c "$($entry.QuietUninstallString) /norestart" }
+                else { Start-Process msiexec "/x $($entry.PSChildName) /qn /norestart IGNOREDEPENDENCIES=ALL" -Wait }
+                $entry.DisplayName
+            }
+            # What's left is in use, or counted as shared. The ones with clr0400 in their name belong to Windows.
+            Get-Item "$env:SystemRoot\System32\*140*.dll" | Where-Object Name -match '^(msvcp|vcruntime|concrt|vccorlib)140(?!.*clr0400)' | Rename-Item -NewName { "$($_.Name).away" }
+            if ((Test-Path $runtime) -or (Get-Runtime)) { throw "It's still there: $((Get-Runtime).DisplayName -join ', ')" }
         }
     }
 
@@ -215,10 +224,11 @@ try {
     }
 }
 catch {
-    Write-Host "`n$_`n$($_.ScriptStackTrace)`n`nvoice.log:"
-    Get-Content $log -Tail 20 -ErrorAction SilentlyContinue | Write-Host
-    Write-Host "`nerrors.log:"
-    Get-Content "$work\data\errors.log" -Tail 20 -ErrorAction SilentlyContinue | Write-Host
+    Write-Host "`n$_`n$($_.ScriptStackTrace)"
+    foreach ($file in "$work\setup.log", $log, "$work\data\errors.log") {
+        Write-Host "`n$(Split-Path $file -Leaf):"
+        Get-Content $file -Tail 30 -ErrorAction SilentlyContinue | Write-Host
+    }
     throw
 }
 finally {
