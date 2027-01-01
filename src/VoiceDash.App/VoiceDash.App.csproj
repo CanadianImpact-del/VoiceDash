@@ -52,7 +52,7 @@
     <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-arm64" Version="2.0.4" ExcludeAssets="all" />
     <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="2.0.4" ExcludeAssets="all" />
     <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x86" Version="2.0.4" ExcludeAssets="all" />
-    <PackageReference Include="System.Speech" Version="10.0.16" />
+    <PackageReference Include="System.Speech" Version="11.0.1" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <!-- Not 1.9: recognition took 0.95 s a phrase instead of 0.27 s on an RTX 3050 (tools/SpeechCheck, December 2026). -->
     <PackageReference Include="Whisper.net" Version="1.8.1" />
