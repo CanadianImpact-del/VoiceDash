@@ -163,7 +163,7 @@ internal sealed class CommandCenter : IDisposable
         FollowUp = new FollowUpWindow(settings, _questions, _services.Windows, Speaking, _services.Clock, () => _microphone?.InSpeech == true || _transcribing!.Busy);
         Listening = new Listening(ui, settings, _microphone, _speaker, FollowUp, quiet, _questions, _thinking, _phrases, Speaking, _services.AfterSpeaking, _services.SendDelay);
         _speech = new SpeechModels(_whisper, ui, _history, Speaking);
-        _transcribing = new Transcribing(ui, _microphone, _speech, Listening, quiet, _questions, _understanding, Apps, _stop, Speaking);
+        _transcribing = new Transcribing(ui, _microphone, _speech, Listening, quiet, _questions, _understanding, Apps, _stop, Speaking, _services.Clock);
 
         Dashboard = new Dashboard(settings, Listening, FollowUp, _questions, _thinking, _models, _skillRuns, Brief, () => _websites.Making, lastRequest);
         Dashboard.Switched += ApplySettings;

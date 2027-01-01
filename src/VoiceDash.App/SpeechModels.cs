@@ -19,6 +19,7 @@ internal sealed class SpeechModels(ITranscriber transcriber, Dispatcher ui, Hist
     /// <summary>Loads the quick one, and downloads it the first time.</summary>
     public async Task LoadAsync()
     {
+        if (transcriber.Ready) return; // it's tried again because something after this went wrong
         if (await Task.Run(() => transcriber.InitializeAsync(Tell("Downloading the speech model (about 150 MB, one time). Voice commands start when it's ready; typing works now."), CancellationToken.None)))
             Downloaded("Speech model ready.");
     }

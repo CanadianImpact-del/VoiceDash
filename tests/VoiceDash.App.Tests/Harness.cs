@@ -169,6 +169,7 @@ internal sealed class FakeMic : IMicrophone
     public event Action<string?>? Changed;
 #pragma warning restore CS0067
     public bool Started, Disposed;
+    public bool Blocked { get; set; } // by Windows
     public string? Saying; // so far, while someone talks
     public bool InSpeech => Saying is not null;
     public bool Paused { get; set; }
@@ -191,7 +192,8 @@ internal sealed class FakeTranscriber : ITranscriber
     public bool OnGpu { get; set; } // then it shows the words while they're being said
     public bool AccurateReady => false;
     public Task Busy = Task.CompletedTask;
-    public Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { Ready = true; return Task.FromResult(false); }
+    public Func<Task> Loading = () => Task.CompletedTask; // and maybe a download before that
+    public async Task<bool> InitializeAsync(Action downloading, CancellationToken ct) { await Loading(); Ready = true; return false; }
     public Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct) => Task.FromResult(false);
     public Task UnloadAccurateAsync() => Task.CompletedTask;
     public async Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct) { var words = Encoding.UTF8.GetString(wav); lock (Heard) Heard.Add(words); await Busy; return words; }

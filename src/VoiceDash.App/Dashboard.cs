@@ -57,6 +57,7 @@ internal sealed class Dashboard : Observable
 
     public string SystemStatus => _listening.State switch
     {
+        MicState.Starting => "Starting",
         MicState.Muted or MicState.NotAccepted => "Microphone off",
         MicState.Unavailable => "No microphone",
         _ => ClaudeReady ? "Ready" : "Ready, without Claude",
@@ -64,6 +65,7 @@ internal sealed class Dashboard : Observable
 
     public string StatusText => _listening.State switch
     {
+        MicState.Starting => "Getting ready to listen…",
         MicState.Listening => Rules.WakeWord ? $"Listening for “{Wording.Capitalize(_settings.WakeWord)}”" : "Waiting for the hotkey",
         MicState.PushToTalk => "Listening… say a command",
         MicState.AskingClaude => _listening.Prefix.StartsWith("Hey Claude") ? "Listening for your question" : "Go ahead, I'm listening",
@@ -77,6 +79,7 @@ internal sealed class Dashboard : Observable
 
     public string StatusHint => _listening.State switch
     {
+        MicState.Starting => "Typing works already",
         MicState.Listening => HotkeyAvailable ? "Or press Ctrl + Alt + Space and talk" : "Say the wake word, or type",
         MicState.PushToTalk => "No wake word needed for the next few seconds",
         MicState.AskingClaude => "Say it, then pause",

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Http;
 using System.Windows.Threading;
 using VoiceDash.App.Services;
 using VoiceDash.Core;
@@ -20,13 +21,14 @@ internal sealed class Transcribing
     private readonly AppList _apps;
     private readonly StopSwitch _stop;
     private readonly Speaking _speaking;
+    private readonly TimeProvider _clock;
     private readonly DispatcherTimer _guessTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private bool _started, _guessing;
     private int _phrases;
 
-    public Transcribing(Dispatcher ui, IMicrophone? microphone, SpeechModels models, Listening listening, QuietMic quiet, Questions questions, Understanding understanding, AppList apps, StopSwitch stop, Speaking speaking)
+    public Transcribing(Dispatcher ui, IMicrophone? microphone, SpeechModels models, Listening listening, QuietMic quiet, Questions questions, Understanding understanding, AppList apps, StopSwitch stop, Speaking speaking, TimeProvider clock)
     {
-        (_microphone, _models, _listening, _quiet, _questions, _understanding, _apps, _stop, _speaking) = (microphone, models, listening, quiet, questions, understanding, apps, stop, speaking);
+        (_microphone, _models, _listening, _quiet, _questions, _understanding, _apps, _stop, _speaking, _clock) = (microphone, models, listening, quiet, questions, understanding, apps, stop, speaking, clock);
         _guessTimer.Tick += (_, _) => Guess();
         listening.Accepted += Start;
         if (microphone is null) return;
@@ -47,19 +49,30 @@ internal sealed class Transcribing
 
     private async Task StartAsync(IMicrophone microphone)
     {
-        try
-        {
-            await _models.LoadAsync();
-            await microphone.StartAsync();
-            _models.WarmUp();
-        }
-        catch (Exception ex)
-        {
-            AppPaths.LogError("Starting voice", ex);
-            _listening.DidntStart();
-            _speaking.Show("I couldn't start listening. Check your internet connection (the speech models download once), then restart VoiceDash. Typing still works.");
-            return;
-        }
+        // Longer each time, and then every hour: a download begins at the beginning again, and the connection may cost something.
+        int[] minutes = [1, 2, 5, 15, 60];
+        for (int failed = 0; ; failed++)
+            try
+            {
+                await _models.LoadAsync();
+                await microphone.StartAsync();
+                break;
+            }
+            catch (Exception ex)
+            {
+                AppPaths.LogError("Starting voice", ex);
+                _listening.DidntStart();
+                // A file that isn't what it should be won't be the next time either, and neither will anything that isn't the connection.
+                if (ex is DownloadRejectedException or not (HttpRequestException or IOException))
+                {
+                    _speaking.Show($"I couldn't start listening. {(ex is DownloadRejectedException ? ex.Message + " " : "")}Restart VoiceDash to try again. Typing still works.");
+                    return;
+                }
+                if (failed == 0) _speaking.Show("I couldn't start listening. Check your internet connection: the speech models download once. I'll keep trying, and you can type meanwhile.");
+                await Task.Delay(TimeSpan.FromMinutes(minutes[Math.Min(failed, minutes.Length - 1)]), _clock);
+                _listening.StartsAgain();
+            }
+        _models.WarmUp();
         await _models.LoadAccurateAsync();
     }
 
@@ -108,7 +121,7 @@ internal sealed class Transcribing
         // Words that aren't an answer to the question asked are nobody's business.
         if (raw is not null && BesidesTheQuestion(routed, raw))
             routed = new Heard(null, null, Judged: FollowUp.Judge(raw, _understanding.Parser) == FollowUpKind.Close ? FollowUpKind.Close : FollowUpKind.Ignore);
-        Log(routed, raw, clock.ElapsedMilliseconds);
+        Log(routed, raw, clock.ElapsedMilliseconds, (wav.Length - 44) / (2.0 * SpeechSegmenter.SampleRate));
 
         if (_listening.Muted || stop.IsCancellationRequested) { _listening.DropDraft(); return; }
         if (raw is not null && !Transcript.IsPhantom(raw)) _quiet.Check(wav);
@@ -118,11 +131,13 @@ internal sealed class Transcribing
     }
 
     /// <summary>Speech that wasn't for VoiceDash isn't written down anywhere.</summary>
-    private void Log(Heard routed, string? raw, long time)
+    /// <param name="length">Of the phrase, in seconds, with a moment before and after it.</param>
+    private void Log(Heard routed, string? raw, long time, double length)
     {
         string Words(string said) => Policies.Current.LogHeardWords ? $"\"{_understanding.Parser.ForLog(said)}\"" : "for VoiceDash";
-        VoiceLog.Write(routed.Send is { } s ? $"heard  {time,5} ms  {Words(s)}"
-            : routed.Window is { } w ? $"heard  {time,5} ms  {Words(w.TrimEnd(',', ' '))} (listening)"
-            : $"ignored {time,4} ms  {(raw is null ? "no words" : "not addressed to me")}");
+        var took = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{time,5} ms for {length:0.0} s");
+        VoiceLog.Write(routed.Send is { } s ? $"heard   {took}  {Words(s)}{(routed.FollowUp ? " (without the name)" : "")}"
+            : routed.Window is { } w ? $"heard   {took}  {Words(w.TrimEnd(',', ' '))} (listening)"
+            : $"ignored {took}  {(raw is null ? "no words" : "not addressed to me")}");
     }
 }

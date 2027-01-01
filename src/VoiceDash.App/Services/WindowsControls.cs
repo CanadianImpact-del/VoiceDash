@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using VoiceDash.Core;
+using Windows.Devices.Enumeration;
 using Windows.Media.Control;
 using PlaybackStatus = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 
@@ -69,6 +70,13 @@ public sealed class WindowsControls : IWindowsControls
 
     /// <summary>The ID of the microphone Windows uses at the moment. Null when there's none.</summary>
     internal static string? DefaultMicrophone() => Device(capture: true, d => { Check(d.GetId(out var id)); return id; });
+
+    /// <summary>Do Windows' privacy settings keep the microphone from desktop programs?</summary>
+    internal static bool MicrophoneBlocked()
+    {
+        try { return DeviceAccessInformation.CreateFromDeviceClass(DeviceClass.AudioCapture).CurrentStatus is DeviceAccessStatus.DeniedByUser or DeviceAccessStatus.DeniedBySystem; }
+        catch (Exception) { return false; } // a Windows that can't tell: then opening it shows
+    }
 
     private static T? Endpoint<T>(bool capture, Func<IAudioEndpointVolume, T?> use)
     {

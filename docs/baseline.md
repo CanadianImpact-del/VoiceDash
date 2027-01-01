@@ -80,12 +80,12 @@ words are being recognized, while they're on screen, and before each step of som
 
 | | What | How to see it | How bad | Who |
 |---|---|---|---|---|
-| 1 | The screen says "Listening" from the first moment, and not only once it can hear. The first time, while the speech model is downloaded, that's minutes | Start it with an empty `VOICEDASH_DATA` folder | Medium | Code |
-| 2 | When listening can't start, such as without internet the first time, it's never tried again | The same without internet, then connect | Medium | Code |
-| 3 | When Windows' privacy settings block the microphone, it doesn't say so. All it knows is "Check that it's plugged in" | Windows settings › Privacy & security › Microphone, turn off desktop apps | Medium | Code |
+| 1 | The screen says "Listening" from the first moment, and not only once it can hear. The first time, while the speech model is downloaded, that's minutes | Start it with an empty `VOICEDASH_DATA` folder | Medium | Repaired |
+| 2 | When listening can't start, such as without internet the first time, it's never tried again | The same without internet, then connect | Medium | Repaired |
+| 3 | When Windows' privacy settings block the microphone, it doesn't say so. All it knows is "Check that it's plugged in" | Windows settings › Privacy & security › Microphone, turn off desktop apps | Medium | Repaired |
 | 4 | Started without loudspeakers or a headset, it stays silent after one is plugged in | Turn off all sound outputs in Windows, start it, turn one on | Low | Repaired |
 | 5 | With "Speak replies" off, the screen keeps saying "Heard: …" while a card waits for a click or a yes | Say "Dwayne, press enter" in Notepad | Low | Repaired |
-| 6 | `voice.log` has no dates and says nothing about the microphone coming and going, so problems can't be looked up later | Read it | Medium | Code |
+| 6 | `voice.log` has no dates and says nothing about the microphone coming and going, so problems can't be looked up later | Read it | Medium | Repaired |
 | 7 | Nothing shows how VoiceDash does with a real voice, room and microphone | | High | A person with a microphone |
 | 8 | Asking Claude, the weather, news, calendar, web pages, Git and GitHub: the rules are asked first, but what does it would also run without their permit | `DoorTests`, the list `WithoutPermit` | Medium | Code |
 | 9 | No release was ever made, so installing, updating and going back were only tried by hand, and nothing is signed | [Release checklist](release-checklist.md) | High | The repository's owner |

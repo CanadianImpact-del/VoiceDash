@@ -56,7 +56,7 @@ In `%AppData%\VoiceDash`:
 | `history.db` | Encrypted. What kind of thing VoiceDash did, when, how long it took and whether you approved it. Not your words, what it typed, or what a page said | 90 days, or what you set in Settings |
 | `history.db`, timers and reminders | Encrypted. Their names, texts and times | Until they go off or you cancel them |
 | `history.key` | The key of `history.db`, itself encrypted for your Windows account | As long as `history.db` |
-| `voice.log` | When it heard something and how it was handled. Your words only if you turn that on | Starts again at 1 MB |
+| `voice.log` | When VoiceDash started and ended, when the microphone worked and when not, and when it heard something, how long that was and how it was handled. Not which microphone. Your words only if you turn that on | Starts again at 1 MB |
 | `errors.log` | Errors, with secrets, page addresses and quoted words removed | Until you delete it |
 | `feature-requests.md`, `claude-code-request.md` | Features you asked it to build, in the words of the request | Until you delete them |
 | `settings.json`, `apps.json`, `token-usage.json` | Your settings, apps, and how much Claude was used | Until you delete them |

@@ -26,6 +26,9 @@ internal sealed class Opener(WhoAsks who, IDesktop desktop, Speaking speaking)
             Open(new(PolicyAction.OpenWebsite, who.AtTheScreen), permit => desktop.Open(permit, uri, null));
     }
 
-    public void SoundSettings() => Open(new(PolicyAction.Launch, who.Owner, App: "ms-settings:"),
-        permit => Processes.Start(permit, new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true }));
+    public void SoundSettings() => WindowsSettings("sound");
+    public void MicrophoneSettings() => WindowsSettings("privacy-microphone");
+
+    private void WindowsSettings(string page) => Open(new(PolicyAction.Launch, who.Owner, App: "ms-settings:"),
+        permit => Processes.Start(permit, new ProcessStartInfo("ms-settings:" + page) { UseShellExecute = true }));
 }

@@ -75,7 +75,10 @@ public static class Privacy
     }
 }
 
-/// <summary>voice.log in %AppData%\VoiceDash: when something was heard and how long it took. The words only when Settings asks for them.</summary>
+/// <summary>
+/// voice.log in %AppData%\VoiceDash: when something was heard and how long that took, and since when the microphone works or doesn't. The words
+/// only when Settings asks for them, and never the sound or the name of a microphone.
+/// </summary>
 public static class VoiceLog
 {
     public static string FilePath => Path.Combine(AppPaths.Folder, "voice.log");
@@ -84,8 +87,9 @@ public static class VoiceLog
     {
         try
         {
+            Directory.CreateDirectory(AppPaths.Folder);
             if (File.Exists(FilePath) && new FileInfo(FilePath).Length > 1_000_000) File.Delete(FilePath);
-            File.AppendAllText(FilePath, $"{DateTime.Now:HH:mm:ss.fff} {Privacy.Clean(line)}{Environment.NewLine}");
+            File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {Privacy.Clean(line)}{Environment.NewLine}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

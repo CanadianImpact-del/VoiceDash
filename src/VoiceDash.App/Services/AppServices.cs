@@ -35,6 +35,8 @@ public interface IMicrophone : IDisposable
     event Action<int>? Level;
     /// <summary>The microphone that sound comes from, from now on. Null when there's none, until there is one again.</summary>
     event Action<string?>? Changed;
+    /// <summary>There's none because Windows' privacy settings keep it from VoiceDash.</summary>
+    bool Blocked { get; }
     bool InSpeech { get; }
     bool Paused { get; set; }
     byte[]? CurrentPhrase();

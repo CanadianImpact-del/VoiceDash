@@ -65,6 +65,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - "Close this tab in Edge" closes the tab. It used to ask Claude about the page.
 - In the Restricted profile, "go to Wikipedia in this tab" opens a new tab if Wikipedia is approved. It used to be refused,
   because VoiceDash may not type the address there.
+- `voice.log` now has dates, when VoiceDash started and ended, and when the microphone worked and when not. It never says which
+  microphone, and has your words only if you turn that on.
 
 ### Fixed
 
@@ -108,3 +110,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - No voice is downloaded while spoken replies are off.
 - Started without loudspeakers or a headset, VoiceDash speaks once there is one. It used to stay silent until you restarted it.
 - With Speak replies off, the screen no longer keeps saying "Heard: …" while a card waits for your click or your yes.
+- The screen says "Getting ready to listen" until VoiceDash can hear you. It used to say "Listening" from the first moment, even
+  while the speech model was being downloaded the first time, which can take minutes.
+- When listening can't start, such as without internet the first time, VoiceDash keeps trying. It used to need a restart.
+- When the privacy settings of Windows keep the microphone from VoiceDash, it says so and offers to open them, and it listens as
+  soon as it may. It used to say that there was no microphone.

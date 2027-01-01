@@ -35,6 +35,7 @@ public sealed class MicListener(MicInput input) : IMicrophone
     internal Func<short[], float>? Judge;
 
     public bool InSpeech { get { lock (_lock) return _segmenter.InSpeech; } }
+    public bool Blocked => input.Blocked;
 
     /// <summary>While paused (muted, or VoiceDash is talking) audio is dropped and any phrase in progress is forgotten.</summary>
     public bool Paused

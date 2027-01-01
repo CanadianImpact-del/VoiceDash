@@ -51,6 +51,7 @@ public partial class App : Application
             args.Handled = true; // stay running in the tray; details go to errors.log
         };
 
+        VoiceLog.Write($"VoiceDash {AppVersion.Current} starts"); // one that doesn't end before the next one starts has crashed, or Windows ended it
         _settings = AppSettings.Load();
         _autoStart = new AutoStartManager(new RegistryRunKey(), Environment.ProcessPath ?? "VoiceDash.exe");
         if (AppPaths.Override is null) _autoStart.RepairIfNeeded();
@@ -179,6 +180,7 @@ public partial class App : Application
     {
         _hotkey?.Dispose();
         _center?.Dispose();
+        if (_center is not null) VoiceLog.Write("VoiceDash ends");
         if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); }
         _showSignal?.Dispose();
         if (_mutex is not null)
