@@ -39,7 +39,7 @@ Start with "Dwayne" (you can change the word in Settings), or press Ctrl + Alt +
 - **Typing:** "type hello", "press tab", "press enter"
 - **Music and video:** "play my latest playlist", "pause the video", "next"
 - **The PC:** "volume to 40 percent", "mute", "dim the screen", "how much battery is left", "lock my computer"
-- **Timers and reminders:** "set a pasta timer for 12 minutes", "how long is left", "remind me at 4 to call Sam"
+- **Timers and reminders:** "set a pasta timer for 12 minutes", "how long is left", "remind me at 4 to call Sam", "remind me a week from now about the dentist", then "the day before"
 - **Facts:** "what time is it", "what's the weather tomorrow", "summarize this page"
 - **Morning brief:** "what's today's brief", "skip", "tell me more about the news", "tell me more about the failed builds", "turn on the morning brief at 7:30 AM", "turn off the morning brief", "what's scheduled"
 - **History**, once you turn it on: "have I asked this before", "what did you say about Peru last week", "forget that answer", "ask again"

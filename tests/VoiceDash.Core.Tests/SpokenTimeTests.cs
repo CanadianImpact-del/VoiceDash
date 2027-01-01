@@ -51,6 +51,41 @@ public class SpokenTimeTests
     ], text => Assert.Null(At(text)));
 
     [Fact]
+    public void Dates() => Each(
+    [
+        ("a week from now", "2026-12-30 14:30"), ("2 hours from now", "2026-12-23 16:30"),
+        ("3 days from today at 4 pm", "2026-12-26 16:00"), ("at 3 pm a week from now", "2026-12-30 15:00"),
+        ("two weeks from today", "2027-01-06 09:00"),
+        ("January 8", "2027-01-08 09:00"),           // the next one, so next year
+        ("on January 8th at 3 PM", "2027-01-08 15:00"), ("jan 8, 2028", "2028-01-08 09:00"),
+        ("December 24th", "2026-12-24 09:00"), ("on december twenty fourth at noon", "2026-12-24 12:00"),
+        ("march the twenty first", "2027-03-21 09:00"), ("february 29", "2028-02-29 09:00")
+    ], (text, at) => Assert.Equal(at, SpokenTime.Moment(text, Now, TimeZoneInfo.Utc)?.At.ToString("yyyy-MM-dd HH:mm")));
+
+    [Fact]
+    public void Not_dates() => Each(["February 30", "January 8, 2026", "march", "may 40", "a week from"], text => Assert.Null(At(text)));
+
+    [Fact]
+    public void Beforehand() => Each(
+    [
+        ("the day before", "12-29 14:30"), ("remind me two days before.", "12-28 14:30"), ("a week before", "12-23 14:30"), ("an hour before", "12-30 13:30"),
+        ("one day in advance", "12-29 14:30"), ("2 days", "12-28 14:30"), ("the night before", "12-29 20:00"), ("the day before at 9 am", "12-29 09:00"),
+        ("the day before in the evening", "12-29 18:00")
+    ], (text, at) => Assert.Equal(at, SpokenTime.Before(text, Now.AddDays(7), TimeZoneInfo.Utc)?.ToString("MM-dd HH:mm")));
+
+    [Fact]
+    public void Not_beforehand() => Each(["before", "the dentist", "the day before tomorrow", "what's the weather", ""], text => Assert.Null(SpokenTime.Before(text, Now.AddDays(7), TimeZoneInfo.Utc)));
+
+    [Fact]
+    public void Days_keep_the_time_when_the_clocks_change()
+    {
+        var toronto = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+        var friday = new DateTimeOffset(2026, 3, 6, 12, 0, 0, TimeSpan.FromHours(-5));
+        Assert.Equal("03-13 12:00", At("a week from now", friday, toronto));
+        Assert.Equal(friday, SpokenTime.Before("a week before", new DateTimeOffset(2026, 3, 13, 12, 0, 0, TimeSpan.FromHours(-4)), toronto));
+    }
+
+    [Fact]
     public void Clock_changes()
     {
         var toronto = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
@@ -66,7 +101,7 @@ public class SpokenTimeTests
     [Fact]
     public void Said_back() => Each(
     [
-        (0, 90, "4 PM"), (1, 0, "2:30 PM tomorrow"), (2, 0, "2:30 PM on Friday"), (20, 0, "2:30 PM on January 12")
+        (0, 90, "4 PM"), (1, 0, "2:30 PM tomorrow"), (2, 0, "2:30 PM on Friday"), (20, 0, "2:30 PM on January 12"), (362, 0, "2:30 PM on December 20, 2027")
     ], (days, minutes, text) => Assert.Equal(text, SpokenTime.Say(Now.AddDays(days).AddMinutes(minutes), Now, TimeZoneInfo.Utc)));
 
     [Fact]

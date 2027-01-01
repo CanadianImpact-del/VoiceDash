@@ -38,12 +38,15 @@ public static partial class EverydayCommands
     [GeneratedRegex(@"^(?:how\s+(?:long|much\s+(?:longer|more\s+time|time))(?:\s+(?:is|do\s+i\s+have|have\s+i\s+got))?(?:\s+(?:left|remaining))?(?:\s+(?:on|for)\s+(?:(?:the|my)\s+)?(?<n>.*?)\s*timers?)?|(?:what|which)\s+timers\s+(?:are\s+(?:running|set|on)|do\s+i\s+have)|(?:list|show|check|read)\s+(?:me\s+)?(?:(?:the|my|all)\s+)*(?<n>.*?)\s*timers?|my\s+timers|when\s+(?:is|does)\s+(?:the|my)\s+(?<n>.*?)\s*timer\s+(?:done|over|end|go\s+off|up))$")] private static partial Regex TimerLeft();
     [GeneratedRegex(@"^(?:cancel|stop|delete|remove|clear|end|turn\s+off|kill)\s+(?:(?<all>all)\s+)?(?:(?:of\s+)?(?:the|my|that|this)\s+)?(?<n>.*?)\s*(?:timer|(?<all>timers))$")] private static partial Regex TimerCancel();
 
-    [GeneratedRegex(@"^(?:please\s+|can\s+you\s+|could\s+you\s+)*(?:remind\s+me|set\s+(?:me\s+)?a\s+reminder|add\s+a\s+reminder|make\s+a\s+reminder|create\s+a\s+reminder)\b[\s,]*(?<rest>.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)] private static partial Regex RemindMe();
+    [GeneratedRegex(@"^(?:please\s+|can\s+you\s+|could\s+you\s+)*(?:remind\s+me|set\s+(?:me\s+)?a\s+reminder|add\s+a\s+reminder|make\s+a\s+reminder|create\s+a\s+reminder|(?:set|add|make|create)\s+(?:(?:me|some|any)\s+)*reminders(?=\W*$))\b[\s,]*(?<rest>.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)] private static partial Regex RemindMe();
     [GeneratedRegex(@"^(?:what\s+(?:reminders|are\s+my\s+reminders)(?:\s+(?:do\s+i\s+have|are\s+(?:set|there)))?|what\s+are\s+my\s+reminders|(?:list|show|read|check)\s+(?:me\s+)?(?:(?:the|my|all)\s+)*reminders|my\s+reminders|do\s+i\s+have\s+any\s+reminders|when\s+is\s+my\s+next\s+reminder)$")] private static partial Regex ReminderList();
     [GeneratedRegex(@"^(?:cancel|delete|remove|clear|forget)\s+(?:(?<all>all)\s+)?(?:(?:of\s+)?(?:the|my|that|this)\s+)?(?:(?<n>.+?)\s+reminder|(?:reminder|(?<all>reminders))(?:\s+(?:about|to|for)\s+(?<n>.+))?)$")] private static partial Regex ReminderCancel();
 
     [GeneratedRegex(@"\s+(?:to|about|that)\s+", RegexOptions.IgnoreCase)] private static partial Regex Joins();
-    [GeneratedRegex(@"\b(?:in|at|on|by|tomorrow|today|tonight|next|this|noon|midnight|the\s+day\s+after|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", RegexOptions.IgnoreCase)] private static partial Regex TimeBegins();
+    [GeneratedRegex(@"\b(?:in|at|on|by|tomorrow|today|tonight|next|this|noon|midnight|the\s+day\s+after|monday|tuesday|wednesday|thursday|friday|saturday|sunday" +
+        @"|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?=\.?\s)" +
+        @"|\w+(?=(?:\s+\w+){1,6}?\s+from\s+(?:now|today)\b))\b", RegexOptions.IgnoreCase)]
+    private static partial Regex TimeBegins();
 
     /// <param name="text">Normalized, without the wake word and "please".</param>
     /// <param name="original">As said, for the words of a reminder.</param>

@@ -202,10 +202,36 @@ types in an hour
     answers: Okay, 3:30 PM: stretch.
     history: Typed answer
 
-# A time that has passed
+# A reminder with an early one
+types remind me on January 8 about the dentist
+    on screen: You: remind me on January 8 about the dentist
+    answers: Okay, 9 AM on January 8: the dentist. When should I remind you beforehand?
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types the day before
+    on screen: You: the day before
+    answers: Okay, also at 9 AM on January 7.
+    history: Typed answer
+types what are my reminders
+    on screen: You: what are my reminders
+    answers: You have one reminder: 9 AM on January 8, the dentist, and early at 9 AM on January 7.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types cancel my reminder
+    on screen: You: cancel my reminder
+    answers: Cancelled the one at 9 AM on January 8, the dentist.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+types what are my reminders
+    on screen: You: what are my reminders
+    answers: You have no reminders.
+    Last request: a command, without a model. Nothing left this PC.
+    history: Typed command; parser: Reminder
+
+# A date
 types remind me on December 20 at 5 pm to call Sam
     on screen: You: remind me on December 20 at 5 pm to call Sam
-    answers: When should I remind you?
+    answers: Okay, 5 PM on December 20, 2027: call Sam. When should I remind you beforehand?
     Last request: a command, without a model. Nothing left this PC.
     history: Typed command; parser: Reminder
 

@@ -176,6 +176,46 @@ public class EverydayTests
         }, rig => rig.Clock.Time += TimeSpan.FromHours(2), keepFiles: true);
     }
 
+    [Fact]
+    public void An_early_reminder_comes_first_and_then_the_real_one() => Rig.Run(async rig =>
+    {
+        var shown = new List<string>();
+        rig.Center.NotificationRequested += (title, text) => shown.Add($"{title}: {text}");
+        await rig.Say("Dwayne, remind me a week from now about the dentist");
+        Assert.EndsWith(": the dentist. When should I remind you beforehand?", rig.Last);
+        Assert.Single(rig.Center.Timers.Pending); // kept before anything is answered
+        await rig.Spoken();
+        await rig.Say("The day before."); // an answer needs no wake word
+        Assert.StartsWith("Okay, also at ", rig.Last);
+        await rig.Type("what are my reminders");
+        Assert.StartsWith("You have one reminder: ", rig.Last);
+
+        rig.Clock.Time += TimeSpan.FromDays(6);
+        rig.Center.ClockTick();
+        rig.Center.ClockTick();
+        Assert.StartsWith("Reminder: Early reminder: the dentist, ", Assert.Single(shown));
+        rig.Clock.Time += TimeSpan.FromDays(1);
+        rig.Center.ClockTick();
+        rig.Center.ClockTick();
+        Assert.Equal("Reminder: Here's your reminder: the dentist.", shown[1]);
+        Assert.Equal(2, shown.Count);
+        Assert.Empty(rig.Center.Timers.Pending);
+    });
+
+    [Fact]
+    public void Without_an_early_one_the_reminder_still_comes() => Rig.Run(async rig =>
+    {
+        await rig.Type("remind me a week from now about the dentist");
+        await rig.Type("no");
+        Assert.Equal("Okay.", rig.Last);
+        await rig.Type("remind me 3 days from now to pay rent");
+        await rig.Type("a week before");
+        Assert.StartsWith("That's already passed, so I'll only remind you at ", rig.Last);
+        await rig.Type("remind me 4 days from now to water the plants");
+        await rig.Type("mute"); // no answer
+        Assert.Equal(3, rig.Center.Timers.Pending.Count);
+    });
+
     // ---------- the PC ----------
 
     [Fact]

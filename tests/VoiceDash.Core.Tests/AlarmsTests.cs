@@ -57,6 +57,41 @@ public sealed class AlarmsTests : IDisposable
     }
 
     [Fact]
+    public async Task An_early_one_belongs_to_its_reminder()
+    {
+        using (var db = Open())
+        {
+            var alarms = new Alarms(db);
+            foreach (var text in new[] { "dentist", "call Sam" }) alarms.AddEarly(alarms.Add(AlarmKind.Reminder, text, Now.AddDays(7), Now.AddTicks(7))!, Now.AddDays(6));
+            await db.FlushAsync();
+        }
+        using (var db = Open())
+        {
+            var alarms = new Alarms(db);
+            await alarms.LoadAsync();
+            Assert.Equal(4, alarms.All.Count);
+            var main = Assert.Single(alarms.Find(AlarmKind.Reminder, "dentist"));
+            Assert.Equal((Now.AddDays(7), Now.AddDays(6)), (main.Due, alarms.EarlyOf(main)?.Due));
+            alarms.Remove([main]);
+            Assert.Equal(["call Sam", "call Sam"], alarms.All.Select(a => a.Text));
+
+            var early = Assert.Single(alarms.TakeDue(Now.AddDays(6)));
+            Assert.Equal(Now.AddDays(7), alarms.MainOf(early)?.Due); // that one still comes
+            Assert.Null(alarms.MainOf(Assert.Single(alarms.TakeDue(Now.AddDays(7)))));
+        }
+    }
+
+    [Fact]
+    public void Both_overdue_is_one()
+    {
+        using var db = Open();
+        var alarms = new Alarms(db);
+        alarms.AddEarly(alarms.Add(AlarmKind.Reminder, "dentist", Now.AddDays(7), Now)!, Now.AddDays(6));
+        Assert.Equal(Now.AddDays(7), Assert.Single(alarms.TakeDue(Now.AddDays(8))).Due);
+        Assert.Empty(alarms.All);
+    }
+
+    [Fact]
     public void There_is_a_limit()
     {
         using var db = Open();

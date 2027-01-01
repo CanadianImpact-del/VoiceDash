@@ -114,7 +114,7 @@ internal sealed class CommandCenter : IDisposable
         _builds = new Builds(_models, _claude, lastRequest, _stop, Speaking, _questions, _history, features, _services.Updates);
         _builds.Leave += () => ExitRequested?.Invoke();
         Task<(bool, string)> SearchAsync(Asker by, string words) => windows.RunAsync(() => web.Search(Ruling.On(new(PolicyAction.OpenWebsite, by)).Permit, words));
-        Timers = new Timers(_database, _services.Windows, _services.Clock, _questions, Speaking);
+        Timers = new Timers(_database, _services.Windows, _services.Clock, _understanding, _questions, Speaking);
         _tidy = new TidyNotes(Notebook, _models, lastRequest, _thinking, _stop, _questions, Speaking);
         _earlier = new EarlierAnswers(Kept, answering, _who, _understanding, unheard, lastRequest, _stop, _questions, Speaking, _services.Clock);
         var show = new ShowAndHide(Speaking);
