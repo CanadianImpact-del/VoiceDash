@@ -106,7 +106,7 @@ The model names the article to read, `kiwix-serve` finds it along with the best 
 - `tools/ModelCheck`: puts 50 spoken requests to the real local model and counts what it gets wrong. Nothing is carried out.
 - `tools/VoiceCheck`: measures how soon and how fast each voice speaks on your PC, and which words are hard to understand.
 - `policy`: templates for Group Policy and Intune.
-- `scripts`: new branches, coverage, package checks, building the installer, and trying a local model on coding.
+- `scripts`: new branches, coverage, the numbers of a test run, package checks, building the installer, and trying a local model on coding.
 - `.github/workflows`: CI, CodeQL, the monthly speech check, releases, making a test branch, and a check that the tests guard the safety rules, which is
   only started by hand.
 
@@ -145,5 +145,6 @@ After changing a package, `dotnet restore` updates the `packages.lock.json` file
 from the same folder first, because its files are locked. To try a build without touching your own data, set `VOICEDASH_DATA` to
 the full path of an empty folder before starting it. VoiceDash doesn't start when it isn't a full path.
 
-Releases: [docs/release-checklist.md](docs/release-checklist.md). What changed: [CHANGELOG.md](CHANGELOG.md). What VoiceDash uses
+The numbers and known mistakes that changes are compared with: [docs/baseline.md](docs/baseline.md). Releases:
+[docs/release-checklist.md](docs/release-checklist.md). What changed: [CHANGELOG.md](CHANGELOG.md). What VoiceDash uses
 from others, and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). VoiceDash itself has no license yet.
