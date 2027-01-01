@@ -7,8 +7,9 @@ Speech is turned into words on your own PC. See [PRIVACY.md](PRIVACY.md) for wha
 
 ## Getting it
 
-There's no published release yet, so build it from source. You need Windows 10 (1809) or 11, and the
-[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+There's no published release yet, so build it from source. You need Windows 10 (1809) or 11, the
+[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Microsoft's
+[Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most PCs have already.
 
 ```powershell
 git clone https://github.com/CanadianImpact-del/VoiceDash

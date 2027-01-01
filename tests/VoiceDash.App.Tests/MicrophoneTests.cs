@@ -348,24 +348,34 @@ public class LostMicrophoneTests
         }, rig => (rig.Speaker.Lifelike, rig.Transcriber.Loading) = (true, () => loaded.Task));
     }
 
-    /// <summary>A file that isn't the right one would be 150 MB again and again.</summary>
+    /// <summary>A file that isn't the right one would be 150 MB again and again, and Windows doesn't get its missing part by waiting.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Without_internet_it_tries_again_by_itself_and_not_for_a_wrong_file(bool wrongFile)
+    [InlineData(null)]
+    [InlineData("That isn't the file.")]
+    [InlineData("Windows is missing something.")]
+    public void Without_internet_it_tries_again_by_itself_and_not_for_anything_else(string? why)
     {
         int tries = 0;
         Rig.Run(async rig =>
         {
             Assert.Equal(MicState.Unavailable, rig.Center.Listening.State);
-            Assert.Contains(wrongFile ? "Restart VoiceDash to try again." : "I'll keep trying", Assert.Single(rig.Texts));
+            Assert.Contains(why is null ? "I'll keep trying" : why + " Restart VoiceDash to try again.", Assert.Single(rig.Texts));
             await rig.Later(TimeSpan.FromMinutes(1));
             await rig.Later(TimeSpan.FromMinutes(2));
-            Assert.Equal(wrongFile ? 1 : 3, tries);
+            Assert.Equal(why is null ? 3 : 1, tries);
             Assert.Single(rig.Texts);
-            Assert.Equal(wrongFile ? MicState.Unavailable : MicState.Listening, rig.Center.Listening.State);
+            Assert.Equal(why is null ? MicState.Listening : MicState.Unavailable, rig.Center.Listening.State);
         }, rig => rig.Transcriber.Loading = () => ++tries == 3 ? Task.CompletedTask
-            : throw (wrongFile ? new DownloadRejectedException("That isn't the file.") : new System.Net.Http.HttpRequestException("No such host is known.")));
+            : throw (why is null ? new System.Net.Http.HttpRequestException("No such host is known.")
+                : why.Contains("Windows") ? new MissingInWindowsException(why) : new DownloadRejectedException(why)));
+    }
+
+    [Fact]
+    public void It_knows_whether_windows_has_the_cpp_runtime()
+    {
+        Assert.False(WhisperTranscriber.HasRuntime(Path.Combine(Path.GetTempPath(), "there isn't one.dll")));
+        Assert.False(WhisperTranscriber.HasRuntime(Path.Combine(Environment.SystemDirectory, "kernel32.dll"))); // 10.0
+        Assert.True(WhisperTranscriber.HasRuntime(Path.Combine(Environment.SystemDirectory, "msvcp140.dll"))); // as on every PC that hears
     }
 
     /// <summary>With the voice off, nothing says that the words are dealt with.</summary>

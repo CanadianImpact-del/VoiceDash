@@ -65,7 +65,8 @@ internal sealed class Transcribing
                 // A file that isn't what it should be won't be the next time either, and neither will anything that isn't the connection.
                 if (ex is DownloadRejectedException or not (HttpRequestException or IOException))
                 {
-                    _speaking.Show($"I couldn't start listening. {(ex is DownloadRejectedException ? ex.Message + " " : "")}Restart VoiceDash to try again. Typing still works.");
+                    var why = ex is DownloadRejectedException or MissingInWindowsException ? ex.Message + " " : "";
+                    _speaking.Show($"I couldn't start listening. {why}Restart VoiceDash to try again. Typing still works.");
                     return;
                 }
                 if (failed == 0) _speaking.Show("I couldn't start listening. Check your internet connection: the speech models download once. I'll keep trying, and you can type meanwhile.");

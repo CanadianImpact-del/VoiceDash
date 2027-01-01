@@ -115,3 +115,5 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 - When listening can't start, such as without internet the first time, VoiceDash keeps trying. It used to need a restart.
 - When the privacy settings of Windows keep the microphone from VoiceDash, it says so and offers to open them, and it listens as
   soon as it may. It used to say that there was no microphone.
+- The installer also installs Microsoft's Visual C++ runtime when Windows has none, or an old one. Without it VoiceDash started, but
+  couldn't hear or speak with a natural voice. A VoiceDash that was built from source says what's missing and where to get it.

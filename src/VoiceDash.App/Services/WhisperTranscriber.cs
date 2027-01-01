@@ -1,9 +1,13 @@
+using System.Diagnostics;
 using System.Text;
 using VoiceDash.Core;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
 
 namespace VoiceDash.App.Services;
+
+/// <summary>Windows lacks something that VoiceDash needs. The message is for the user.</summary>
+public sealed class MissingInWindowsException(string message) : Exception(message);
 
 /// <summary>
 /// Offline speech-to-text with Whisper. base.en (~150 MB) is always loaded, and is the only model on a PC
@@ -29,12 +33,21 @@ public sealed class WhisperTranscriber : ITranscriber
     /// <summary>Loads base.en (downloading it if needed). Returns true when it had to download.</summary>
     public async Task<bool> InitializeAsync(Action downloading, CancellationToken ct)
     {
+        if (!HasRuntime(Path.Combine(Environment.SystemDirectory, "msvcp140.dll")))
+            throw new MissingInWindowsException("Windows is missing Microsoft's Visual C++ runtime, or has an old one. You can get it at aka.ms/vs/17/release/vc_redist.x64.exe.");
         bool downloaded = await LocalFiles.EnsureAsync(FastPath, Downloads.WhisperBase, downloading, ct);
         _fast = WhisperFactory.FromPath(FastPath);
         OnGpu = RuntimeOptions.LoadedLibrary is RuntimeLibrary.Vulkan or RuntimeLibrary.Cuda;
         VoiceLog.Write($"whisper runtime: {RuntimeOptions.LoadedLibrary}");
         return downloaded;
     }
+
+    /// <summary>
+    /// Is there a C++ runtime for the parts that recognize speech? The installer brings it, but a PC that VoiceDash was built on may not
+    /// have it. They were built for 14.43 and 14.44, and with one from before 14.40 such parts can crash.
+    /// </summary>
+    internal static bool HasRuntime(string file) =>
+        File.Exists(file) && FileVersionInfo.GetVersionInfo(file) is { FileMajorPart: 14, FileMinorPart: >= 40 };
 
     /// <summary>On a graphics card, loads medium.en (downloading it if needed). Returns true when it had to download.</summary>
     public async Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct)
