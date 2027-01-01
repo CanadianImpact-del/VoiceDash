@@ -176,7 +176,9 @@ try {
     }
     Invoke-Step 'It downloads its speech model and understands what it hears' {
         $null = Wait-Log 'microphone Listening' 300
-        (Wait-Log ' heard ' 120) -replace '^.* heard +'
+        $heard = (Wait-Log ' heard ' 120) -replace '^.* heard +'
+        if ([int]($heard -replace ' ms.*') -gt 15000) { throw "It understood after $heard. Nobody waits that long." } # this PC may have no graphics card
+        $heard
     }
     Invoke-Step 'It remembers something' {
         Send-Words 'remember that the test bike is blue'

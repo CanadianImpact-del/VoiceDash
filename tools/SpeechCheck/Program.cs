@@ -61,8 +61,9 @@ foreach (var voice in voices) await piper.UseAsync(voice, 0, () => Console.Write
 
 using var whisper = new WhisperTranscriber();
 await whisper.InitializeAsync(() => Console.WriteLine("Downloading the speech model…"), default);
+await whisper.WarmUpAsync(default);
 if (accurate) await whisper.LoadAccurateAsync(() => Console.WriteLine("Downloading the accurate speech model…"), default);
-Console.WriteLine($"{(whisper.AccurateReady ? "Accurate" : "Quick")} model, {(whisper.OnGpu ? "graphics card" : "processor")}.");
+Console.WriteLine($"{(whisper.AccurateReady ? "Accurate" : "Quick")} model{(whisper.Fast ? "" : ", on a PC that's too slow for the accurate one")}.");
 
 // Listens like the app, to sound from here instead of a microphone.
 var device = new MadeUpMicrophone();

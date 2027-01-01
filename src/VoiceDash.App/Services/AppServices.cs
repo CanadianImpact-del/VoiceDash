@@ -46,9 +46,11 @@ public interface IMicrophone : IDisposable
 public interface ITranscriber : IDisposable
 {
     bool Ready { get; }
-    bool OnGpu { get; }
+    /// <summary>There's time for more than the final words with the quick model. Known after <see cref="WarmUpAsync"/>.</summary>
+    bool Fast { get; }
     bool AccurateReady { get; }
     Task<bool> InitializeAsync(Action downloading, CancellationToken ct);
+    Task WarmUpAsync(CancellationToken ct);
     Task<bool> LoadAccurateAsync(Action downloading, CancellationToken ct);
     Task UnloadAccurateAsync();
     Task<string?> TranscribeAsync(byte[] wav, string prompt, CancellationToken ct);

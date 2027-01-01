@@ -63,7 +63,7 @@ It's in the data folder, `%AppData%\VoiceDash`. Every line begins with the date 
 | `microphone Unavailable` | There's none, or listening couldn't start: then `errors.log` has the reason. `blocked by Windows`: the privacy settings |
 | `heard 312 ms for 2.3 s` | A phrase for VoiceDash. Recognizing it took 0.312 seconds. The phrase was 2.3 seconds long, with a moment before and after it |
 | `ignored 290 ms for 3.1 s` | Talk without the name (`not addressed to me`), a noise (`no words`), or something that is a command in itself (`a command, without my name`): then the name may have been missed |
-| `whisper runtime: Vulkan` | The graphics card recognizes speech. `Cpu`: the processor does, which takes longer |
+| `whisper runtime: Vulkan, quick model 292 ms` | How long the model takes for a second of silence, tried after loading it. Under 800 ms there's time for the accurate model too, which stays if it needs less than 3 seconds. `Vulkan` only means that there's a library for graphics cards, not that there's a card |
 
 Never the name of a microphone, never sound, and words only if that's turned on in Settings.
 

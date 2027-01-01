@@ -73,7 +73,7 @@ internal sealed class Transcribing
                 await Task.Delay(TimeSpan.FromMinutes(minutes[Math.Min(failed, minutes.Length - 1)]), _clock);
                 _listening.StartsAgain();
             }
-        _models.WarmUp();
+        await _models.WarmUpAsync();
         await _models.LoadAccurateAsync();
     }
 
@@ -91,7 +91,7 @@ internal sealed class Transcribing
     {
         if (!_listening.Wanted) return;
         _listening.TalkBegan();
-        if (_models.Fast) _guessTimer.Start(); // on the processor alone, this would slow down the final words
+        if (_models.Fast) _guessTimer.Start(); // on a slower PC, this would hold up the final words
     }
 
     /// <summary>While someone talks, shows a quick guess at the words, if they're for VoiceDash.</summary>

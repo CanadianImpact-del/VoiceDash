@@ -70,6 +70,8 @@ here, `## 1.0.0 - 2027-01-15`: the release workflow uses the text under it as th
 
 ### Fixed
 
+- On a PC without a fast graphics card, a phrase could take half a minute and longer, because VoiceDash used its large speech model
+  all the same. It now tries how fast the PC is. Where it's too slow for that model, the quicker one takes one to two seconds.
 - Web pages and websites can't freeze the window any more, however large, slow or odd they are.
 - A note is found with or without its accents: "muller" finds "Müller".
 - The history no longer loses what a skill did by itself while nobody had said anything yet, and it knows which request started

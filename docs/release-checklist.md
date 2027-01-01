@@ -67,8 +67,8 @@ The tests use a stand-in for Claude. A few minutes with the real one show what t
 
 ### Graphics card
 
-- [ ] With an NVIDIA, AMD or Intel card: `voice.log` says `whisper runtime: Vulkan`, and recognition takes about a second at most.
-- [ ] Without a usable graphics card: it still understands, more slowly.
+- [ ] With an NVIDIA or AMD card: `voice.log` says `accurate model` with less than 3,000 ms, and recognition takes about a second at most.
+- [ ] With a laptop's integrated graphics only, or none: the quick model does all of it, in one to two seconds (1.1 to 1.8).
 - [ ] With the local model on: both fit into memory, and it stops after the idle time.
 
 ### Speed

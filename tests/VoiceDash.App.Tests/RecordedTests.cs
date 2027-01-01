@@ -156,7 +156,7 @@ public class RecordedTests
 
             case "microphone": rig.Mic.Plug(value == "none" ? null : value); break;
             case "microphone level": rig.Windows.Mic = value == "muted" ? (80, true) : (Number(value), false); break;
-            case "words show while they're said": rig.Transcriber.OnGpu = bool.Parse(value); break;
+            case "words show while they're said": rig.Transcriber.Fast = bool.Parse(value); break;
             case "the voice" when value == "is being downloaded": rig.Speaker.Loading = new(); break;
             case "the voice" when value == "is there": rig.Speaker.Loading?.TrySetResult(); break;
             case "the voice": rig.Speaker.Lifelike = value == "speaks at once"; break;

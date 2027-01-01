@@ -89,11 +89,14 @@ words are being recognized, while they're on screen, and before each step of som
 | 6 | `voice.log` has no dates and says nothing about the microphone coming and going, so problems can't be looked up later | Read it | Medium | Repaired |
 | 7 | Nothing shows how VoiceDash does with a real voice, room and microphone | [The microphone test](microphone-test.md), which nobody has done yet | High | A person with a microphone |
 | 8 | Asking Claude, the weather, news, calendar, web pages, Git and GitHub: the rules are asked first, but what does it would also run without their permit | `DoorTests`, the list `WithoutPermit` | Medium | Code |
-| 9 | No release was ever made, so installing, updating and going back were only tried by hand, and nothing is signed | [Release checklist](release-checklist.md) | High | The repository's owner |
+| 9 | No release was ever made, and nothing is signed. Installing, updating and going back were only tried by hand; since then GitHub tries them for every change to the installer | [Release checklist](release-checklist.md) | High | The repository's owner |
 | 10 | When VoiceDash crashes, nothing makes sure that the program of a Piper voice ends too. Windows does that for its other helpers | `PiperVoice.cs` doesn't use `JobObject` | Low | Code |
 | 11 | Talk or television right before the wake word becomes part of the phrase, and then it isn't for VoiceDash | Say something, and the command without a pause | To be measured | A person with a microphone |
 | 12 | The name can fall off the beginning, when it's said softly and a pause follows. What's left is ignored | `voice.log` says `a command, without my name`. Found on 1 January with made-up voices in one long recording: 3 of 240 phrases, all from the same voice. With 0.96 s from before the beginning instead of 0.32 s it would have been none | Medium | Code, after a real [microphone test](microphone-test.md) |
 | 13 | While others talk or a television is on, a phrase ends only when they pause too, or after 15 seconds | Say a command while a podcast is on. With made-up talk 10 dB softer, 20 of 60 phrases hadn't ended 1.5 s after the last word | Medium | Code, after a real microphone test |
+| 14 | The installer left out Microsoft's C++ runtime. On a PC without it VoiceDash started, and never heard anything | Take the runtime off a PC that isn't needed, and install | High | Repaired |
+| 15 | On a PC without a graphics card of its own, it used the accurate speech model all the same. A phrase took 30 to 80 seconds on the processor, and 12 to 40 on a laptop's Intel graphics. With the quick model it's 1.8, and 1.1 to 1.4 | Set `VK_DRIVER_FILES` to a file that doesn't exist, and start it | High | Repaired |
+| 16 | After going back to a version that can't read the newer history, it said nothing about that, and reminders didn't come | Go back over a change of the database's layout | Medium | Repaired |
 
 ## Getting the same again
 

@@ -21,6 +21,7 @@ dotnet build src/VoiceDash.App -c Release
 (The folder is still called `net8.0-windows`, because updating and starting with Windows point there.)
 
 The first start shows what VoiceDash hears and sends before it listens, then downloads a speech model (150 MB) and a voice.
+On a PC with a fast graphics card it gets a more accurate one as well (515 MB).
 
 Once there are releases, the installer is on the [Releases](https://github.com/CanadianImpact-del/VoiceDash/releases) page.
 Builds are unsigned for now, so Windows warns about them; the release notes say how to check the download. "Dwayne, update
