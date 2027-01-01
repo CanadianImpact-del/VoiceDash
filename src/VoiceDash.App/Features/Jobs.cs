@@ -118,7 +118,7 @@ internal sealed class Jobs(Models models, LastRequest lastRequest, StopSwitch st
                 File.WriteAllText(safe, page.Html);
                 (opened, problem) = desktop.OpenPage(permit.Also(PolicyAction.MakeWebsite), safe);
             }
-            else (opened, problem) = desktop.OpenFile(permit, file.FullName);
+            else (opened, problem) = desktop.OpenFile(permit.Again(), file.FullName);
         }
         catch (InputRefusedException) { problem = "I didn't open it."; } // by now the rules are others, or Stop was pressed
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException) { AppPaths.LogError("Opening a result", ex); problem = "I couldn't open it."; }

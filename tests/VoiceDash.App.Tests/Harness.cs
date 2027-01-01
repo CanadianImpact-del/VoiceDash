@@ -359,7 +359,9 @@ internal sealed class FakeFeatures : IFeatures
         Policies.Check(permit, PolicyAction.PlanWebsite);
         await Downloading();
         stop.ThrowIfCancellationRequested();
-        return Do(permit, PolicyAction.PlanWebsite, $"plan {about}: {wish}", "Claude Code is opening.");
+        permit.StillWanted();
+        Did.Add($"plan {about}: {wish}");
+        return (true, "Claude Code is opening.");
     }
     public (bool Ok, string Message) StartWork(Permit permit, string folder) => Do(permit, PolicyAction.StartWork, "work " + folder, "Claude Code is opening.");
 }

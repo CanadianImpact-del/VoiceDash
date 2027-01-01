@@ -157,7 +157,7 @@ public static class Browser
                     return (true, $"Going to {name}.");
                 }
             }
-            return Open(permit, uri, spokenBrowser) is { Ok: false } failed ? failed : (true, $"Opening {name} in a new tab.");
+            return Open(permit.Again(), uri, spokenBrowser) is { Ok: false } failed ? failed : (true, $"Opening {name} in a new tab.");
         });
     }
 

@@ -102,7 +102,7 @@ internal sealed class Web(IDesktop desktop, PageFetcher pages, Func<string> copi
     {
         for (int i = 1; i < count; i++)
         {
-            if (desktop.NewTab(permit, browser) is { Ok: false } failed) return failed;
+            if (desktop.NewTab(permit.Again(), browser) is { Ok: false } failed) return failed;
             Thread.Sleep(i == 1 ? 1500 : 300); // the first may have to start the browser
         }
         var last = desktop.NewTab(permit, browser);

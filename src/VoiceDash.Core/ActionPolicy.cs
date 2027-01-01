@@ -226,6 +226,19 @@ public static partial class ActionPolicy
     /// <summary>Finds something out, and changes nothing.</summary>
     public static bool OnlyInforms(PolicyAction action) => action is PolicyAction.Inform || PolicyRules.Sources.Contains(action);
 
+    /// <summary>
+    /// How long a permit is good for. What the owner asked for happens now or not at all: when something was stuck for a while, they may have
+    /// another window in front of them by then. Only what takes minutes by itself gets longer, up to its last step.
+    /// </summary>
+    public static TimeSpan LastsFor(PolicyAction action) => action switch
+    {
+        PolicyAction.StartWork => TimeSpan.FromHours(10), // the result opens when it's there, within a working day
+        PolicyAction.AskClaude or PolicyAction.MakeWebsite or PolicyAction.UpdateSelf => TimeSpan.FromHours(1), // tools and their questions; writing a page; the download
+        PolicyAction.PlanWebsite => TimeSpan.FromMinutes(5), // the design helper comes first
+        PolicyAction.Media => TimeSpan.FromMinutes(2), // Spotify may have to start
+        _ => TimeSpan.FromMinutes(1),
+    };
+
     private static PolicyResult DecideDeveloper(PolicyRequest r) => r.Action switch
     {
         PolicyAction.CloseApp => new(PolicyDecision.AskByVoice, "Closing an app could lose work."),
